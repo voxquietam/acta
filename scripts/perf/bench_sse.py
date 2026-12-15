@@ -3,7 +3,11 @@
 Opens N ``/events/stream`` connections (one per simulated tab, the same
 channels a tab subscribes to) against a live server, and counts the
 server's backends in ``pg_stat_activity`` before, while the streams are
-open, and after they are closed.
+open, and after they are closed. While they are open it also broadcasts
+one event on the workspace channel and checks that every stream received
+it, and that delivering it left no connection behind either. That part
+needs ``REDIS_URL``, the same bus the server listens on; without it the
+event is skipped.
 
 Usage::
 
@@ -57,6 +61,8 @@ class Stream:
         )
         self.sock.sendall(request.encode())
         self.first_bytes = b""
+        self.tail = b""
+        self.got_ping = False
         self.thread = threading.Thread(target=self._drain, daemon=True)
         self.thread.start()
 
@@ -69,6 +75,9 @@ class Stream:
                     return
                 if len(self.first_bytes) < 64:
                     self.first_bytes += chunk
+                self.tail = (self.tail + chunk)[-4096:]
+                if PING_EVENT.encode() in self.tail:
+                    self.got_ping = True
         except OSError:
             return
 
@@ -79,6 +88,34 @@ class Stream:
         except OSError:
             pass
         self.sock.close()
+
+
+PING_EVENT = "perf.ping"
+
+
+def broadcast_ping(channel):
+    """Send one event the way the app does, through the shared Redis bus.
+
+    Args:
+        channel: Channel to broadcast on.
+
+    Returns:
+        True if the event was sent, False when ``REDIS_URL`` is not set.
+    """
+    from django.conf import settings
+
+    if not getattr(settings, "EVENTSTREAM_REDIS", None):
+        return False
+    import django_eventstream
+
+    django_eventstream.send_event(
+        channel,
+        PING_EVENT,
+        {
+            "at": time.time(),
+        },
+    )
+    return True
 
 
 def run(base_url, cookie, workspace, username, tabs, settle):
@@ -106,6 +143,14 @@ def run(base_url, cookie, workspace, username, tabs, settle):
     time.sleep(settle)
     during = count_backends()
     ok = sum(1 for s in streams if s.first_bytes.startswith(b"HTTP/1.1 200"))
+    pinged = broadcast_ping(f"workspace-{ws_id}")
+    if pinged:
+        deadline = time.time() + settle
+        while time.time() < deadline and not all(s.got_ping for s in streams):
+            time.sleep(0.05)
+        time.sleep(0.5)
+    received = sum(1 for s in streams if s.got_ping) if pinged else None
+    after_event = count_backends() if pinged else None
     for stream in streams:
         stream.close()
     time.sleep(settle)
@@ -115,6 +160,8 @@ def run(base_url, cookie, workspace, username, tabs, settle):
         "streams_ok": ok,
         "backends_before": before,
         "backends_during": during,
+        "event_received": received,
+        "backends_after_event": after_event,
         "backends_after": after,
         "held_per_tab": (during - before) / tabs if tabs else 0,
         "leaked_after_close": after - before,
@@ -140,6 +187,14 @@ def print_report(data):
             [
                 "Postgres backends: before / open / after close",
                 f"{data['backends_before']} / {data['backends_during']} / {data['backends_after']}",
+            ],
+            [
+                "Live event received by open streams",
+                "—" if data.get("event_received") is None else f"{data['event_received']} / {data['tabs']}",
+            ],
+            [
+                "Postgres backends right after the live event",
+                "—" if data.get("backends_after_event") is None else str(data["backends_after_event"]),
             ],
             [
                 f"Connections held by {data['tabs']} open tabs",
