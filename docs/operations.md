@@ -538,7 +538,7 @@ deployed.
 | `scripts/perf/bench_server.py` | In-process server time, DB time, query count and HTML size (raw and gzip) for All Tasks (table / kanban / list), the project board and table, task detail, My Work and Inbox, plus one inline status change |
 | `scripts/perf/bench_load.py` | Inbox latency idle and while three All Tasks requests render at once, on a live Uvicorn |
 | `scripts/perf/bench_sse.py` | Postgres client connections before, while and after N open SSE tabs (`pg_stat_activity`) |
-| `scripts/perf/bench_browser.js` | Chromium via Playwright: TTFB, DOMContentLoaded, load, DOM nodes, long tasks and total blocking time per page; row-checkbox and select-all input-to-paint latency on All Tasks |
+| `scripts/perf/bench_browser.js` | Chromium via Playwright: TTFB, DOMContentLoaded, load, DOM nodes, long tasks and total blocking time per page; row-checkbox and select-all input-to-paint latency on All Tasks; click-to-paint of sidebar and task-modal navigation (fast click and after a 300 ms aim) and the page requests sent by sweeping the pointer over the sidebar (`--nav-runs`) |
 | `scripts/perf/run.py` | Runs all of the above and prints one Markdown report, headline metrics first, next to the December 2026 audit baseline |
 
 The bench settings are production-like where it matters for the

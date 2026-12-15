@@ -96,7 +96,7 @@ def start_server(port, workers, env):
     raise SystemExit("Uvicorn did not answer within 60 s, see .perf-uvicorn.log")
 
 
-def run_browser(base_url, cookie, workspace, runs):
+def run_browser(base_url, cookie, workspace, runs, nav_runs=5):
     """Run ``bench_browser.js`` under Node and return its parsed results.
 
     Args:
@@ -104,6 +104,7 @@ def run_browser(base_url, cookie, workspace, runs):
         cookie: ``name=value`` session cookie.
         workspace: Slug of the bench workspace.
         runs: Measured loads per page.
+        nav_runs: Measured clicks per navigation case and pointer mode.
 
     Returns:
         The browser results, or ``None`` when Node or Playwright is missing.
@@ -132,6 +133,13 @@ def run_browser(base_url, cookie, workspace, runs):
             str(runs),
             "--pages",
             json.dumps(page_list),
+            "--nav",
+            json.dumps(
+                dict(
+                    perf_common.nav_scenarios(workspace),
+                    runs=nav_runs,
+                ),
+            ),
         ],
         capture_output=True,
         text=True,
@@ -307,6 +315,50 @@ def print_browser(browser, workspace):
         )
 
 
+def print_navigation(nav):
+    """Print the navigation timings and the pointer-sweep request counts.
+
+    Args:
+        nav: The ``navigation`` part of the browser bench results.
+    """
+    rows = []
+    for result in nav["scenarios"].values():
+        rows.append(
+            [
+                result["label"],
+                perf_common.fmt_ms(result["fastMedian"]),
+                perf_common.fmt_ms(result["aimedMedian"]),
+            ],
+        )
+    perf_common.print_table(
+        [
+            "Navigation (click → paint, median)",
+            "Fast click",
+            "Aim 300 ms, click",
+        ],
+        rows,
+    )
+    sweep = nav.get("sweep")
+    if sweep:
+        print()
+        perf_common.print_table(
+            [
+                f"Pointer over {sweep['links']} sidebar links, no click",
+                "Page requests",
+            ],
+            [
+                [
+                    "Passing (40 ms per link)",
+                    str(sweep["passing"]["requests"]),
+                ],
+                [
+                    "Resting (300 ms per link)",
+                    str(sweep["resting"]["requests"]),
+                ],
+            ],
+        )
+
+
 def main():
     """Parse arguments, run the selected benches and print the report."""
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -344,6 +396,12 @@ def main():
         type=int,
         default=2,
         help="Measured loads per page in the browser bench",
+    )
+    parser.add_argument(
+        "--nav-runs",
+        type=int,
+        default=5,
+        help="Measured clicks per navigation case and pointer mode in the browser bench",
     )
     parser.add_argument(
         "--sse-tabs",
@@ -406,7 +464,7 @@ def main():
             sse = bench_sse.run(base_url, cookie, args.workspace, args.user, args.sse_tabs, 3.0)
         if not args.skip_browser:
             print("· browser bench", file=sys.stderr)
-            browser = run_browser(base_url, cookie, args.workspace, args.browser_runs)
+            browser = run_browser(base_url, cookie, args.workspace, args.browser_runs, args.nav_runs)
     finally:
         if proc is not None:
             proc.terminate()
@@ -427,6 +485,9 @@ def main():
     if browser:
         print("\n## Browser (Chromium, median)\n")
         print_browser(browser, args.workspace)
+        if browser.get("navigation"):
+            print("\n## Navigation (Chromium)\n")
+            print_navigation(browser["navigation"])
 
     if args.json:
         with open(args.json, "w") as fh:

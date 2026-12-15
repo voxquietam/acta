@@ -72,6 +72,68 @@ def pages(workspace=DEFAULT_WORKSPACE):
     ]
 
 
+def nav_scenarios(workspace=DEFAULT_WORKSPACE):
+    """Return the in-app navigation cases of the browser bench (stream S5).
+
+    Each case starts on ``from`` and clicks the first element matching
+    ``selector``: ``page`` cases are sidebar links swapped into
+    ``#app-content``, ``modal`` cases are task links opened into
+    ``#modal-root``. ``sweep`` names the sidebar links the pointer passes
+    over to count requests sent by plain mouse movement.
+
+    Args:
+        workspace: Slug of the seeded bench workspace.
+
+    Returns:
+        A dict ``{"scenarios": [...], "sweep": {...}}`` for ``bench_browser.js --nav``.
+    """
+    ws = f"/{workspace}"
+    project_table = f"{ws}/projects/{TASK_DETAIL_PROJECT}/?view=table"
+    return {
+        "scenarios": [
+            {
+                "key": "inbox_to_my_work",
+                "label": "Sidebar: Inbox → My Work",
+                "kind": "page",
+                "from": f"{ws}/inbox/",
+                "selector": f'aside a[href="{ws}/my-work/"]',
+            },
+            {
+                "key": "my_work_to_inbox",
+                "label": "Sidebar: My Work → Inbox",
+                "kind": "page",
+                "from": f"{ws}/my-work/",
+                "selector": f'aside a[href="{ws}/inbox/"]',
+            },
+            {
+                "key": "inbox_to_projects",
+                "label": "Sidebar: Inbox → Projects",
+                "kind": "page",
+                "from": f"{ws}/inbox/",
+                "selector": f'aside a[href="{ws}/projects/"]',
+            },
+            {
+                "key": "my_work_modal",
+                "label": "My Work → task modal",
+                "kind": "modal",
+                "from": f"{ws}/my-work/",
+                "selector": "#app-content a[data-task-modal] >> visible=true",
+            },
+            {
+                "key": "project_table_modal",
+                "label": "Project table → task modal",
+                "kind": "modal",
+                "from": project_table,
+                "selector": "#app-content tr.acta-row a[data-task-modal] >> visible=true",
+            },
+        ],
+        "sweep": {
+            "from": f"{ws}/inbox/",
+            "selector": "aside a.acta-rail-link[href]",
+        },
+    }
+
+
 def setup_django(settings_module="acta.settings.bench"):
     """Put the repo on ``sys.path`` and initialise Django.
 

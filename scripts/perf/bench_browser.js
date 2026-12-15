@@ -6,6 +6,13 @@
  * tasks (count, longest, total blocking time). On the All Tasks table it
  * also measures the response to a row-checkbox click and to "select all".
  *
+ * With `--nav` it also measures in-app navigation (stream S5): the time
+ * from a real click on a sidebar link or a task link to the next frame
+ * after the new page or the task modal is in the DOM, once right after
+ * the pointer arrives ("fast click") and once after a 300 ms rest ("aim
+ * and click"). It then sweeps the pointer over every sidebar link, fast
+ * and slow, and counts the page requests that movement sent.
+ *
  * Click latency is the Event Timing duration of the interaction (input to
  * next paint, the same thing INP reports). Chromium only reports
  * interactions of 16 ms or longer, so a faster click shows as "< 16 ms".
@@ -15,7 +22,8 @@
  * Usually started by scripts/perf/run.py, which supplies the arguments:
  *
  *   node scripts/perf/bench_browser.js --url http://127.0.0.1:8765 \
- *     --cookie sessionid=abc --pages '[{"key":"inbox","label":"Inbox","path":"/perf/inbox/"}]'
+ *     --cookie sessionid=abc --pages '[{"key":"inbox","label":"Inbox","path":"/perf/inbox/"}]' \
+ *     --nav '{"runs":5,"scenarios":[...],"sweep":{...}}'
  *
  * Needs the `playwright` package and a Chromium it can launch
  * (`npm i --no-save playwright && npx playwright install chromium`).
@@ -166,6 +174,158 @@ async function measureClicks(page) {
   };
 }
 
+/** Pointer rest before the click in the "aim and click" navigation case. */
+const NAV_DWELL_MS = 300;
+/** Time between mouse down and mouse up, as for a person's click. */
+const PRESS_MS = 80;
+
+/**
+ * Click `selector` like a person and time it until the swapped content is painted.
+ *
+ * Arms a MutationObserver before the click: a page navigation is done
+ * when `#app-content` is a new element (or its content changed), a modal
+ * when `#modal-root` has children. The end mark is the next animation
+ * frame after that mutation; the start mark is the `click` event.
+ *
+ * @param {import("playwright").Page} page Playwright page on the start URL.
+ * @param {{kind: string, selector: string}} scenario What to click.
+ * @param {number} dwell Pointer rest before pressing, in ms.
+ * @returns {Promise<number|null>} Click to paint in ms, or null on timeout.
+ */
+async function timeNavigation(page, scenario, dwell) {
+  const link = page.locator(scenario.selector).first();
+  await link.waitFor({ state: "visible", timeout: 60000 });
+  await link.scrollIntoViewIfNeeded();
+  await page.evaluate((kind) => {
+    window.__nav = { clickAt: null, doneAt: null };
+    document.addEventListener("click", () => (window.__nav.clickAt = performance.now()), {
+      capture: true,
+      once: true,
+    });
+    const oldContent = document.getElementById("app-content");
+    const oldHtml = oldContent ? oldContent.innerHTML.length : 0;
+    const done = () => {
+      if (kind === "modal") {
+        const root = document.getElementById("modal-root");
+        return root && root.children.length > 0;
+      }
+      const now = document.getElementById("app-content");
+      return now && (now !== oldContent || now.innerHTML.length !== oldHtml);
+    };
+    const obs = new MutationObserver(() => {
+      if (window.__nav.doneAt !== null || window.__nav.clickAt === null || !done()) return;
+      obs.disconnect();
+      requestAnimationFrame(() => (window.__nav.doneAt = performance.now()));
+    });
+    obs.observe(document.body, { childList: true, subtree: true });
+  }, scenario.kind);
+  const box = await link.boundingBox();
+  await page.mouse.move(box.x + Math.min(box.width / 2, 40), box.y + box.height / 2, { steps: 4 });
+  if (dwell) await page.waitForTimeout(dwell);
+  await page.mouse.down();
+  await page.waitForTimeout(PRESS_MS);
+  await page.mouse.up();
+  try {
+    await page.waitForFunction(() => window.__nav.doneAt !== null, null, { timeout: 30000 });
+  } catch (_) {
+    return null;
+  }
+  return page.evaluate(() => window.__nav.doneAt - window.__nav.clickAt);
+}
+
+/**
+ * Count page requests (not static files, not SSE) while `action` runs.
+ *
+ * @param {import("playwright").Page} page Playwright page.
+ * @param {() => Promise<void>} action What to do while counting.
+ * @returns {Promise<string[]>} Paths requested.
+ */
+async function countRequests(page, action) {
+  const seen = [];
+  const onRequest = (req) => {
+    const url = new URL(req.url());
+    if (url.pathname.startsWith("/static/") || url.pathname.includes("/events/")) return;
+    if (req.resourceType() === "image" || req.resourceType() === "font") return;
+    seen.push(url.pathname + url.search);
+  };
+  page.on("request", onRequest);
+  try {
+    await action();
+  } finally {
+    page.off("request", onRequest);
+  }
+  return seen;
+}
+
+/**
+ * Move the pointer over every sidebar link, resting `perLink` ms on each.
+ *
+ * @param {import("playwright").Page} page Playwright page.
+ * @param {string} selector Links to sweep.
+ * @param {number} perLink Rest on each link in ms.
+ */
+async function sweepLinks(page, selector, perLink) {
+  const links = page.locator(selector);
+  const n = await links.count();
+  for (let i = 0; i < n; i++) {
+    const box = await links.nth(i).boundingBox();
+    if (!box) continue;
+    await page.mouse.move(box.x + Math.min(box.width / 2, 40), box.y + box.height / 2, { steps: 3 });
+    await page.waitForTimeout(perLink);
+  }
+  await page.mouse.move(900, 600, { steps: 3 });
+  await page.waitForTimeout(1000);
+}
+
+/**
+ * Run the navigation scenarios and the pointer sweeps.
+ *
+ * @param {import("playwright").Page} page Playwright page.
+ * @param {string} base Server origin.
+ * @param {Object} nav `{runs, scenarios: [{key, label, kind, from, selector}], sweep: {from, selector}}`.
+ * @returns {Promise<Object>} Median timings per scenario and sweep request counts.
+ */
+async function measureNavigations(page, base, nav) {
+  const runs = nav.runs || 5;
+  const out = { scenarios: {}, sweep: null };
+  for (const scenario of nav.scenarios) {
+    const result = { label: scenario.label, fast: [], aimed: [] };
+    for (const [field, dwell] of [
+      ["fast", 0],
+      ["aimed", NAV_DWELL_MS],
+    ]) {
+      for (let i = 0; i < runs; i++) {
+        await page.goto(base + scenario.from, { waitUntil: "load", timeout: 180000 });
+        await page.mouse.move(900, 600);
+        await page.waitForTimeout(800);
+        result[field].push(await timeNavigation(page, scenario, dwell));
+      }
+    }
+    result.fastMedian = median(result.fast);
+    result.aimedMedian = median(result.aimed);
+    out.scenarios[scenario.key] = result;
+    console.error(`browser: nav ${scenario.key} done`);
+  }
+  if (nav.sweep) {
+    const { from, selector } = nav.sweep;
+    const sweep = {};
+    for (const [field, perLink] of [
+      ["passing", 40],
+      ["resting", 300],
+    ]) {
+      await page.goto(base + from, { waitUntil: "load", timeout: 180000 });
+      await page.mouse.move(900, 600);
+      await page.waitForTimeout(800);
+      const requests = await countRequests(page, () => sweepLinks(page, selector, perLink));
+      sweep[field] = { requests: requests.length, paths: requests };
+    }
+    sweep.links = await page.locator(selector).count();
+    out.sweep = sweep;
+    console.error("browser: nav sweep done");
+  }
+  return out;
+}
+
 /**
  * Run the bench and print the raw results as JSON on stdout.
  */
@@ -175,8 +335,8 @@ async function main() {
   const runs = parseInt(args.runs || "3", 10);
   const pages = JSON.parse(args.pages || "[]");
   const [cookieName, ...rest] = (args.cookie || "").split("=");
-  if (!pages.length || !cookieName) {
-    console.error("usage: bench_browser.js --url URL --cookie name=value --pages JSON [--runs N]");
+  if ((!pages.length && !args.nav) || !cookieName) {
+    console.error("usage: bench_browser.js --url URL --cookie name=value --pages JSON [--runs N] [--nav JSON]");
     process.exit(2);
   }
   const browser = await chromium.launch();
@@ -199,6 +359,7 @@ async function main() {
     results[key] = summary;
     console.error(`browser: ${key} done`);
   }
+  if (args.nav) results.navigation = await measureNavigations(page, base, JSON.parse(args.nav));
   await browser.close();
   process.stdout.write(JSON.stringify(results, null, 2));
 }
