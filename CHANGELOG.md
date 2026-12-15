@@ -9,6 +9,13 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Deploy failed at collectstatic.** The trimmed PowerSync worker files
+  still named the source maps the build drops, and the manifest storage
+  refuses a JS file whose `sourceMappingURL` is missing, so the web
+  container restarted in a loop. The build now strips those references.
+
 ## [1.0.0] — 2026-12-15
 
 ### Added
