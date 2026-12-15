@@ -20,6 +20,8 @@ RUN --mount=type=cache,target=/root/.npm \
 # tailwindcss invocations so the image needs both configs to be present.
 COPY tailwind.config.js ./
 COPY tailwind.prose.config.js ./
+# Post-build step of the prose bundle (drops the ``not-prose`` guard).
+COPY scripts/strip_not_prose.js ./scripts/
 COPY static_src/ ./static_src/
 COPY templates/ ./templates/
 COPY apps/ ./apps/

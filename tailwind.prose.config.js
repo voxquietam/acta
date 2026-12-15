@@ -12,6 +12,10 @@
  * ``rel="preload" as="style" onload`` swap in ``templates/base.html``
  * so it never sits on the render-blocking critical path.
  *
+ * After Tailwind, ``scripts/strip_not_prose.js`` removes the plugin's
+ * ``not-prose`` guard: its ``[class~="not-prose"] *`` selector made every
+ * class change anywhere on the page a full-subtree style recalc.
+ *
  * ``corePlugins.preflight: false`` skips Tailwind's reset (already
  * applied by the main bundle). ``content`` is scoped to templates, the
  * only place ``prose-*`` class strings exist.
