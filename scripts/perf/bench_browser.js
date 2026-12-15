@@ -95,10 +95,12 @@ function median(values) {
  */
 async function loadOnce(page, url) {
   const response = await page.goto(url, { waitUntil: "load", timeout: 180000 });
-  // A virtual table (ADR 0039) paints its rows after the page loads, once
-  // its JSON arrives; ``acta:rows-painted`` marks that moment.
+  // A JSON table, list or board (ADR 0039) paints its rows after the page
+  // loads, once its JSON arrives; ``acta:rows-painted`` marks that moment.
   await page.waitForFunction(
-    () => !document.querySelector("tbody[data-vtable]") || performance.getEntriesByName("acta:rows-painted").length > 0,
+    () =>
+      !document.querySelector("tbody[data-vtable], [data-vlist], [data-vboard]") ||
+      performance.getEntriesByName("acta:rows-painted").length > 0,
     null,
     { timeout: 60000 },
   );

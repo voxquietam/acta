@@ -75,8 +75,9 @@ def pages(workspace=DEFAULT_WORKSPACE):
 def data_endpoints(workspace=DEFAULT_WORKSPACE):
     """Return the JSON endpoints the server bench measures next to the pages.
 
-    The task tables fetch their rows as JSON after the page (ADR 0039), so
-    the page's own server time no longer covers them.
+    The task tables, the All Tasks list and board and My Work's list fetch
+    their rows as JSON after the page (ADR 0039), so the page's own server
+    time no longer covers them.
 
     Args:
         workspace: Slug of the seeded bench workspace.
@@ -95,6 +96,11 @@ def data_endpoints(workspace=DEFAULT_WORKSPACE):
             "project_rows",
             "Project table · rows JSON",
             f"{ws}/projects/{TASK_DETAIL_PROJECT}/?view=table&panel=rows",
+        ),
+        (
+            "my_work_rows",
+            "My Work · rows JSON",
+            f"{ws}/my-work/?panel=rows",
         ),
     ]
 
