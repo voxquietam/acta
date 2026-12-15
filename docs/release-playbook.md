@@ -46,6 +46,10 @@ commits — never bundle them with the release commit.)
 
 ## Step 1 — CI-equivalent gate
 
+The **CI** workflow on GitHub runs this on every push to `dev` /
+`master`; a green check on the commit is enough. To run it locally
+instead:
+
 ```bash
 source .venv/bin/activate          # pre-commit lives in the venv
 make ci-check
@@ -145,6 +149,10 @@ From the **second** release onward this whole step disappears —
 `make deploy` calls `make backup-prerelease` itself.
 
 ## Step 5 — Deploy
+
+GitHub → Actions → **Deploy** → *Run workflow* → branch `master`. It
+waits for green CI on that commit, then runs `make deploy` on the VM
+and the HTTP smoke of Step 6. Without GitHub, the same by hand:
 
 ```bash
 cd /opt/acta && make deploy

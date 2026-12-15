@@ -143,10 +143,9 @@ build-sprite: ## rebuild static/sprites/lucide.svg from referenced icons
 .PHONY: build-sprite
 
 # ---- CI-equivalent shortcuts ---------------------------------------
-# One-command analogues of what a CI runner would do. Cheaper than
-# spinning up Woodpecker / GitHub Actions for a self-hosted single-
-# admin project. Run ``make ci-check`` before pushing, ``make deploy``
-# on the prod VM after the push lands. See docs/deployment.md.
+# Local analogue of ``.github/workflows/ci.yml``. ``make deploy`` is
+# what the Deploy workflow runs on the prod VM; it still works by hand
+# over SSH. See docs/deployment.md "CI/CD".
 
 ci-check: ## lint + tests + frontend build + django check --deploy
 	pre-commit run --all-files

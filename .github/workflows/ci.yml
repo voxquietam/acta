@@ -1,0 +1,113 @@
+# Checks every push to the long-lived branches: the same gate as
+# ``make ci-check``, plus a build of the production image so a Dockerfile
+# that forgets a COPY fails here instead of on the prod VM (v0.5.0).
+# Deploying is a separate, manual workflow: see deploy.yml.
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - dev
+      - "perf/**"
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    name: Lint (pre-commit)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-${{ hashFiles('.pre-commit-config.yaml') }}
+      - run: pip install "pre-commit>=3.8,<4"
+      - run: pre-commit run --all-files --show-diff-on-failure
+
+  test:
+    name: Tests (pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: acta
+          POSTGRES_USER: acta
+          POSTGRES_PASSWORD: acta
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U acta -d acta"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: acta
+      POSTGRES_USER: acta
+      POSTGRES_PASSWORD: acta
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - run: sudo apt-get install -y --no-install-recommends gettext
+      - run: pip install -r requirements/dev.txt
+      - run: python manage.py compilemessages --ignore=.venv
+      - run: python manage.py makemigrations --check --dry-run
+      - run: pytest --create-db --tb=short -q
+      - name: Django deploy check (prod settings)
+        env:
+          DJANGO_SETTINGS_MODULE: acta.settings.prod
+          DJANGO_ALLOWED_HOSTS: actaspace.com
+          DJANGO_CSRF_TRUSTED_ORIGINS: https://actaspace.com
+        run: |
+          DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')" \
+            python manage.py check --deploy
+
+  frontend:
+    name: Frontend (vitest + bundles)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm test
+      - run: npm run build:css
+      - run: npm run build:js
+
+  image:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: .
+          build-args: |
+            REQUIREMENTS=requirements/prod.txt
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

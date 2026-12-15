@@ -1,8 +1,10 @@
 # Deploying Acta
 
 Acta is self-hosted only. The production instance is one Docker Compose
-stack on a single VM. No CI runner — deploy is a single `make` target
-the operator runs by hand after pushing to `master`.
+stack on a single VM. GitHub Actions checks every push and, when the
+operator presses the button, runs the same `make deploy` on the VM —
+see [CI/CD](#cicd). Running `make deploy` over SSH still works and is
+the fallback when GitHub is down.
 
 ## Prerequisites
 
@@ -54,6 +56,70 @@ make deploy BRANCH=dev
 
 Same flow, just resets to `origin/dev` instead. Run `make deploy` (no
 override) once the branch is merged back to bring prod onto master.
+
+## CI/CD
+
+Two workflows live in `.github/workflows/`:
+
+- **`ci.yml`** runs on every push to `master`, `dev` and `perf/**`:
+  pre-commit, the pytest suite against a Postgres 16 service,
+  `makemigrations --check`, `check --deploy` under prod settings,
+  vitest plus both frontend bundles, and a build of the production
+  image (no push). It is `make ci-check` plus the image build that
+  would have caught v0.5.0's missing `COPY`.
+- **`deploy.yml`** never runs on its own. Actions → **Deploy** → *Run
+  workflow*, pick the branch (`master` / `dev`), the heads-up delay and
+  whether to skip the backup. A first job refuses to go on unless CI
+  is green for that branch's head commit (`skip_ci_gate` overrides).
+  Then a job on the prod VM runs `make deploy BRANCH=… WAIT=…` in
+  `/opt/acta`, checks that the login page answers, and prints
+  `manage.py check`, the last migrations and `docker compose ps`.
+  Everything `make deploy` does — Telegram heads-up, pre-deploy
+  backup, reset, rebuild, scheduled jobs, webhook — is unchanged.
+
+The deploy job runs on a **self-hosted runner on the prod VM**, not on
+GitHub's machines. The runner dials out to GitHub and picks the job up,
+so GitHub needs no SSH key, no host address and no way into the admin's
+network, and there are no repository secrets to keep. `make deploy`
+runs as the runner's user, with that user's git access and docker
+group, exactly as if typed over SSH.
+
+The *Run workflow* button only appears once `deploy.yml` is on the
+default branch (`master`).
+
+### Installing the runner (once)
+
+On GitHub: repository → Settings → Actions → Runners → **New
+self-hosted runner** → Linux / x64. The page shows a download URL and
+a one-time `--token`. On the VM, as `muser` (the user that owns
+`/opt/acta` and runs `docker compose`):
+
+```bash
+mkdir -p ~/actions-runner && cd ~/actions-runner
+# download + unpack: copy the two lines from the GitHub page
+./config.sh --url https://github.com/voxquietam/acta --token <TOKEN> \
+  --name acta-prod --labels acta-prod --unattended
+# as root (su / panel console), from ~muser/actions-runner:
+./svc.sh install muser
+./svc.sh start
+```
+
+Check it: Settings → Actions → Runners lists `acta-prod` as *Idle*.
+`docker ps` must work for `muser` without sudo (it already does if
+`make deploy` worked over SSH).
+
+To pause automated deploys, stop the service (`./svc.sh stop`); the
+Deploy job then waits in the queue until it times out.
+
+### Notes
+
+- A private repository gets 2,000 free Actions minutes a month on
+  GitHub-hosted runners. One CI run is roughly 10–15 minutes across
+  its four jobs; the deploy job itself runs on the VM and costs none.
+- Only push to this repository is trusted to run code on the VM: a
+  self-hosted runner executes whatever workflow reaches it. Keep the
+  repository private and do not add workflows triggered by
+  `pull_request` from forks.
 
 ## Pre-push gate (optional but recommended)
 

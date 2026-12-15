@@ -1,0 +1,118 @@
+# Production deploy, started by hand: Actions -> Deploy -> Run workflow.
+#
+# Nothing here deploys on its own. The job runs ``make deploy`` on the
+# prod VM through a self-hosted runner installed there (label
+# ``acta-prod``), so GitHub never needs an SSH key or a route into the
+# admin's network: the runner dials out to GitHub and picks the job up.
+# Setup and the runner's one-time install: docs/deployment.md "CI/CD".
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: Branch to deploy
+        type: choice
+        options:
+          - master
+          - dev
+        default: master
+      wait:
+        description: Minutes between the Telegram heads-up and the restart
+        type: choice
+        options:
+          - "2"
+          - "1"
+          - "3"
+          - "5"
+          - "0"
+        default: "2"
+      skip_backup:
+        description: Skip the pre-deploy backup
+        type: boolean
+        default: false
+      skip_ci_gate:
+        description: Deploy even if CI is not green for this commit
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  ci-gate:
+    name: CI is green for the target commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.head.outputs.sha }}
+    steps:
+      - id: head
+        name: Resolve branch head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/$BRANCH" --jq .sha)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Deploying $BRANCH @ $sha" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check the CI run for that commit
+        if: ${{ !inputs.skip_ci_gate }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.head.outputs.sha }}
+        run: |
+          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&per_page=1" \
+            --jq '.workflow_runs[0] | "\(.status)/\(.conclusion)"')"
+          echo "CI for $SHA: ${conclusion:-none}"
+          if [ "$conclusion" != "completed/success" ]; then
+            echo "::error::CI is not green for $SHA (${conclusion:-no run}). Wait for it, or re-run with skip_ci_gate."
+            exit 1
+          fi
+
+  deploy:
+    name: make deploy on the prod VM
+    needs: ci-gate
+    runs-on: [self-hosted, acta-prod]
+    timeout-minutes: 45
+    environment:
+      name: production
+      url: https://actaspace.com
+    env:
+      ACTA_DIR: /opt/acta
+      BRANCH: ${{ inputs.branch }}
+      WAIT: ${{ inputs.wait }}
+      SKIP_BACKUP: ${{ inputs.skip_backup && '1' || '' }}
+      EXPECTED_SHA: ${{ needs.ci-gate.outputs.sha }}
+    steps:
+      - name: Deploy
+        working-directory: ${{ env.ACTA_DIR }}
+        run: make deploy BRANCH="$BRANCH" WAIT="$WAIT"
+      - name: Confirm the deployed commit
+        working-directory: ${{ env.ACTA_DIR }}
+        run: |
+          now="$(git rev-parse HEAD)"
+          echo "Running $now" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$now" != "$EXPECTED_SHA" ]; then
+            echo "::warning::Deployed $now, but CI checked $EXPECTED_SHA (a push landed in between)."
+          fi
+      - name: Smoke
+        working-directory: ${{ env.ACTA_DIR }}
+        run: |
+          for i in $(seq 1 30); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' http://localhost/accounts/login/ || true)"
+            if [ "$code" = "200" ] || [ "$code" = "302" ]; then
+              echo "login page: $code"
+              break
+            fi
+            sleep 5
+          done
+          [ "$code" = "200" ] || [ "$code" = "302" ] || { echo "::error::login page answered $code"; docker compose logs --tail 80 web; exit 1; }
+          docker compose exec -T web python manage.py check
+          docker compose exec -T web python manage.py showmigrations --plan | tail -5
+          docker compose ps
