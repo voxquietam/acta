@@ -131,6 +131,24 @@ describe("ActaTaskTable", () => {
     expect(tbody.querySelector('tr[data-task-id="1"]').dataset.taskTitle).toBe("Renamed");
   });
 
+  it("paints a revisited page from the last state, then from the fresh rows", async () => {
+    shell();
+    responses.push(() => payload([row(1), row(2)]));
+    api.mountAll();
+    await flush();
+
+    const tbody = shell();
+    let release;
+    responses.push(() => new Promise((r) => (release = r)));
+    api.mountAll();
+    await flush();
+    expect(tbody.querySelectorAll("tr[data-vrow]")).toHaveLength(2);
+
+    release(payload([row(1), row(2), row(3, "to-do", "Added meanwhile")]));
+    await flush();
+    expect(tbody.querySelectorAll("tr[data-vrow]")).toHaveLength(3);
+  });
+
   it("removes a deleted task without a request and shows the empty row", async () => {
     const tbody = shell();
     responses.push(() => payload([row(1)]));

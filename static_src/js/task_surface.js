@@ -15,6 +15,17 @@ const PATCH_DEBOUNCE_MS = 60;
 /** Most ids one patch request asks for; the server caps at 500. */
 const PATCH_MAX_IDS = 400;
 
+/** Surfaces' last state kept for a revisit, by rows URL. */
+const ROWS_CACHE_MAX = 6;
+/** A snapshot older than this is not painted at all. */
+const ROWS_CACHE_TTL_MS = 10 * 60 * 1000;
+const rowsCache = new Map();
+
+/** Forget every cached snapshot (tests). */
+export function clearRowsCache() {
+  rowsCache.clear();
+}
+
 /** The page's filter, sort and selection rules, handed in by acta.js. */
 export const hooks = {
   matcher: () => null,
@@ -106,6 +117,7 @@ export class TaskSurface {
 
   /** Stop listening; called once the host has left the page. */
   destroy() {
+    this.remember();
     this.teardown();
     surfaces.delete(this);
   }
@@ -135,19 +147,84 @@ export class TaskSurface {
    * @returns {Promise<void>}
    */
   async load() {
-    let payload;
     if (this.local) {
-      payload = await (await localSource()).load(this);
-    } else {
-      const resp = await fetch(rowsUrl(this.rowsParams(), this.cfg.rowsUrl), {
-        credentials: "same-origin",
-        headers: { Accept: "application/json" },
-      });
-      if (!resp.ok) throw new Error(`rows ${resp.status}`);
-      payload = await resp.json();
+      const payload = await (await localSource()).load(this);
+      if (!this.alive) return;
+      this.adopt(payload);
+      return;
     }
+    // A revisit paints the state this URL was left in at once and replaces
+    // it when the fresh rows land, so going back to a board does not wait
+    // for the round trip.
+    const url = rowsUrl(this.rowsParams(), this.cfg.rowsUrl);
+    this.cacheKey = url;
+    this.restore(url);
+    const resp = await fetch(url, {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+    if (!resp.ok) throw new Error(`rows ${resp.status}`);
+    const payload = await resp.json();
     if (!this.alive) return;
+    this.adopt(payload);
+    this.remember();
+  }
+
+  /** Keep the current records, live patches included, for a revisit. */
+  remember() {
+    if (!this.cacheKey || !this.loaded) return;
+    rowsCache.delete(this.cacheKey);
+    rowsCache.set(this.cacheKey, {
+      tasks: this.serverOrder.map((r) => r.task),
+      lookups: this.lookups,
+      at: Date.now(),
+    });
+    while (rowsCache.size > ROWS_CACHE_MAX) rowsCache.delete(rowsCache.keys().next().value);
+  }
+
+  /**
+   * Paint the snapshot a previous visit left for ``url``, if any.
+   *
+   * @param {string} url The rows URL.
+   */
+  restore(url) {
+    const hit = rowsCache.get(url);
+    if (!hit) return;
+    if (Date.now() - hit.at > ROWS_CACHE_TTL_MS) {
+      rowsCache.delete(url);
+      return;
+    }
+    this.lookups = hit.lookups;
+    const closest = (selector) => this.host.closest(selector);
+    this.records = hit.tasks.map((t) => {
+      const task = { ...t };
+      return { id: task.id, task, dataset: datasetFor(task, this.lookups), version: 0, closest };
+    });
+    this.byId = new Map(this.records.map((r) => [r.id, r]));
+    this.serverOrder = this.records.slice();
+    this.loaded = true;
+    this.refilter();
+  }
+
+  /**
+   * Replace the records with ``payload`` and repaint.
+   *
+   * A record whose task changed since the previous paint gets a higher
+   * version, so the board redraws its card; an unchanged one keeps its
+   * version and its element.
+   *
+   * @param {object} payload Parsed ``?panel=rows`` JSON.
+   */
+  adopt(payload) {
+    const previous = this.loaded ? this.byId : null;
     this.records = decodePayload(payload, this.lookups, this.host);
+    if (previous) {
+      this.records.forEach((rec) => {
+        const old = previous.get(rec.id);
+        if (!old) return;
+        rec.version = JSON.stringify(old.task) === JSON.stringify(rec.task) ? old.version : old.version + 1;
+      });
+    }
     if (this.local && hooks.compare && this.cfg.defaultOrder) {
       // The server answers in the page's order; the local database does
       // not know it, so sort once here to start from the same place.

@@ -793,7 +793,11 @@
       if (!target) return;
       hoverTimer = setTimeout(() => {
         hoverTimer = null;
-        if (hoverEl === el) startPrefetch(target, true);
+        if (hoverEl !== el) return;
+        // A click may have already navigated to this very link; a hover
+        // still resting on it must not render the page a second time.
+        const fresh = prefetchTarget(el, currentLoc());
+        if (fresh) startPrefetch(fresh, true);
       }, PREFETCH_HOVER_MS);
     },
     { passive: true },
