@@ -89,11 +89,12 @@ project files.
 
 | | 3,000 tasks: S6 | 3,000: local | 30,000 tasks: S6 | 30,000: local |
 |---|---|---|---|---|
-| Reload, rows on screen | 300 ms | 188 ms | 980 ms | 347 ms |
-| Sidebar click Inbox → All Tasks, rows on screen | 344 ms | 274 ms | 1,106 ms | 389 ms |
-| Another user's status change, seen in the table | 162 ms | 147 ms | 164 ms | 245 ms |
+| Reload, rows on screen | 252 ms | 191 ms | 1,146 ms | 344 ms |
+| Sidebar click Inbox → All Tasks, rows on screen | 361 ms | 246 ms | 1,134 ms | 374 ms |
+| Another user's status change, seen in the table | 176 ms | 165 ms | 160 ms | 258 ms |
 | First visit on a new device (sync included) | — | 4.3 s | — | 5.8 s |
 
+Measured on `perf/optimization` at eb96976.
 The first-visit rows sync every workspace of the user: 33,000 tasks in
 both cases (the bench user belongs to both workspaces). Without the
 snapshot a reload paints in 0.65–1.0 s (3,000) and 1.2–3.3 s (30,000),
@@ -103,11 +104,11 @@ table in ~400 ms; OPFS (`vfs: "auto"`) reads it in ~50 ms once warm.
 
 What the numbers say:
 
-- At the bench size (3,000 tasks) local-first wins about 100 ms on a
-  reload and 70 ms on navigation. The rest of the time is the page shell
+- At the bench size (3,000 tasks) local-first wins about 60 ms on a
+  reload and 115 ms on navigation. The rest of the time is the page shell
   (filter sidebar with facet counts, server-rendered), which this
   prototype does not touch.
-- At 30,000 tasks it is about three times faster, because S6's cost
+- At 30,000 tasks it is three times faster, because S6's cost
   grows with the rows (query, JSON, transfer) and the local path's does
   not.
 - Remote changes arrive in the same ~150–250 ms either way; PowerSync's
