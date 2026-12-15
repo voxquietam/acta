@@ -61,7 +61,7 @@ override) once the branch is merged back to bring prod onto master.
 
 Two workflows live in `.github/workflows/`:
 
-- **`ci.yml`** runs on every push to `master`, `dev` and `perf/**`:
+- **`ci.yml`** runs on every push to `master` and `dev`:
   pre-commit, the pytest suite against a Postgres 16 service,
   `makemigrations --check`, `check --deploy` under prod settings,
   vitest plus both frontend bundles, and a build of the production

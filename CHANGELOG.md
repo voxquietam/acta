@@ -145,7 +145,7 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 ### Infrastructure
 
 - **CI on GitHub Actions, deploy from a button.** Every push to
-  `master`, `dev` and `perf/**` runs pre-commit, the test suite on
+  `master` and `dev` runs pre-commit, the test suite on
   Postgres 16, the frontend bundles and a build of the production
   image. Deploying stays a deliberate act: Actions → Deploy → Run
   workflow files a deploy request, which a small agent on the VM picks

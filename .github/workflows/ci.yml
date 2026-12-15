@@ -9,7 +9,6 @@ on:
     branches:
       - master
       - dev
-      - "perf/**"
   workflow_dispatch:
 
 concurrency:
