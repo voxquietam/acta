@@ -11,6 +11,17 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ### Changed
 
+- **Inline edits show at once.** Changing a task's status, priority,
+  size, due date, assignee or labels from the task page pickers, the
+  right-click menu or the list's promote chip now updates the task's
+  rows, cards and picker trigger on the next frame; the request runs in
+  the background. If the server refuses (a required field on the
+  transition, an invalid value, a dropped connection) the change rolls
+  back and a toast says why. Measured on the bench, the picked value
+  appeared after 2-3 ms instead of about 170 ms on the task page, and
+  after about 10 ms instead of about 85 ms on a table row from the
+  right-click menu (local server, no network latency).
+
 - **Selecting tasks no longer re-renders every row.** Task rows in the
   table and the list carry no Alpine bindings any more: the selection
   store marks only the rows that changed, one delegated handler takes

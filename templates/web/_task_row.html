@@ -57,7 +57,7 @@ status dot · slug + priority chevron · title (flex-1) · size · labels
 
   <span class="flex items-center gap-1.5 flex-1 min-w-0">
     {% include "web/projects/_task_link_badges.html" %}
-    <span class="truncate min-w-0
+    <span data-opt="title" class="truncate min-w-0
       {% if task.status == 'done' or task.status == 'cancelled' %}line-through text-placeholder-foreground{% else %}text-foreground{% endif %}">
       {{ task.title }}
     </span>
@@ -145,7 +145,7 @@ status dot · slug + priority chevron · title (flex-1) · size · labels
     </span>
 
     {% if task.due_date %}
-    <span class="font-mono text-[11px] tabular-nums md:w-16 md:text-right
+    <span data-opt="due" class="font-mono text-[11px] tabular-nums md:w-16 md:text-right
       {% if today and task.due_date < today and task.status != 'done' %}text-rose-400
       {% elif today and task.due_date == today and task.status != 'done' %}text-amber-400
       {% else %}text-placeholder-foreground{% endif %}">{{ task.due_date|date:"M j" }}</span>

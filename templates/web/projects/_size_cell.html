@@ -28,28 +28,7 @@ right edge of the rail. Expects ``task``.
      "
      @resize.window="if (open) open = false"
      class="inline-block">
-  <button type="button"
-          x-ref="trigger"
-          @click="toggle()"
-          class="text-xs cursor-pointer inline-flex items-center gap-1.5 hover:text-foreground
-            {% if task.size %}text-subtle-foreground{% else %}text-placeholder-foreground{% endif %}">
-    {% if task.size %}
-    {% lucide "gauge" "w-3.5 h-3.5" %}<span>{{ task.size }}</span>
-    {# An estimate an agent worked out from a title is a consistent      #}
-    {# opinion, not a measurement, and the forecast weighs it as such.   #}
-    {# Saying so here is what lets a person overrule it — the mark is    #}
-    {# the invitation, and clicking the cell is the correction.          #}
-    {% if task.size_source == "agent" %}
-    <span data-tooltip="{% trans 'Estimated by an agent — set it yourself if this is wrong' %}"
-          data-tooltip-pos="below"
-          class="shrink-0 text-placeholder-foreground">
-      {% lucide "sparkles" "w-3 h-3" %}
-    </span>
-    {% endif %}
-    {% else %}
-    <span class="italic">{% trans "Set size" %}</span>
-    {% endif %}
-  </button>
+  {% include "web/projects/_size_trigger.html" with size=task.size size_source=task.size_source %}
   <template x-teleport="body">
   {# Self-event opt-in — see _status_cell + project_todo_inline_cells_propagation. #}
   <div x-ref="panel"
@@ -64,9 +43,12 @@ right edge of the rail. Expects ``task``.
           hx-post="{% url 'web:set_task_size' slug_prefix=task.project.slug_prefix number=task.number %}"
           hx-target="#size-cell"
           hx-swap="outerHTML"
-          @htmx:after-request="open = false">
+          data-optimistic="size"
+          data-optimistic-task="{{ task.id }}"
+          @htmx:before-request="open = false">
       {% csrf_token %}
       <input type="hidden" name="size" value="">
+      <template data-optimistic-preview="size" data-optimistic-task="{{ task.id }}" data-optimistic-value="">{% include "web/projects/_size_trigger.html" with size=None size_source="" %}</template>
       <button type="submit"
               class="w-full text-left px-3 py-1.5 text-xs hover:bg-muted flex items-center gap-1.5
                 {% if not task.size %}text-brand-500{% else %}text-muted-foreground{% endif %}">
@@ -78,9 +60,12 @@ right edge of the rail. Expects ``task``.
           hx-post="{% url 'web:set_task_size' slug_prefix=task.project.slug_prefix number=task.number %}"
           hx-target="#size-cell"
           hx-swap="outerHTML"
-          @htmx:after-request="open = false">
+          data-optimistic="size"
+          data-optimistic-task="{{ task.id }}"
+          @htmx:before-request="open = false">
       {% csrf_token %}
       <input type="hidden" name="size" value="{{ s }}">
+      <template data-optimistic-preview="size" data-optimistic-task="{{ task.id }}" data-optimistic-value="{{ s }}">{% include "web/projects/_size_trigger.html" with size=s size_source="" %}</template>
       <button type="submit"
               class="w-full text-left px-3 py-1.5 text-xs hover:bg-muted flex items-center gap-1.5
                 {% if s == task.size %}text-brand-500{% else %}text-muted-foreground{% endif %}">

@@ -239,6 +239,64 @@ def priority_text_classes(priority) -> str:
     return _PRIORITY_TEXT_CLASSES.get(priority, "text-zinc-600 hover:ring-zinc-600/40")
 
 
+_PRIORITY_ICONS = {
+    1: "chevrons-up",
+    2: "chevron-up",
+    3: "minus",
+    4: "chevron-down",
+}
+
+
+@register.simple_tag(takes_context=True)
+def optimistic_meta(context):
+    """Emit the JSON the optimistic inline edits rebuild task rows from.
+
+    A picked status / priority shows on every row and card at once, before
+    the POST answers (see ``static_src/js/lib/optimistic.js``). The client
+    needs the label, class set and icon of each value to do that; they come
+    from the same tables the row templates use, so the guess matches what
+    the server renders a moment later.
+
+    Args:
+        context: Template context; ``request.user`` names the viewer.
+
+    Returns:
+        A ``<script type="application/json">`` element, or ``""`` for an
+        anonymous visitor.
+    """
+    from django.utils.html import json_script
+
+    from apps.tasks.models import Task
+    from apps.web.templatetags.lucide import lucide
+
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        return ""
+    meta = {
+        "me": user.id,
+        "status": {
+            key: {
+                "label": str(label),
+                "badge": status_badge_classes(key),
+                "dot": status_dot_classes(key),
+                "rank": status_sort_rank(key),
+            }
+            for key, label in Task.STATUS_LABELS.items()
+        },
+        "priority": {
+            str(key): {
+                "label": str(label),
+                "text": priority_text_classes(key),
+                "icon": str(lucide(_PRIORITY_ICONS[key], "w-3 h-3")) if key in _PRIORITY_ICONS else "",
+            }
+            for key, label in Task.PRIORITY_CHOICES
+        },
+        "priority_none_icon": str(lucide("circle-dashed", "w-3 h-3")),
+    }
+    return json_script(meta, "acta-optimistic-meta")
+
+
 @register.simple_tag(takes_context=True)
 def task_filter_attrs(context, task):
     """Emit ``data-*`` attributes that drive client-side filtering.

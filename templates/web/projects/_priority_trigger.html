@@ -1,0 +1,23 @@
+{% load lucide web_extras %}
+{% comment %}
+Priority cell trigger for ``priority``; doubles as the optimistic
+preview inside each picker option (see ``_status_trigger.html``).
+{% endcomment %}
+<button type="button"
+        x-ref="trigger"
+        @click="toggle()"
+        data-optimistic-trigger="priority"
+        data-optimistic-task="{{ task.id }}"
+        class="text-xs cursor-pointer hover:text-foreground inline-flex items-center gap-1.5
+          {% if priority == 1 %}text-red-400
+          {% elif priority == 2 %}text-orange-400
+          {% elif priority == 3 %}text-amber-400
+          {% elif priority == 4 %}text-[#a5b4d9]
+          {% else %}text-placeholder-foreground{% endif %}">
+    {% if priority == 1 %}{% lucide "chevrons-up" "w-3.5 h-3.5" %}
+    {% elif priority == 2 %}{% lucide "chevron-up" "w-3.5 h-3.5" %}
+    {% elif priority == 3 %}{% lucide "minus" "w-3.5 h-3.5" %}
+    {% elif priority == 4 %}{% lucide "chevron-down" "w-3.5 h-3.5" %}
+    {% else %}{% lucide "circle-dashed" "w-3.5 h-3.5" %}{% endif %}
+    <span>{{ priority_labels|get_item:priority }}</span>
+</button>

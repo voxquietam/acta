@@ -1,0 +1,21 @@
+{% load web_extras %}
+{% comment %}
+Status cell trigger for ``status``. Also rendered inside each picker
+option as the ``<template data-optimistic-preview>`` the trigger takes
+on the moment that option is picked (optimistic edit, S4).
+{% endcomment %}
+<button type="button"
+        x-ref="trigger"
+        @click="toggle()"
+        data-optimistic-trigger="status"
+        data-optimistic-task="{{ task.id }}"
+        class="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded cursor-pointer
+          {% if status == 'planned' %}bg-muted text-subtle-foreground hover:bg-border-strong
+          {% elif status == 'ready' %}bg-cyan-100 dark:bg-cyan-900 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-200 dark:hover:bg-cyan-800
+          {% elif status == 'to-do' %}bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-800
+          {% elif status == 'in-progress' %}bg-violet-100 dark:bg-violet-900 text-violet-700 dark:text-violet-300 hover:bg-violet-200 dark:hover:bg-violet-800
+          {% elif status == 'in-review' %}bg-amber-100 dark:bg-amber-900 text-amber-700 dark:text-amber-300 hover:bg-amber-200 dark:hover:bg-amber-800
+          {% elif status == 'done' %}bg-emerald-100 dark:bg-emerald-900 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-200 dark:hover:bg-emerald-800
+          {% elif status == 'cancelled' %}bg-zinc-100 dark:bg-zinc-800 text-zinc-500 dark:text-zinc-500 line-through hover:bg-zinc-200 dark:hover:bg-zinc-700{% endif %}">
+    {{ status_labels|get_item:status|default:status }}
+</button>

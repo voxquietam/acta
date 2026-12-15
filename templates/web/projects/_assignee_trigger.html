@@ -1,0 +1,24 @@
+{% load i18n %}
+{% comment %}
+Assignee cell trigger for ``assignee`` (a user or ``None``); doubles as
+the optimistic preview inside each picker option (see
+``_status_trigger.html``).
+{% endcomment %}
+<button type="button"
+        x-ref="trigger"
+        @click="toggle()"
+        data-optimistic-trigger="assignee"
+        data-optimistic-task="{{ task.id }}"
+        class="cursor-pointer text-left">
+  {% if assignee %}
+  <div class="flex items-center gap-1.5">
+    {% include "web/_user_avatar.html" with user=assignee class="w-5 h-5" text_class="text-[10px]" %}
+    <span class="text-muted-foreground">{{ assignee.display_name }}</span>
+  </div>
+  {% else %}
+  <div class="flex items-center gap-1.5">
+    <span class="w-5 h-5 rounded-full border border-dashed border-border-strong grid place-items-center text-placeholder-foreground text-[10px]">?</span>
+    <span class="text-placeholder-foreground">{% trans "Unassigned" %}</span>
+  </div>
+  {% endif %}
+</button>

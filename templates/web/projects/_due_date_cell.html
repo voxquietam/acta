@@ -14,6 +14,9 @@ explicit.
 
   <button type="button"
           @click="$refs.input.showPicker()"
+          data-optimistic-trigger="due"
+          data-optimistic-empty="{% trans 'Set deadline' %}"
+          data-optimistic-task="{{ task.id }}"
           class="text-sm hover:text-foreground cursor-pointer
             {% if task.due_date %}text-muted-foreground{% else %}text-placeholder-foreground italic{% endif %}">
     {% if task.due_date %}{{ task.due_date|date:"M j, Y" }}{% else %}{% trans "Set deadline" %}{% endif %}
@@ -24,6 +27,8 @@ explicit.
         hx-target="#due-date-cell"
         hx-swap="outerHTML"
         @htmx:before-request="window.actaForceApplySelfEvent && window.actaForceApplySelfEvent({{ task.id }})"
+        data-optimistic="due"
+        data-optimistic-task="{{ task.id }}"
         class="contents">
     {% csrf_token %}
     <input x-ref="input"
@@ -40,6 +45,8 @@ explicit.
         hx-target="#due-date-cell"
         hx-swap="outerHTML"
         @htmx:before-request="window.actaForceApplySelfEvent && window.actaForceApplySelfEvent({{ task.id }})"
+        data-optimistic="due"
+        data-optimistic-task="{{ task.id }}"
         class="inline">
     {% csrf_token %}
     <input type="hidden" name="due_date" value="">

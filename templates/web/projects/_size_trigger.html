@@ -1,0 +1,31 @@
+{% load i18n lucide %}
+{% comment %}
+Size cell trigger for ``size`` / ``size_source``; doubles as the
+optimistic preview inside each picker option (see ``_status_trigger.html``).
+A size picked by hand drops the agent mark, so previews pass an empty
+``size_source``.
+{% endcomment %}
+<button type="button"
+        x-ref="trigger"
+        @click="toggle()"
+        data-optimistic-trigger="size"
+        data-optimistic-task="{{ task.id }}"
+        class="text-xs cursor-pointer inline-flex items-center gap-1.5 hover:text-foreground
+          {% if size %}text-subtle-foreground{% else %}text-placeholder-foreground{% endif %}">
+    {% if size %}
+    {% lucide "gauge" "w-3.5 h-3.5" %}<span>{{ size }}</span>
+    {# An estimate an agent worked out from a title is a consistent      #}
+    {# opinion, not a measurement, and the forecast weighs it as such.   #}
+    {# Saying so here is what lets a person overrule it — the mark is    #}
+    {# the invitation, and clicking the cell is the correction.          #}
+    {% if size_source == "agent" %}
+    <span data-tooltip="{% trans 'Estimated by an agent — set it yourself if this is wrong' %}"
+        data-tooltip-pos="below"
+        class="shrink-0 text-placeholder-foreground">
+      {% lucide "sparkles" "w-3 h-3" %}
+    </span>
+    {% endif %}
+    {% else %}
+    <span class="italic">{% trans "Set size" %}</span>
+    {% endif %}
+</button>

@@ -50,7 +50,11 @@ picker. Expects ``task``, ``status_labels``, ``priority_labels``,
          }
        },
      }"
-     @htmx:before-request="window.actaForceApplySelfEvent && window.actaForceApplySelfEvent({{ task.id }})"
+     @htmx:before-request="
+       window.actaForceApplySelfEvent && window.actaForceApplySelfEvent({{ task.id }});
+       const edit = $event.target.closest('[data-optimistic]');
+       if (edit && edit.dataset.optimistic !== 'labels') setTimeout(() => close());
+     "
      @htmx:after-request="if ($event.detail.successful) close()"
      @keydown.window="onKey($event)"
      x-init="$nextTick(() => window.htmx && window.htmx.process($el))"
@@ -248,7 +252,7 @@ picker. Expects ``task``, ``status_labels``, ``priority_labels``,
       {% lucide "chevron-left" "w-3 h-3" %}<span class="text-subtle-foreground">{{ task.slug }} <span class="text-placeholder-foreground">›</span> <b class="text-foreground font-medium">{% trans "Status" %}</b></span>
     </button>
     {% for key, label in status_options %}
-    <form hx-post="{% url 'web:set_task_status' slug_prefix=task.project.slug_prefix number=task.number %}" hx-swap="none">
+    <form hx-post="{% url 'web:set_task_status' slug_prefix=task.project.slug_prefix number=task.number %}" data-optimistic="status" data-optimistic-task="{{ task.id }}" hx-swap="none">
       {% csrf_token %}<input type="hidden" name="status" value="{{ key }}">
       <button type="submit" data-mk="{{ forloop.counter }}" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-left text-xs hover:bg-muted/40 {% if key == task.status %}text-brand-500{% else %}text-muted-foreground hover:text-foreground{% endif %}">
         <span class="w-[7px] h-[7px] rounded-full
@@ -267,7 +271,7 @@ picker. Expects ``task``, ``status_labels``, ``priority_labels``,
       {% lucide "chevron-left" "w-3 h-3" %}<span class="text-subtle-foreground">{{ task.slug }} <span class="text-placeholder-foreground">›</span> <b class="text-foreground font-medium">{% trans "Priority" %}</b></span>
     </button>
     {% for key, label in priority_labels.items %}
-    <form hx-post="{% url 'web:set_task_priority' slug_prefix=task.project.slug_prefix number=task.number %}" hx-swap="none">
+    <form hx-post="{% url 'web:set_task_priority' slug_prefix=task.project.slug_prefix number=task.number %}" data-optimistic="priority" data-optimistic-task="{{ task.id }}" hx-swap="none">
       {% csrf_token %}<input type="hidden" name="priority" value="{{ key }}">
       <button type="submit" data-mk="{{ forloop.counter }}" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-left text-xs hover:bg-muted/40 {% if key == task.priority %}text-brand-500{% else %}text-muted-foreground hover:text-foreground{% endif %}">
         <span class="{{ key|priority_text_class }} inline-flex">
@@ -293,7 +297,7 @@ picker. Expects ``task``, ``status_labels``, ``priority_labels``,
     </div>
     <div class="max-h-60 overflow-y-auto overflow-x-hidden">
       {% for member in workspace_members %}
-      <form hx-post="{% url 'web:set_task_assignee' slug_prefix=task.project.slug_prefix number=task.number %}" hx-swap="none"
+      <form hx-post="{% url 'web:set_task_assignee' slug_prefix=task.project.slug_prefix number=task.number %}" data-optimistic="assignee" data-optimistic-task="{{ task.id }}" hx-swap="none"
             x-show="matches('{{ member.user.display_name|escapejs }}')">
         {% csrf_token %}<input type="hidden" name="assignee_id" value="{{ member.user.id }}">
         <button type="submit" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-left text-xs hover:bg-muted/40 {% if task.assignee_id == member.user.id %}font-medium text-foreground{% else %}text-muted-foreground hover:text-foreground{% endif %}">
@@ -305,7 +309,7 @@ picker. Expects ``task``, ``status_labels``, ``priority_labels``,
       {% endfor %}
     </div>
     <div class="-mx-1 my-1 border-t border-border"></div>
-    <form hx-post="{% url 'web:set_task_assignee' slug_prefix=task.project.slug_prefix number=task.number %}" hx-swap="none">
+    <form hx-post="{% url 'web:set_task_assignee' slug_prefix=task.project.slug_prefix number=task.number %}" data-optimistic="assignee" data-optimistic-task="{{ task.id }}" hx-swap="none">
       {% csrf_token %}<input type="hidden" name="assignee_id" value="">
       <button type="submit" class="group w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-left text-xs hover:bg-rose-500/10 hover:text-rose-300 {% if not task.assignee_id %}text-brand-500{% else %}text-muted-foreground{% endif %}">
         <span class="text-placeholder-foreground group-hover:text-rose-300 inline-flex">{% lucide "x" "w-3.5 h-3.5" %}</span>
@@ -319,14 +323,14 @@ picker. Expects ``task``, ``status_labels``, ``priority_labels``,
     <button type="button" @click="view = 'root'" class="w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[11px] text-placeholder-foreground hover:bg-muted/40 hover:text-foreground mb-1">
       {% lucide "chevron-left" "w-3 h-3" %}<span class="text-subtle-foreground">{{ task.slug }} <span class="text-placeholder-foreground">›</span> <b class="text-foreground font-medium">{% trans "Size" %}</b></span>
     </button>
-    <form hx-post="{% url 'web:set_task_size' slug_prefix=task.project.slug_prefix number=task.number %}" hx-swap="none">
+    <form hx-post="{% url 'web:set_task_size' slug_prefix=task.project.slug_prefix number=task.number %}" data-optimistic="size" data-optimistic-task="{{ task.id }}" hx-swap="none">
       {% csrf_token %}<input type="hidden" name="size" value="">
       <button type="submit" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-left text-xs hover:bg-muted/40 {% if not task.size %}text-brand-500{% else %}text-muted-foreground hover:text-foreground{% endif %}">
         <span class="flex-1">{% trans "No size" %}</span>
       </button>
     </form>
     {% for value in size_values %}
-    <form hx-post="{% url 'web:set_task_size' slug_prefix=task.project.slug_prefix number=task.number %}" hx-swap="none">
+    <form hx-post="{% url 'web:set_task_size' slug_prefix=task.project.slug_prefix number=task.number %}" data-optimistic="size" data-optimistic-task="{{ task.id }}" hx-swap="none">
       {% csrf_token %}<input type="hidden" name="size" value="{{ value }}">
       <button type="submit" data-mk="{{ forloop.counter }}" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-left text-xs hover:bg-muted/40 {% if value == task.size %}text-brand-500{% else %}text-muted-foreground hover:text-foreground{% endif %}">
         <span class="text-placeholder-foreground inline-flex">{% lucide "gauge" "w-3.5 h-3.5" %}</span>
@@ -454,15 +458,17 @@ picker. Expects ``task``, ``status_labels``, ``priority_labels``,
       {% comment %}
       Label toggle keeps the menu open for multi-select: ``.stop`` halts
       the ``htmx:after-request`` before it reaches the root's close
-      handler. The row itself updates instantly over SSE (the task id is
-      already force-applied via the root's before-request). The checkmark
-      below reflects the state at open time; reopen to re-sync it.
+      handler. The checkmark flips the moment the row is clicked and flips
+      back if the server refuses (optimistic edit, S4); the row itself
+      updates over SSE (the task id is force-applied via the root's
+      before-request).
       {% endcomment %}
-      <form hx-post="{% url 'web:toggle_task_label' slug_prefix=task.project.slug_prefix number=task.number %}"
+      <form hx-post="{% url 'web:toggle_task_label' slug_prefix=task.project.slug_prefix number=task.number %}" data-optimistic="labels" data-optimistic-task="{{ task.id }}"
             hx-swap="none"
             x-data="{ on: {% if label.id in attached_label_ids %}true{% else %}false{% endif %} }"
             x-show="matches('{{ label.name|escapejs }}')"
-            @htmx:after-request.stop="if ($event.detail.successful) on = !on">
+            @htmx:before-request="on = !on"
+            @htmx:after-request.stop="if (!$event.detail.successful) on = !on">
         {% csrf_token %}<input type="hidden" name="label_id" value="{{ label.id }}">
         <button type="submit" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-md text-left text-xs hover:bg-muted/40"
                 :class="on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground'">
@@ -486,14 +492,14 @@ picker. Expects ``task``, ``status_labels``, ``priority_labels``,
       {% lucide "chevron-left" "w-3 h-3" %}<span class="text-subtle-foreground">{{ task.slug }} <span class="text-placeholder-foreground">›</span> <b class="text-foreground font-medium">{% trans "Due date" %}</b></span>
     </button>
     <div class="p-1.5 space-y-1.5">
-      <form hx-post="{% url 'web:set_task_due_date' slug_prefix=task.project.slug_prefix number=task.number %}" hx-swap="none">
+      <form hx-post="{% url 'web:set_task_due_date' slug_prefix=task.project.slug_prefix number=task.number %}" data-optimistic="due" data-optimistic-task="{{ task.id }}" hx-swap="none">
         {% csrf_token %}
         <input type="date" name="due_date" value="{{ task.due_date|date:'Y-m-d' }}"
                @change="$el.form.requestSubmit()"
                class="w-full bg-muted border border-border-strong rounded px-2 py-1 text-xs text-foreground focus:outline-none focus:border-brand-500">
       </form>
       {% if task.due_date %}
-      <form hx-post="{% url 'web:set_task_due_date' slug_prefix=task.project.slug_prefix number=task.number %}" hx-swap="none">
+      <form hx-post="{% url 'web:set_task_due_date' slug_prefix=task.project.slug_prefix number=task.number %}" data-optimistic="due" data-optimistic-task="{{ task.id }}" hx-swap="none">
         {% csrf_token %}<input type="hidden" name="due_date" value="">
         <button type="submit" class="w-full text-left text-xs text-placeholder-foreground hover:text-rose-400 px-1 py-0.5">{% trans "Clear due date" %}</button>
       </form>

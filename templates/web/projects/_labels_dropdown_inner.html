@@ -59,6 +59,8 @@ not the whole cell.
   <form hx-post="{% url 'web:toggle_task_label' slug_prefix=task.project.slug_prefix number=task.number %}"
         hx-target="#labels-trigger-inner"
         hx-swap="outerHTML"
+        data-optimistic="labels"
+        data-optimistic-task="{{ task.id }}"
         x-show="matches('{{ label.name|escapejs }}')">
     {% csrf_token %}
     <input type="hidden" name="label_id" value="{{ label.id }}">
@@ -70,11 +72,14 @@ not the whole cell.
     {# colored ✓ so the user spots the current selection at a glance.        #}
     {# A placeholder-foreground ✓ on a default-state row was easy to miss.   #}
     <button type="submit"
+            data-label-name="{{ label.name }}"
+            data-label-color="{{ label.color }}"
+            data-label-on="{% if label.id in attached_label_ids %}1{% else %}0{% endif %}"
             class="w-full text-left px-3 py-1.5 text-xs flex items-center gap-2 transition
               {% if label.id in attached_label_ids %}text-foreground bg-brand-500/10 hover:bg-brand-500/15{% else %}text-muted-foreground hover:bg-muted{% endif %}">
       <span class="acta-label-pill-dot" style="background-color: {{ label.color }};"></span>
       <span class="flex-1 min-w-0 truncate">{{ label.name }}</span>
-      {% if label.id in attached_label_ids %}<span class="text-brand-400 shrink-0 font-medium">✓</span>{% endif %}
+      {% if label.id in attached_label_ids %}<span data-label-check class="text-brand-400 shrink-0 font-medium">✓</span>{% endif %}
     </button>
   </form>
   {% endfor %}

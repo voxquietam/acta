@@ -1,4 +1,4 @@
-{% load static %}
+{% load static web_extras %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -262,6 +262,8 @@
   {# Source: ``static/js/acta.js`` (3,331 LOC, ~145 KB unminified);    #}
   {# output ~54 KB. Bundle split into core + timeline + kanban lazy    #}
   {# chunks is deferred — see handoff memory for the plan.             #}
+  {# Row palette for optimistic inline edits (S4), read by acta.js. #}
+  {% optimistic_meta %}
   <script src="{% static 'js/acta.min.js' %}"></script>
 
   {# PWA service-worker registration. Deferred to ``load`` so it never #}
