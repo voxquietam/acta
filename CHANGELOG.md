@@ -55,9 +55,10 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   `master`, `dev` and `perf/**` runs pre-commit, the test suite on
   Postgres 16, the frontend bundles and a build of the production
   image. Deploying stays a deliberate act: Actions → Deploy → Run
-  workflow runs the usual `make deploy` on the VM over SSH, only once
-  CI is green for that commit, with a key the VM pins to a single
-  deploy script. Setup in `docs/deployment.md`.
+  workflow files a deploy request, which a small agent on the VM picks
+  up over outbound HTTPS and runs as the usual `make deploy`, only once
+  CI is green for that commit. Nothing connects in to the VM. Setup in
+  `docs/deployment.md`.
 
 ## [0.7.0] — 2026-10-09
 

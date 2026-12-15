@@ -1,23 +1,19 @@
 #!/usr/bin/env bash
 #
-# scripts/ci-deploy.sh — the only thing the CI deploy key may run.
+# scripts/ci-deploy.sh — run one production deploy, with fixed arguments.
 #
-# Copied OUT of the repository (so a push cannot widen what the key may
-# do, and ``git reset --hard`` never rewrites it mid-run) and installed as
-# a forced command in the deploy user's authorized_keys:
+#   ci-deploy.sh deploy <master|dev> <wait 0-9> <skip-backup 0|1>
 #
-#   install -D -m 755 scripts/ci-deploy.sh ~/bin/acta-ci-deploy.sh
-#   command="/home/muser/bin/acta-ci-deploy.sh",restrict ssh-ed25519 AAAA... acta-ci-deploy
+# Called by scripts/deploy-agent.sh when GitHub Actions asks for a
+# deploy. Anything but those exact arguments is refused, so whatever
+# reaches it from GitHub can redeploy master or dev and nothing more.
+# Runs ``make deploy`` in $ACTA_DIR, then checks the login page answers.
 #
-# sshd then ignores whatever command the client asked for and runs this
-# script instead, with the request in $SSH_ORIGINAL_COMMAND. The request
-# must be exactly ``deploy <master|dev> <wait 0-9> <skip-backup 0|1>``;
-# anything else is refused. So a leaked key can redeploy master or dev
-# and nothing more: no shell, no port forwarding, no other command.
-#
-# Bash reads a script as it runs, so in case it is ever pointed at the
-# copy inside the repository (which ``make deploy`` resets), it first
-# re-runs itself from a private temp copy.
+# Both scripts are copied OUT of the repository on the VM (~/bin), so a
+# push cannot change what they do, and ``git reset --hard`` never
+# rewrites them mid-run. In case it is ever run from inside the
+# repository, it first re-runs itself from a private temp copy, because
+# bash reads a script as it runs.
 
 set -euo pipefail
 
@@ -30,7 +26,7 @@ trap 'rm -f "$ACTA_CI_DEPLOY_COPY"' EXIT
 
 ACTA_DIR="${ACTA_DIR:-/opt/acta}"
 
-read -r -a req <<<"${SSH_ORIGINAL_COMMAND:-}"
+req=("$@")
 if [ "${#req[@]}" -ne 4 ] || [ "${req[0]}" != "deploy" ]; then
     echo "ci-deploy: refused; expected 'deploy <master|dev> <wait 0-9> <skip-backup 0|1>'" >&2
     exit 2

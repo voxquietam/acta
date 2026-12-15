@@ -151,8 +151,8 @@ From the **second** release onward this whole step disappears —
 ## Step 5 — Deploy
 
 GitHub → Actions → **Deploy** → *Run workflow* → branch `master`. It
-waits for green CI on that commit, then runs `make deploy` on the VM
-and the HTTP smoke of Step 6. Without GitHub, the same by hand:
+waits for green CI on that commit, then the VM runs `make deploy` and
+the HTTP smoke of Step 6. Without GitHub, the same by hand:
 
 ```bash
 cd /opt/acta && make deploy

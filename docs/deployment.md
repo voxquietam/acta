@@ -71,88 +71,94 @@ Two workflows live in `.github/workflows/`:
   workflow*, pick the branch (`master` / `dev`), the heads-up delay and
   whether to skip the backup. A first job refuses to go on unless CI
   is green for that branch's head commit (`skip_ci_gate` overrides).
-  Then a GitHub-hosted job connects to the VM over SSH, which runs
-  `make deploy BRANCH=… WAIT=…` in `/opt/acta`, checks that the login
-  page answers, and prints `manage.py check`, the last migrations and
-  `docker compose ps`. Everything `make deploy` does — Telegram
-  heads-up, pre-deploy backup, reset, rebuild, scheduled jobs, webhook
-  — is unchanged.
+  Then it files a deploy request and waits until the VM reports back.
+  The VM runs `make deploy BRANCH=… WAIT=…` in `/opt/acta`, checks that
+  the login page answers, and prints `manage.py check`, the last
+  migrations and `docker compose ps` into its log. Everything
+  `make deploy` does — Telegram heads-up, pre-deploy backup, reset,
+  rebuild, scheduled jobs, webhook — is unchanged.
 
 The *Run workflow* button only appears once `deploy.yml` is on the
 default branch (`master`).
 
-### Why SSH with a forced command, not a self-hosted runner
+### How the request reaches the VM
 
-The repository is **public**. A self-hosted runner on the prod VM
-would run any workflow that reaches it, and a pull request from a fork
-can add one; GitHub warns against exactly this. **Never register a
-self-hosted runner for this repository.**
+The VM is reachable only through the admin's VPN, so GitHub cannot
+connect to it, and the repository is **public**, so a self-hosted
+runner on the VM is out: any pull request from a fork could add a
+workflow that runs on it. **Never register a self-hosted runner for
+this repository.**
 
-Instead, the deploy key that GitHub holds is pinned on the VM to one
-script, `scripts/ci-deploy.sh`, through `authorized_keys`
-(`command=…,restrict`). Whatever the client asks for, sshd runs that
-script, and the script accepts only `deploy <master|dev> <0-9> <0|1>`.
-A leaked key can therefore redeploy `master` or `dev` and nothing
-else: no shell, no forwarding, no other command. The script lives
-outside the repository on the VM, so a push cannot widen what the key
-may do. Fork pull requests never see the key: it lives in the
-`production` environment, which only `master` and `dev` may use, and
-no workflow here runs on `pull_request`.
+Instead the VM asks. The workflow files a GitHub *deployment* (env
+`production`, task `deploy:vm`, payload = branch / wait / skip-backup).
+`scripts/deploy-agent.sh`, run by cron on the VM every minute, asks
+GitHub over outbound HTTPS — the same way `git fetch` already reaches
+it — whether one is waiting. It takes only the newest request, only if
+nobody has answered it yet, only if GitHub Actions filed it, and only
+within 15 minutes; it marks it *in progress*, runs
+`scripts/ci-deploy.sh deploy <branch> <wait> <skip>`, and reports
+*success* or *failure* with a one-line summary. The full output is in
+`~/acta-deploy-logs/<id>.log` on the VM.
+
+What can reach the VM this way is narrow: `ci-deploy.sh` accepts
+exactly `deploy <master|dev> <0-9> <0|1>` and nothing else, so the
+most anyone with write access to the repository could do through it is
+redeploy `master` or `dev`. Both scripts live outside the repository
+on the VM (`~/bin`), so a push cannot change what they do. Fork pull
+requests cannot file deployments (their token is read-only), and no
+workflow here runs on `pull_request`.
+
+If the VM does not pick a request up within 3 minutes, the workflow
+fails with a hint and closes the request, so it cannot run later
+unseen.
 
 ### Setup (once)
 
-On the VM, as `muser`:
+**GitHub.** Profile → Settings → Developer settings → Personal access
+tokens → **Fine-grained tokens** → Generate: *Only select
+repositories* → `acta`; *Repository permissions* → **Deployments: Read
+and write** (Metadata: read is added on its own). Nothing else. Pick
+an expiry you will remember to renew; when it lapses the agent's log
+shows `401` and the workflow says the VM did not pick the request up.
+
+Also: repository → Settings → Actions → General → *Fork pull request
+workflows* → **Require approval for all external contributors**.
+
+**VM**, as `muser` (the user that owns `/opt/acta` and runs
+`docker compose`):
 
 ```bash
-# 1. A key used only by GitHub Actions.
-ssh-keygen -t ed25519 -N "" -C acta-ci-deploy -f ~/acta-ci-deploy
+# 1. The token, readable only by muser.
+install -m 700 -d ~/.config/acta-deploy
+( umask 077; cat > ~/.config/acta-deploy/token )   # paste the token, Enter, Ctrl-D
 
-# 2. The script the key is pinned to, outside the repo.
+# 2. Both scripts, outside the repo.
 cd /opt/acta && git fetch origin dev
 mkdir -p ~/bin
-git show origin/dev:scripts/ci-deploy.sh > ~/bin/acta-ci-deploy.sh
-chmod 755 ~/bin/acta-ci-deploy.sh
+git show origin/dev:scripts/ci-deploy.sh    > ~/bin/acta-ci-deploy.sh
+git show origin/dev:scripts/deploy-agent.sh > ~/bin/acta-deploy-agent.sh
+chmod 755 ~/bin/acta-ci-deploy.sh ~/bin/acta-deploy-agent.sh
 
-# 3. Allow the key to run that script and nothing else.
-echo "command=\"$HOME/bin/acta-ci-deploy.sh\",restrict $(cat ~/acta-ci-deploy.pub)" >> ~/.ssh/authorized_keys
+# 3. Check it can talk to GitHub: no output and exit code 0.
+~/bin/acta-deploy-agent.sh; echo "exit $?"
 
-# 4. The host key GitHub should trust (run from a machine that reaches
-#    the VM the way GitHub will, with the VM's public name/port).
-ssh-keyscan -p <port> <public-host>
+# 4. Poll every minute.
+crontab -e
+#   * * * * *  /home/muser/bin/acta-deploy-agent.sh >> /home/muser/acta-deploy-agent.log 2>&1
 ```
 
-On GitHub: Settings → Environments → **New environment** `production`
-→ *Deployment branches and tags*: **Selected branches**, add `master`
-and `dev`. Optionally tick *Required reviewers* (yourself) for a
-second confirmation. Then add these **environment secrets**:
+`curl`, `jq` and `flock` must be installed (`jq` already is, for
+`restore.sh`; `flock` comes with util-linux).
 
-| Secret | Value |
-|---|---|
-| `DEPLOY_SSH_KEY` | contents of `~/acta-ci-deploy` (the private key), then delete the file from the VM |
-| `DEPLOY_KNOWN_HOSTS` | output of the `ssh-keyscan` line above |
-| `DEPLOY_HOST` | public hostname or IP the VM's sshd answers on |
-| `DEPLOY_USER` | `muser` |
-| `DEPLOY_PORT` | only if sshd is not on 22 |
-
-Also: Settings → Actions → General → *Fork pull request workflows*:
-**Require approval for all external contributors**.
-
-GitHub's runners connect from changing addresses in Azure, so the VM's
-sshd must be reachable from the internet. If it is reachable only
-through the admin's VPN, this setup cannot work as is; talk to the
-admin (allow-list GitHub's `actions` ranges from `api.github.com/meta`,
-or a bastion) before going further.
-
-Check the pin from a laptop: `ssh -i acta-ci-deploy muser@<host>`
-must print `ci-deploy: refused…` and close; `ssh … "deploy dev 0 1"`
-would run a real deploy.
-
-When `scripts/ci-deploy.sh` changes in the repository, repeat step 2.
+When either script changes in the repository, repeat step 2. To pause
+deploys from GitHub, comment out the cron line.
 
 ### Notes
 
 - A public repository's Actions minutes on GitHub-hosted runners are
   free. One CI run takes about 7 minutes across its four jobs.
+- Waiting for the VM costs nothing on the VM side: the agent's idle
+  poll is two small API calls a minute, far under GitHub's rate limit.
 
 ## Pre-push gate (optional but recommended)
 

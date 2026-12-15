@@ -1,12 +1,12 @@
 # Production deploy, started by hand: Actions -> Deploy -> Run workflow.
 #
-# Nothing here deploys on its own, and nothing runs on the prod VM except
-# scripts/ci-deploy.sh. A GitHub-hosted runner opens SSH with a key that
-# the VM's authorized_keys pins to that script (forced command +
-# ``restrict``), so the key can redeploy master or dev and do nothing else.
-# The key lives in the ``production`` environment, which only master and
-# dev may use. The repository is public: no self-hosted runner, ever.
-# Setup: docs/deployment.md "CI/CD".
+# Nothing here deploys on its own, and GitHub never connects to the prod
+# VM (it is reachable only through the admin's VPN). The workflow files a
+# GitHub deployment request; scripts/deploy-agent.sh on the VM polls for
+# it every minute over outbound HTTPS, runs ``make deploy`` through
+# scripts/ci-deploy.sh, and reports back, which this workflow waits for.
+# No secrets are involved here. The repository is public: no self-hosted
+# runner, ever. Setup: docs/deployment.md "CI/CD".
 name: Deploy
 
 on:
@@ -45,6 +45,7 @@ concurrency:
 permissions:
   contents: read
   actions: read
+  deployments: write
 
 jobs:
   ci-gate:
@@ -78,36 +79,61 @@ jobs:
           fi
 
   deploy:
-    name: make deploy on the prod VM
+    name: Ask the VM to deploy and wait for it
     needs: ci-gate
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    environment:
-      name: production
-      url: https://actaspace.com
+    timeout-minutes: 50
+    # No ``environment:`` key on purpose: Actions would file a deployment
+    # of its own in ``production``, and the agent only looks at the newest.
     steps:
-      - name: Load the deploy key
+      - id: request
+        name: File the deploy request
         env:
-          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
-        run: |
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-      - name: Deploy
-        env:
-          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
-          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
-          DEPLOY_PORT: ${{ secrets.DEPLOY_PORT || '22' }}
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.ci-gate.outputs.sha }}
           BRANCH: ${{ inputs.branch }}
           WAIT: ${{ inputs.wait }}
           SKIP_BACKUP: ${{ inputs.skip_backup && '1' || '0' }}
         run: |
-          ssh -i ~/.ssh/deploy_key -p "$DEPLOY_PORT" \
-            -o StrictHostKeyChecking=yes -o IdentitiesOnly=yes \
-            -o ServerAliveInterval=30 -o ServerAliveCountMax=6 \
-            "$DEPLOY_USER@$DEPLOY_HOST" "deploy $BRANCH $WAIT $SKIP_BACKUP"
-      - name: Forget the key
-        if: always()
-        run: rm -f ~/.ssh/deploy_key
+          id="$(jq -n --arg ref "$SHA" --arg b "$BRANCH" --arg w "$WAIT" --arg s "$SKIP_BACKUP" '{
+              ref: $ref, task: "deploy:vm", environment: "production",
+              auto_merge: false, required_contexts: [],
+              description: "make deploy \($b)",
+              payload: {branch: $b, wait: $w, skip_backup: $s}
+            }' | gh api "repos/$GITHUB_REPOSITORY/deployments" --input - --jq .id)"
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "Deploy request $id: $BRANCH @ $SHA" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Wait for the VM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ID: ${{ steps.request.outputs.id }}
+        run: |
+          started=$(date +%s)
+          seen=""
+          while true; do
+            status="$(gh api "repos/$GITHUB_REPOSITORY/deployments/$ID/statuses?per_page=1" \
+              --jq '.[0] // empty | "\(.state)\t\(.description)"' || true)"
+            state="${status%%$'\t'*}"
+            description="${status#*$'\t'}"
+            if [ -n "$status" ] && [ "$status" != "$seen" ]; then
+              echo "$state: $description"
+              seen="$status"
+            fi
+            case "$state" in
+              success)
+                echo "$description" >> "$GITHUB_STEP_SUMMARY"
+                exit 0 ;;
+              failure | error)
+                echo "::error::$description"
+                echo "$description" >> "$GITHUB_STEP_SUMMARY"
+                exit 1 ;;
+            esac
+            if [ -z "$status" ] && [ $(( $(date +%s) - started )) -gt 180 ]; then
+              # Close the request so the agent cannot deploy it later, unseen.
+              gh api "repos/$GITHUB_REPOSITORY/deployments/$ID/statuses" \
+                -f state=error -f description="Not picked up by the VM within 3 minutes" >/dev/null
+              echo "::error::The VM has not picked the request up in 3 minutes. Is the deploy agent's cron running?"
+              exit 1
+            fi
+            sleep 15
+          done
