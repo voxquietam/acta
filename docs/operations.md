@@ -586,3 +586,57 @@ runs from the same machine, and compare sizes, query counts, DOM nodes
 and connection counts across machines. Click latency is Chromium's
 Event Timing duration (input to next paint), which only reports
 interactions of 16 ms or more, so a fast click shows as `< 16 ms`.
+
+## Local-first sync spike (PowerSync)
+
+Dev only, see `docs/decisions/0040-local-first-sync.md`. Nothing here runs
+in production, and production Postgres keeps `wal_level = replica` until
+the owner decides otherwise.
+
+One-time setup:
+
+```bash
+# 1. Signing key for sync tokens, plus passwords for the two PowerSync roles
+python manage.py powersync_keygen >> .env      # POWERSYNC_JWT_PRIVATE_KEY=...
+echo "POWERSYNC_SOURCE_PASSWORD=$(openssl rand -hex 16)" >> .env
+echo "POWERSYNC_STORAGE_PASSWORD=$(openssl rand -hex 16)" >> .env
+
+# 2. Restart Postgres with logical WAL (the overlay sets it)
+docker compose -f docker-compose.yml -f docker-compose.dev.yml \
+  -f docker-compose.powersync.yml up -d db web
+
+# 3. Replication role, publication and storage database
+docker compose exec -T db psql -U acta -d acta \
+  -v ps_password="'$POWERSYNC_SOURCE_PASSWORD'" \
+  -v storage_password="'$POWERSYNC_STORAGE_PASSWORD'" < powersync/init-source.sql
+
+# 4. Start PowerSync
+docker compose -f docker-compose.yml -f docker-compose.dev.yml \
+  -f docker-compose.powersync.yml up -d powersync
+```
+
+PowerSync stops replicating on any error in `powersync/sync-config.yaml`,
+so check `docker logs acta.powersync` after every edit. Compare ids with
+`CAST(auth.user_id() AS INTEGER)`, never key a stream by task, and never
+add a table holding secrets to the publication: PowerSync copies whole
+rows into its storage. Compact the bucket storage after large imports:
+
+```bash
+docker compose exec powersync node service/lib/entry.js \
+  --rust-addon rust/open_edition_js_entrypoint.node compact
+```
+
+The bench (needs `seed_perf` data, Django on :8765 with the key set,
+PowerSync on :8080):
+
+```bash
+DJANGO_SETTINGS_MODULE=acta.settings.bench POSTGRES_PORT=5433 \
+  python scripts/perf/bench_sync.py --json sync.json
+```
+
+It reports first-sync time and size, how fast a status change made
+through DRF reaches another user's stream, the same for a 500-task bulk
+change, what an outsider and a removed member receive, and the Postgres
+connections PowerSync holds with 0 and 10 clients. It creates two
+throwaway users (`sync-outsider`, `sync-joiner`) and API tokens named
+`bench_sync`, and deletes them at the end.

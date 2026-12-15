@@ -1,0 +1,35 @@
+# Local-first sync spike (ADR 0040). DEV ONLY, never on production.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml \
+#     -f docker-compose.powersync.yml up -d
+#
+# Turns on logical WAL on the dev Postgres (takes effect on the restart
+# this triggers; data is untouched) and runs the PowerSync service next to
+# it. One-off database setup and the .env keys are in docs/operations.md,
+# "Local-first sync spike".
+services:
+  db:
+    command: postgres -c max_connections=300 -c wal_level=logical
+
+  web:
+    environment:
+      POWERSYNC_URL: ${POWERSYNC_URL:-http://localhost:8080}
+      POWERSYNC_JWT_PRIVATE_KEY: ${POWERSYNC_JWT_PRIVATE_KEY:-}
+
+  powersync:
+    image: journeyapps/powersync-service:1.31.1
+    container_name: acta.powersync
+    restart: unless-stopped
+    command: ["start", "-r", "unified"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POWERSYNC_CONFIG_PATH: /config/powersync.yaml
+      PS_SOURCE_URI: postgresql://powersync_role:${POWERSYNC_SOURCE_PASSWORD}@db:5432/${POSTGRES_DB}
+      PS_STORAGE_URI: postgresql://powersync_storage_user:${POWERSYNC_STORAGE_PASSWORD}@db:5432/powersync_storage
+      PS_JWKS_URI: http://web:8000/api/v1/sync/jwks.json
+    volumes:
+      - ./powersync:/config:ro
+    ports:
+      - "8080:8080"

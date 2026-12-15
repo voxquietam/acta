@@ -1,0 +1,32 @@
+# PowerSync service config for the local-first spike (ADR 0040).
+# Values come from the environment of the powersync container, see
+# docker-compose.powersync.yml.
+
+replication:
+  connections:
+    - type: postgresql
+      uri: !env PS_SOURCE_URI
+      # Same docker network as Postgres; never point this at a public host
+      # without TLS.
+      sslmode: disable
+
+storage:
+  type: postgresql
+  uri: !env PS_STORAGE_URI
+  sslmode: disable
+
+port: 8080
+
+sync_config:
+  path: sync-config.yaml
+
+client_auth:
+  # Django publishes the Ed25519 public key here (apps/sync).
+  jwks_uri: !env PS_JWKS_URI
+  audience:
+    - powersync
+
+system:
+  logging:
+    level: info
+    format: text

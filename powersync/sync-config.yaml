@@ -1,0 +1,61 @@
+# What each browser gets in its local database, for the local-first spike
+# (ADR 0040). The rule is the same one Django enforces: a user sees every
+# row of every workspace they are a member of, and nothing else.
+# ``auth.user_id()`` is the ``sub`` of the token Django signs (apps/sync).
+#
+# Columns are listed instead of ``*`` where the client does not need them
+# for lists (task descriptions are loaded on demand when a task opens).
+#
+# accounts_user is deliberately NOT replicated: PowerSync snapshots whole
+# rows (SELECT *) and keeps them in its storage database, so the password
+# hash would land there even if no stream selects it. People need a
+# projection table without secrets first; see ADR 0040.
+
+config:
+  edition: 3
+
+streams:
+  workspace:
+    auto_subscribe: true
+    with:
+      my_workspaces: SELECT workspace_id FROM workspaces_workspacemember WHERE user_id = CAST(auth.user_id() AS INTEGER)
+    queries:
+      - SELECT id, name, slug FROM workspaces_workspace WHERE id IN my_workspaces
+      - SELECT id, workspace_id, user_id, role FROM workspaces_workspacemember WHERE workspace_id IN my_workspaces
+      - >-
+        SELECT id, workspace_id, name, slug_prefix, icon, icon_color, archived, lead_id
+        FROM projects_project WHERE workspace_id IN my_workspaces
+      - SELECT id, workspace_id, group_id, name, color, position FROM labels_label WHERE workspace_id IN my_workspaces
+      - >-
+        SELECT id, workspace_id, name, target_date, closed_at
+        FROM milestones_milestone WHERE workspace_id IN my_workspaces
+      - >-
+        SELECT id, workspace_id, number, name, start_date, end_date, status
+        FROM cycles_cycle WHERE workspace_id IN my_workspaces
+
+  tasks:
+    auto_subscribe: true
+    with:
+      my_projects: >-
+        SELECT id FROM projects_project WHERE workspace_id IN
+        (SELECT workspace_id FROM workspaces_workspacemember WHERE user_id = CAST(auth.user_id() AS INTEGER))
+    queries:
+      - >-
+        SELECT id, project_id, number, kind, title, status, priority, size,
+        start_date, end_date, due_date, assignee_id, reporter_id, parent_id,
+        epic_id, cycle_id, milestone_id, archived_at, created_at, updated_at,
+        completed_at
+        FROM tasks_task WHERE project_id IN my_projects
+
+  # Keyed by label, not by task: a stream makes one bucket per distinct
+  # value of its partition key, and joining through tasks_task would make
+  # one per task (3000 on the bench), past PowerSync's limit of 1000
+  # parameter results per user. Labels belong to one workspace, so going
+  # through labels_label checks the same membership with a few dozen buckets.
+  task_labels:
+    auto_subscribe: true
+    query: >-
+      SELECT tasks_task_labels.* FROM tasks_task_labels
+      INNER JOIN labels_label AS l ON tasks_task_labels.label_id = l.id
+      INNER JOIN workspaces_workspacemember AS m ON l.workspace_id = m.workspace_id
+      WHERE m.user_id = CAST(auth.user_id() AS INTEGER)
