@@ -9,6 +9,30 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A dropped kanban card no longer flashes back into its old column.**
+  The JSON board takes the new status into its model on drop, so a
+  repaint before the server answers keeps the card where it landed.
+- **The Epics tab header stays one line high.** The span strip packs
+  epics that do not overlap into shared lanes and caps its height, where
+  it used to grow a row per epic (about 370 px for 53 epics).
+- **Long filter options wrap instead of overlapping.** Milestone names in
+  the filter dock grow their row rather than spilling onto the next one.
+
+### Performance
+
+- **Opening a task never waits on the embedding host.** The task page and
+  modal take assignee and label suggestions from the task's stored vector
+  only; a task without a current one gets none this time and a rebuild is
+  queued. With the host unreachable, such a task used to take the full
+  5-second embedding timeout to open.
+
+### Infrastructure
+
+- CI runs `collectstatic` with the production storage, the step that took
+  1.0.0 down. `make release` refreshes tags before checking them.
+
 ## [1.0.1] — 2026-12-15
 
 ### Fixed
