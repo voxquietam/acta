@@ -1,7 +1,7 @@
 # ADR 0039: The task table renders from a JSON model
 
 **Status:** accepted · 2026-12-15 (surfaces: All Tasks table, list and
-board, project table, My Work's grouped list). Supersedes ADR 0032 and
+board, project table, list and board, My Work's grouped list). Supersedes ADR 0032 and
 revisits the "no JS model" stance of ADR 0019 for these task surfaces.
 
 ## Context
@@ -106,9 +106,9 @@ Measured with the S0 bench on the same machine, before and after (report:
   server's.
 - A rename of a person or a label reaches open tables on the next panel
   load, not live — no task event carries it.
-- The project board, the project list and the epic board still render on
-  the server, so `_table_row.html`, `_task_row.html`, `_task_card.html`
-  and the HTML paths of the live events stay for them.
+- The epic board, boards sliced into lanes and the `?axis_only=` list
+  fragments still render on the server, so `_task_row.html`,
+  `_task_card.html` and the HTML paths of the live events stay for them.
 
 ## The list, the board and My Work (same day)
 
@@ -155,3 +155,21 @@ nodes; board 2.01 s, 4.0 s, 60,000 nodes → 31 ms, 0.24 s, 3,900 nodes;
 My Work 398 ms server → 75 ms. With every All Tasks view light, three
 parallel All Tasks loads take ~0.1 s each and the Inbox stays at ~0.1 s
 beside them.
+
+## The project list and board
+
+The project page's list and board are the same JSON surfaces over the
+project's `?panel=rows`. The list keeps the project's four axes and its
+"status" default; the board keeps its aging bar. The bar's source is
+unchanged — the task's latest `task.status_changed` activity row — but
+it travels as a `since` table (task id → day) that the payload adds on
+`?aging=1`, read by one grouped query over the rows' ids. Only the
+project board asks for it, so the table and All Tasks do not pay for it.
+`agingBar` in `lib/tasks-board.js` is the twin of the card's `age_days`
+bar (tones at 3 and 7 days, tooltip from 3, none on Done), checked
+against the template on 75 cards with ages from 0 to 11 days.
+
+Measured on the same machine before and after (600-task project): list
+2.04 s server, 4.3 s to rows on screen, 73,600 nodes → 68 ms, 0.33 s,
+3,600 nodes; board 420 ms server, 0.82 s, 14,800 nodes → 70 ms, 0.35 s,
+5,200 nodes.
