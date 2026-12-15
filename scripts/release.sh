@@ -53,7 +53,7 @@ branch="$(git rev-parse --abbrev-ref HEAD)"
 [ "$branch" = "dev" ] || die "check out dev first (on $branch)"
 [ -z "$(git status --porcelain)" ] || die "working tree is not clean"
 
-git fetch --tags origin dev master
+git fetch --tags --force origin dev master
 [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/dev)" ] || die "dev differs from origin/dev: pull or push first"
 git merge-base --is-ancestor origin/master HEAD || die "master has commits dev lacks: rebase dev onto master first"
 if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then

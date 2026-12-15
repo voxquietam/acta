@@ -94,6 +94,25 @@ jobs:
       - run: npm test
       - run: npm run build:css
       - run: npm run build:js
+      # The prod container runs collectstatic on start with a manifest
+      # storage that fails on any broken reference (v1.0.0 went down on a
+      # dangling sourceMappingURL); run it here on the fresh bundles.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements/*.txt
+      - run: pip install -r requirements/prod.txt
+      - name: collectstatic (prod storage)
+        env:
+          DJANGO_SETTINGS_MODULE: acta.settings.prod
+          DJANGO_SECRET_KEY: ci-only
+          DJANGO_ALLOWED_HOSTS: actaspace.com
+          POSTGRES_HOST: localhost
+          POSTGRES_DB: acta
+          POSTGRES_USER: acta
+          POSTGRES_PASSWORD: acta
+        run: python manage.py collectstatic --noinput -v 0
 
   image:
     name: Docker image builds
