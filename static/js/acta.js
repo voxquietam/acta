@@ -540,6 +540,7 @@
   // single task can appear on many pages and we can't cheaply tell which.
   function invalidatePageCache() {
     pageCache.clear();
+    prefetchStore.clear(); // prefetched responses follow the same rule
   }
   window.__actaInvalidatePageCache = invalidatePageCache;
 
@@ -621,6 +622,241 @@
     }
     lastUrl = url;
     refreshSidebarActive();
+  });
+
+  // ---- Prefetch on intent (sidebar pages + task modal) ------------------
+  //
+  // Resting the pointer on a sidebar link or a task link for
+  // ``PREFETCH_HOVER_MS``, or pressing it (mousedown / touchstart), starts
+  // loading its response. When the click lands, ``htmx:confirm`` finds the
+  // response in ``prefetchStore`` and swaps it in from memory instead of
+  // letting htmx send the request again; a prefetch still in flight is
+  // awaited, which still saves the time since it started.
+  //
+  // Responses stay in memory, never in the HTTP cache, so the freshness
+  // rule of the page cache above applies to them: any SSE event or own
+  // write clears both (``invalidatePageCache``), and a record older than
+  // ``PREFETCH_TTL_MS`` is never used. See ADR 0024, "Prefetch on intent".
+  //
+  // The target rules and the store are mirrored from
+  // static_src/js/lib/prefetch.js (tests in its ``__tests__``) — change
+  // one, change the other.
+  const PREFETCH_HOVER_MS = 120;
+  const PREFETCH_TTL_MS = 15000;
+
+  function firstSegment(path) {
+    return (path || "").split("?")[0].split("/")[1] || "";
+  }
+
+  function prefetchTarget(el, loc) {
+    if (!el || !el.closest) return null;
+    const modalEl = el.closest("[data-task-modal]");
+    const anchor = el.closest("a[href]");
+    let kind;
+    let raw;
+    if (modalEl) {
+      kind = "modal";
+      raw = modalEl.getAttribute("href") || (modalEl.dataset && modalEl.dataset.taskUrl);
+    } else if (anchor) {
+      const boost = anchor.closest("[hx-boost]");
+      if (!boost || boost.getAttribute("hx-boost") !== "true") return null;
+      if (anchor.target && anchor.target !== "_self") return null;
+      if (anchor.hasAttribute("download")) return null;
+      kind = "page";
+      raw = anchor.getAttribute("href");
+    } else {
+      return null;
+    }
+    const source = kind === "modal" ? modalEl : anchor;
+    if (source.closest('[data-preload="off"]')) return null;
+    if (!raw || raw.charAt(0) === "#") return null;
+    let parsed;
+    try {
+      parsed = new URL(raw, loc.origin + loc.pathname + loc.search);
+    } catch (_) {
+      return null;
+    }
+    if (parsed.origin !== loc.origin) return null;
+    // Opening a project of another workspace switches the active one on
+    // the server — a side effect a hover must never cause.
+    if (firstSegment(parsed.pathname) !== firstSegment(loc.pathname)) return null;
+    const path = parsed.pathname + parsed.search;
+    if (kind === "page") {
+      if (path === loc.pathname + loc.search) return null;
+      return { kind, url: path };
+    }
+    return { kind, url: withModalParam(path) };
+  }
+
+  function createPrefetchStore() {
+    const records = new Map();
+    let generation = 0;
+    return {
+      get(url) {
+        const rec = records.get(url);
+        if (!rec) return null;
+        if (rec.generation !== generation || Date.now() - rec.at > PREFETCH_TTL_MS) {
+          records.delete(url);
+          return null;
+        }
+        return rec;
+      },
+      put(url, rec) {
+        const stored = Object.assign({ html: null, claimed: false }, rec, { at: Date.now(), generation });
+        records.set(url, stored);
+        return stored;
+      },
+      drop(url, rec) {
+        if (records.get(url) === rec) records.delete(url);
+      },
+      clear() {
+        generation += 1;
+        records.clear();
+      },
+    };
+  }
+
+  const prefetchStore = createPrefetchStore();
+  let hoverPrefetch = null; // { url, rec } of the one hover-started load in flight
+  let hoverTimer = null;
+  let hoverEl = null;
+
+  function prefetchAllowed() {
+    const conn = navigator.connection;
+    return !(conn && conn.saveData) && !!window.htmx;
+  }
+
+  function startPrefetch(target, fromHover) {
+    if (prefetchStore.get(target.url)) return;
+    if (fromHover && hoverPrefetch && !hoverPrefetch.rec.claimed && hoverPrefetch.rec.html === null) {
+      // One speculative load at a time: the pointer has moved on, so the
+      // previous hover's response is no longer likely to be used.
+      hoverPrefetch.rec.abort.abort();
+      prefetchStore.drop(hoverPrefetch.url, hoverPrefetch.rec);
+    }
+    const abort = new AbortController();
+    const headers = {
+      "HX-Request": "true",
+      "HX-Current-URL": window.location.href,
+      "HX-Preloaded": "true",
+    };
+    if (target.kind === "page") headers["HX-Boosted"] = "true";
+    else headers["HX-Target"] = "modal-root";
+    const rec = prefetchStore.put(target.url, { abort });
+    rec.promise = fetch(target.url, {
+      headers,
+      credentials: "same-origin",
+      signal: abort.signal,
+    })
+      .then((resp) => {
+        // A redirect (login, canonical URL) or an error goes through htmx
+        // as usual, so its own handling applies.
+        if (!resp.ok || resp.redirected) throw new Error("not prefetchable");
+        return resp.text();
+      })
+      .then((html) => {
+        rec.html = html;
+        return html;
+      })
+      .catch(() => {
+        prefetchStore.drop(target.url, rec);
+        return null;
+      });
+    if (fromHover) hoverPrefetch = { url: target.url, rec };
+  }
+
+  function currentLoc() {
+    return {
+      origin: window.location.origin,
+      pathname: window.location.pathname,
+      search: window.location.search,
+    };
+  }
+
+  document.addEventListener(
+    "mouseover",
+    (evt) => {
+      const el = evt.target.closest && evt.target.closest("[data-task-modal], a[href]");
+      if (el === hoverEl) return;
+      hoverEl = el;
+      if (hoverTimer) clearTimeout(hoverTimer);
+      hoverTimer = null;
+      if (!el || !prefetchAllowed()) return;
+      const target = prefetchTarget(el, currentLoc());
+      if (!target) return;
+      hoverTimer = setTimeout(() => {
+        hoverTimer = null;
+        if (hoverEl === el) startPrefetch(target, true);
+      }, PREFETCH_HOVER_MS);
+    },
+    { passive: true },
+  );
+
+  function prefetchOnPress(evt) {
+    if (evt.type === "mousedown" && (evt.button !== 0 || evt.ctrlKey || evt.metaKey || evt.shiftKey)) return;
+    if (!prefetchAllowed()) return;
+    const target = prefetchTarget(evt.target, currentLoc());
+    if (target) startPrefetch(target, false);
+  }
+  document.addEventListener("mousedown", prefetchOnPress, { passive: true });
+  document.addEventListener("touchstart", prefetchOnPress, { passive: true });
+
+  function swapPrefetchedPage(url, html) {
+    snapshotInto(lastUrl);
+    window.htmx.swap(
+      "#app-content",
+      html,
+      { swapStyle: "outerHTML", show: "top" },
+      { select: "#app-content" },
+    );
+    if (url !== currentUrl()) window.history.pushState({ acta: true }, "", url);
+    lastUrl = url;
+    refreshSidebarActive();
+  }
+
+  // Serve a boosted sidebar click or a task-modal open from the prefetch
+  // store. ``htmx:confirm`` fires before htmx builds the request, so
+  // cancelling it here sends nothing; if the prefetch fails we hand the
+  // request back to htmx via ``issueRequest``.
+  document.body.addEventListener("htmx:confirm", (evt) => {
+    const d = evt.detail;
+    if (!d || !d.verb || d.verb.toLowerCase() !== "get" || !d.target) return;
+    let kind = null;
+    if (d.target.id === "modal-root") kind = "modal";
+    else if (d.target.id === "app-content" && d.elt && d.elt.tagName === "A" && d.elt.closest('[hx-boost="true"]')) {
+      kind = "page";
+    }
+    if (!kind) return;
+    const rec = prefetchStore.get(d.path);
+    if (!rec) return;
+    evt.preventDefault();
+    rec.claimed = true;
+    if (kind === "page") {
+      if (window.Alpine && window.Alpine.store && window.Alpine.store("mobileDrawer")) {
+        window.Alpine.store("mobileDrawer").close();
+      }
+    }
+    const apply = (html) => {
+      prefetchStore.drop(d.path, rec);
+      if (html === null) {
+        d.issueRequest(true);
+        return;
+      }
+      if (kind === "page") swapPrefetchedPage(d.path, html);
+      else window.htmx.swap("#modal-root", html, { swapStyle: "innerHTML" });
+    };
+    if (rec.html !== null) {
+      apply(rec.html);
+      return;
+    }
+    const token = kind === "page" ? ++navToken : null;
+    const bar = document.getElementById("acta-progress-bar");
+    if (bar) bar.classList.add("htmx-request");
+    rec.promise.then((html) => {
+      if (bar) bar.classList.remove("htmx-request");
+      if (token !== null && token !== navToken) return; // a newer navigation won
+      apply(html);
+    });
   });
 
   // Sidebar icon-rail tooltips. CSS gives them visual chrome only —

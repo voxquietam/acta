@@ -121,3 +121,67 @@ the 50 ms delay, so its slots belong to another page.
   clear the cache often and fall back to fetch-per-nav. Acceptable at our
   scale (self-hosted, ~20 users); revisit with per-URL invalidation if it
   ever bites.
+
+## Addendum (2026-12): Prefetch on intent
+
+Forward clicks still paid one full server round trip after the click.
+Stream S5 of the speed-up plan starts that round trip earlier, when the
+person shows intent.
+
+### What is prefetched, and when
+
+- **Sidebar pages**: any `<a href>` inside the `hx-boost="true"` sidebar.
+- **Task modal**: any `data-task-modal` element (task links, table rows,
+  kanban cards), loaded as `?modal=1`.
+- A load starts after the pointer **rests 120 ms** on the element, or
+  at once on **`mousedown` / `touchstart`**. Passing movement over the
+  sidebar sends nothing. Only one hover-started load is in flight: a new
+  hover aborts the previous one unless it already finished or a click
+  claimed it.
+- Skipped: links to another workspace (opening a project or task page
+  of another workspace switches the active workspace on the server — a
+  hover must not), the page already shown, new-tab / download / foreign
+  links, anything under `data-preload="off"`, and `Save-Data`
+  connections. All Tasks carries `data-preload="off"` until it renders
+  from JSON (S6): its multi-second render is too costly to spend on a
+  hover.
+
+### How a prefetched response is used
+
+The click goes through htmx as before. A `htmx:confirm` listener looks
+the request path up in the prefetch store; on a hit it cancels htmx's
+request and swaps the stored response with `htmx.swap` — `select:
+#app-content`, `outerHTML`, `show:top` for a page (the same swap the
+boost does, so OOB elements and the title still apply), `innerHTML`
+into `#modal-root` for the modal. A page swap snapshots the outgoing
+page, pushes the URL and updates `lastUrl` exactly like a boosted swap.
+A load still in flight is awaited (the progress bar shows meanwhile)
+and guarded by `navToken`, so a newer navigation wins. If the load
+failed, was redirected or answered non-2xx, the request is handed back
+to htmx through `issueRequest`, so login redirects and errors behave as
+before.
+
+### Why not the htmx preload extension
+
+The extension relies on the browser HTTP cache, which needs
+`Cache-Control: max-age` on page responses. Those entries cannot be
+evicted from JavaScript, so the freshness guarantee above (clear on any
+SSE event or own write) would no longer hold, and the Back/Forward
+`fetch` could be served a stale page. The in-memory store keeps the
+guarantee: it is cleared by `invalidatePageCache` together with the
+page cache (a generation counter makes loads already in flight
+unusable), and a record is used at most `PREFETCH_TTL_MS` (15 s) after
+its request started.
+
+### Consequences
+
+- A sidebar click after a normal aim, or a task opened from a list,
+  swaps from memory; a fast click still gains the mousedown-to-click
+  time.
+- Server load grows by at most one request per deliberate hover; a
+  request whose response is used replaces the click's own request.
+- The rules and the store are mirrored in
+  `static_src/js/lib/prefetch.js` with vitest coverage; the bench
+  (`scripts/perf/run.py`) reports click-to-paint for sidebar and modal
+  navigation and the requests sent by sweeping the pointer over the
+  sidebar.
