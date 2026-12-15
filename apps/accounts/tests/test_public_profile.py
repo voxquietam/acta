@@ -1,4 +1,4 @@
-"""Public profile projection replicated by the sync service (ADR 0040, 0041)."""
+"""Public profile projection replicated by the sync service (ADR 0040, 0042)."""
 
 import pytest
 

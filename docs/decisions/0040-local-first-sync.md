@@ -184,4 +184,5 @@ container plus a database on the Postgres we already run.
   tab.
 - S8 builds the All Tasks island on top of this: PowerSync web SDK,
   `?beta=1`, reads from local SQLite, writes through DRF, compared against
-  S6 on the same bench.
+  S6 on the same bench. Done in ADR 0042, which also adds the people
+  projection table (`accounts_publicprofile`).

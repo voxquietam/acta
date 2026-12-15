@@ -640,3 +640,39 @@ change, what an outsider and a removed member receive, and the Postgres
 connections PowerSync holds with 0 and 10 clients. It creates two
 throwaway users (`sync-outsider`, `sync-joiner`) and API tokens named
 `bench_sync`, and deletes them at the end.
+
+### Local-first All Tasks (S8 prototype)
+
+With the spike stack above running, All Tasks can read its table from the
+browser's synced database instead of the server (ADR 0042). It is opt-in
+per browser: `?beta=1` on All Tasks sets the `acta_local_first` cookie,
+`?beta=0` clears it. Without `POWERSYNC_JWT_PRIVATE_KEY` the switch is
+ignored. Only the table view reads locally; kanban, list and plan stay on
+the server.
+
+The browser bundle and PowerSync's worker and WebAssembly are not
+committed (about 4 MB of binaries). The Docker image builds them; a
+checkout that runs Django outside Docker builds them once:
+
+```bash
+npm ci && npm run build:js:local
+```
+
+Databases set up for the S7 spike need the people table published too:
+
+```bash
+docker compose exec -T db psql -U acta -d acta <<'SQL'
+GRANT SELECT ON accounts_publicprofile TO powersync_role;
+ALTER PUBLICATION powersync ADD TABLE accounts_publicprofile;
+SQL
+docker restart acta.powersync
+```
+
+Bench, server table against local table on the same page (needs
+`seed_perf` data, a session cookie for the viewer and an API token of
+another member):
+
+```bash
+node scripts/perf/bench_local_first.js --url http://127.0.0.1:8765 \
+  --workspace perf --session <sessionid> --token <api token> --runs 5 --cold
+```
