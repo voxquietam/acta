@@ -455,6 +455,33 @@ class TestProjectListAndBoard:
         assert count("&aging=1") - count("") == before == 1
 
 
+def _shell_config(response):
+    """Return the parsed ``data-vtable-config`` script of a rendered shell."""
+    body = response.content.decode()
+    head, _, rest = body.partition("data-vtable-config>")
+    return json.loads(rest.partition("</script>")[0])
+
+
+@pytest.mark.django_db
+class TestShellRowsUrl:
+    """Each shell names its own rows URL; a boosted swap cannot derive it."""
+
+    def test_the_kanban_shell_carries_its_page_rows_url(self, board):
+        _ws, _project, client = board
+
+        resp = client.get(reverse("web:all_tasks") + "?view=kanban&panel=kanban&axis_only=status")
+
+        assert _shell_config(resp)["rowsUrl"] == resp.wsgi_request.path + "?view=kanban&panel=rows"
+
+    def test_the_project_list_shell_carries_its_page_rows_url(self, board):
+        _ws, project, client = board
+        url = reverse("web:project_detail", kwargs={"slug_prefix": project.slug_prefix})
+
+        resp = client.get(url + "?view=list", follow=True)
+
+        assert _shell_config(resp)["rowsUrl"] == resp.wsgi_request.path + "?view=list&panel=rows"
+
+
 @pytest.mark.django_db
 class TestMyWorkRows:
     """My Work's grouped list reads the same JSON rows."""

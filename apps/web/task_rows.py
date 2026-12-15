@@ -552,6 +552,34 @@ def _order_clauses(order):
     return clauses
 
 
+def page_rows_url(request):
+    """Return the ``?panel=rows`` URL of the page a shell is rendered for.
+
+    The browser cannot always derive it from the address bar: a boosted
+    htmx navigation settles (and mounts the surface) before it pushes the
+    new URL, so ``window.location`` still names the previous page. The
+    shell carries this URL instead; ``panel`` is forced to ``rows`` and
+    the fragment-only parameters are dropped.
+
+    Args:
+        request: The request the shell is rendered for, or ``None``.
+
+    Returns:
+        Path and query, or ``""`` without a request.
+    """
+    if request is None:
+        return ""
+    params = request.GET.copy()
+    for key in (
+        "axis_only",
+        "ids",
+        "aging",
+    ):
+        params.pop(key, None)
+    params["panel"] = "rows"
+    return f"{request.path}?{params.urlencode()}"
+
+
 def table_config(context):
     """Return the static half of the virtual table: labels, classes, columns.
 
@@ -598,6 +626,7 @@ def table_config(context):
         "showMilestone": bool(context.get("milestones_enabled")),
         "colspan": context.get("table_colspan") or 9,
         "meId": request.user.id if request and request.user.is_authenticated else None,
+        "rowsUrl": page_rows_url(request),
         "defaultOrder": _order_clauses(context.get("default_order")),
     }
 
@@ -664,6 +693,7 @@ def _shared_config(context):
         "priorityLabels": {value: str(label) for value, label in Task.PRIORITY_CHOICES},
         "sprite": static("sprites/lucide.svg"),
         "meId": request.user.id if request and request.user.is_authenticated else None,
+        "rowsUrl": page_rows_url(request),
         "lang": getattr(request, "LANGUAGE_CODE", None) or "en",
         "statusOrder": list(Task.STATUS_VALUES),
     }

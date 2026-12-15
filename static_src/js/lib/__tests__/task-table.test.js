@@ -199,3 +199,17 @@ describe("JSON list and board surfaces", () => {
     expect(document.querySelector('[data-task-id="5"]').closest(".kanban-column").dataset.status).toBe("done");
   });
 });
+
+describe("rowsUrl", () => {
+  it("prefers the shell's URL while the address bar still names another page", async () => {
+    const { rowsUrl } = await import("../../task_surface.js");
+    window.history.replaceState(null, "", "/perf/inbox/?tab=all");
+    expect(rowsUrl({ ids: "1" }, "/perf/tasks/?view=kanban&panel=rows")).toBe("/perf/tasks/?view=kanban&panel=rows&ids=1");
+  });
+
+  it("follows the address bar on the shell's own page", async () => {
+    const { rowsUrl } = await import("../../task_surface.js");
+    window.history.replaceState(null, "", "/perf/tasks/?view=list&priority=1");
+    expect(rowsUrl({}, "/perf/tasks/?view=list&panel=rows")).toBe("/perf/tasks/?view=list&priority=1&panel=rows");
+  });
+});

@@ -26,13 +26,24 @@ export const hooks = {
 export const surfaces = new Set();
 
 /**
- * Build the ``?panel=rows`` URL for the page currently in the address bar.
+ * Build the ``?panel=rows`` URL of the page a surface belongs to.
+ *
+ * The address bar is the source while it names that page, so filters the
+ * client pushed into the URL since are honoured. It is not on a boosted
+ * htmx navigation: the surface mounts on ``htmx:afterSettle``, before
+ * htmx pushes the new URL, so the shell's own ``base`` (rendered by the
+ * server for that page) wins whenever the paths differ.
  *
  * @param {Object<string, string>} [extra] More query parameters.
+ * @param {string} [base] The shell's ``?panel=rows`` URL.
  * @returns {string} Path and query.
  */
-export function rowsUrl(extra) {
-  const url = new URL(window.location.href);
+export function rowsUrl(extra, base) {
+  let url = new URL(window.location.href);
+  if (base) {
+    const own = new URL(base, window.location.origin);
+    if (own.pathname !== url.pathname) url = own;
+  }
   url.searchParams.set("panel", "rows");
   Object.entries(extra || {}).forEach(([k, v]) => url.searchParams.set(k, v));
   return url.pathname + url.search;
@@ -107,7 +118,7 @@ export class TaskSurface {
    * @returns {Promise<void>}
    */
   async load() {
-    const resp = await fetch(rowsUrl(this.rowsParams()), {
+    const resp = await fetch(rowsUrl(this.rowsParams(), this.cfg.rowsUrl), {
       credentials: "same-origin",
       headers: { Accept: "application/json" },
     });
@@ -174,7 +185,9 @@ export class TaskSurface {
     ids.forEach((id) => this.pending.delete(id));
     let payload;
     try {
-      const resp = await fetch(rowsUrl({ ...this.rowsParams(), ids: ids.join(",") }), { credentials: "same-origin" });
+      const resp = await fetch(rowsUrl({ ...this.rowsParams(), ids: ids.join(",") }, this.cfg.rowsUrl), {
+        credentials: "same-origin",
+      });
       if (!resp.ok) return;
       payload = await resp.json();
     } catch (_) {
