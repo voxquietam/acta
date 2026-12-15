@@ -298,7 +298,7 @@ export function renderRow(rec, lookups, cfg, state) {
     title += `<span title="${esc(s.blocking)}" class="inline-flex items-center text-amber-400 shrink-0">${icon(sprite, "git-branch", "w-3 h-3")}</span>`;
   }
   title +=
-    `<a href="${esc(url)}" data-task-modal class="block hover:text-brand-400 truncate min-w-0 ` +
+    `<a href="${esc(url)}" data-task-modal data-opt="title" class="block hover:text-brand-400 truncate min-w-0 ` +
     `${closed ? "line-through text-placeholder-foreground" : "text-foreground"}" title="${esc(t.title)}">${esc(t.title)}</a>`;
   const cycle = t.cycle ? lookups.cycles[t.cycle] : null;
   if (cycle) {
@@ -409,7 +409,7 @@ export function renderRow(rec, lookups, cfg, state) {
     else if (t.due === today) dueTone = "text-amber-400";
   }
   parts.push(
-    `<td class="px-3 py-2 text-xs tabular-nums whitespace-nowrap ${dueTone}">${t.due ? esc(shortDate(t.due, lookups.months)) : "—"}</td>`,
+    `<td data-opt="due" class="px-3 py-2 text-xs tabular-nums whitespace-nowrap ${dueTone}">${t.due ? esc(shortDate(t.due, lookups.months)) : "—"}</td>`,
   );
   parts.push(
     `<td class="px-3 py-2 text-xs text-placeholder-foreground whitespace-nowrap">${esc(shortDate(t.updatedDay, lookups.months))}</td>`,
