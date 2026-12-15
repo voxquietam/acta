@@ -114,3 +114,9 @@ kaneo_dump/
 /desktop/node_modules/
 /desktop/src-tauri/target/
 /desktop/src-tauri/gen/
+
+# ---- Local-first prototype (ADR 0042) ----
+# Built by ``npm run build:js:local`` (also in the Docker frontend stage):
+# the module bundle and PowerSync's worker + WebAssembly, ~4 MB of binaries.
+/static/js/local_first.bundle.js
+/static/local_first/

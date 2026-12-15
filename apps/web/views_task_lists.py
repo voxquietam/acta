@@ -13,6 +13,7 @@ from django.utils.functional import SimpleLazyObject
 from django.views.generic import ListView, TemplateView
 
 from apps.projects.models import Project
+from apps.sync import local_first
 from apps.tasks.models import Task
 from apps.web import focus
 from apps.web import kanban as kanban_lanes
@@ -324,8 +325,13 @@ class AllTasksView(LoginRequiredMixin, ListView):
         return list(apply_task_filters(qs, params, request_user=self.request.user))
 
     def render_to_response(self, context, **response_kwargs):
-        """Persist ``view_mode`` + ``show_archived`` + ``list_axis`` cookies."""
+        """Persist ``view_mode`` + ``show_archived`` + ``list_axis`` cookies.
+
+        Also stores or clears the local-first opt-in when ``?beta=`` asks
+        (ADR 0042).
+        """
         response = super().render_to_response(context, **response_kwargs)
+        local_first.persist_choice(self.request, response)
         # Preference cookies (view / list axis / show_archived / show_backlog)
         # are persisted ONLY on real navigations — never on a lazy ``?panel=``
         # fetch. A panel fetch reads them but must not write them back:
@@ -498,6 +504,12 @@ class AllTasksView(LoginRequiredMixin, ListView):
         ctx["show_labels"] = True
         ctx.update(_column_flags(self.request, resolve_active_workspace(self.request)))
         ctx["table_colspan"] = _table_colspan(ctx)
+        if local_first.wants_local_first(self.request):
+            ctx["local_first"] = True
+            ctx["local_first_config"] = local_first.client_config(
+                self.request,
+                resolve_active_workspace(self.request),
+            )
         # All Tasks renders only the *active* view body inline and lazy-loads
         # the rest via ``?panel=`` (see _view_panel.html). Keeps the
         # workspace-wide page — and every structural-filter round-trip — light

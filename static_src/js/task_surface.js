@@ -50,6 +50,22 @@ export function rowsUrl(extra, base) {
 }
 
 /**
+ * Wait for the local-first row source (ADR 0042) to register itself.
+ *
+ * ``local_first.bundle.js`` is a module loaded next to the surface; it may
+ * run before or after this bundle mounts it, so it either is on ``window``
+ * already or announces itself with an event.
+ *
+ * @returns {Promise<object>} The source: ``load(surface)`` and ``patch(surface, ids)``.
+ */
+function localSource() {
+  if (window.ActaLocalSource) return Promise.resolve(window.ActaLocalSource);
+  return new Promise((resolve) => {
+    document.addEventListener("acta:local-source", () => resolve(window.ActaLocalSource), { once: true });
+  });
+}
+
+/**
  * Read the config script of the shell around ``el``.
  *
  * @param {Element} el The surface's host element.
@@ -80,6 +96,7 @@ export class TaskSurface {
     this.loaded = false;
     this.pending = new Set();
     this.patchTimer = null;
+    this.local = host.dataset.vtableSource === "local";
   }
 
   /** Whether the surface is still on the page. */
@@ -118,14 +135,24 @@ export class TaskSurface {
    * @returns {Promise<void>}
    */
   async load() {
-    const resp = await fetch(rowsUrl(this.rowsParams(), this.cfg.rowsUrl), {
-      credentials: "same-origin",
-      headers: { Accept: "application/json" },
-    });
-    if (!resp.ok) throw new Error(`rows ${resp.status}`);
-    const payload = await resp.json();
+    let payload;
+    if (this.local) {
+      payload = await (await localSource()).load(this);
+    } else {
+      const resp = await fetch(rowsUrl(this.rowsParams(), this.cfg.rowsUrl), {
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      if (!resp.ok) throw new Error(`rows ${resp.status}`);
+      payload = await resp.json();
+    }
     if (!this.alive) return;
     this.records = decodePayload(payload, this.lookups, this.host);
+    if (this.local && hooks.compare && this.cfg.defaultOrder) {
+      // The server answers in the page's order; the local database does
+      // not know it, so sort once here to start from the same place.
+      this.records = sortRecords(this.records, this.cfg.defaultOrder, hooks.compare);
+    }
     this.byId = new Map(this.records.map((r) => [r.id, r]));
     this.serverOrder = this.records.slice();
     this.loaded = true;
@@ -184,6 +211,13 @@ export class TaskSurface {
     const ids = [...this.pending].slice(0, PATCH_MAX_IDS);
     ids.forEach((id) => this.pending.delete(id));
     let payload;
+    if (this.local) {
+      // The sync stream brings the same change and the local source
+      // patches it in itself; a live event only asks it to look again.
+      payload = await (await localSource()).patch(this, ids);
+      if (this.alive && payload) this.apply(payload, ids);
+      return;
+    }
     try {
       const resp = await fetch(rowsUrl({ ...this.rowsParams(), ids: ids.join(",") }, this.cfg.rowsUrl), {
         credentials: "same-origin",

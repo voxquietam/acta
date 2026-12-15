@@ -58,6 +58,9 @@ COPY --from=frontend /build/static/css/main.bundle.css /app/static/css/main.bund
 COPY --from=frontend /build/static/css/prose.bundle.css /app/static/css/prose.bundle.css
 COPY --from=frontend /build/static/js/description_editor.bundle.js /app/static/js/description_editor.bundle.js
 COPY --from=frontend /build/static/js/reactions.bundle.js /app/static/js/reactions.bundle.js
+# Local-first All Tasks prototype (ADR 0041): not committed, built only here.
+COPY --from=frontend /build/static/js/local_first.bundle.js /app/static/js/local_first.bundle.js
+COPY --from=frontend /build/static/local_first/ /app/static/local_first/
 COPY --from=frontend /build/static/js/acta.min.js /app/static/js/acta.min.js
 
 RUN chmod +x /app/docker-entrypoint.sh

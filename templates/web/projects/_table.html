@@ -1,4 +1,5 @@
 {% load i18n %}
+{% load static %}
 {% load lucide %}
 {% load web_extras %}
 {% comment %}
@@ -143,10 +144,17 @@ reload, because the Display toggles cancel their own request.
     Rows are not rendered here. ``task_table.js`` fetches them as JSON
     (``?panel=rows``) and keeps only the rows in view in the DOM — see
     ADR 0039. ``_table_row.html`` is the server twin of its ``renderRow``.
+    With the local-first opt-in (``?beta=1``, ADR 0042) the rows come from
+    the browser's synced database instead; ``local_first.js`` builds the
+    same payload there.
     {% endcomment %}
-    <tbody id="task-table-body" data-vtable class="divide-y divide-border"></tbody>
+    <tbody id="task-table-body" data-vtable{% if local_first %} data-vtable-source="local"{% endif %} class="divide-y divide-border"></tbody>
   </table>
 </div>
+{% if local_first %}
+{{ local_first_config|json_script:"local-first-config" }}
+<script type="module" src="{% static 'js/local_first.bundle.js' %}"></script>
+{% endif %}
 {# Edge fade gradients — visible only when there's more to scroll to. #}
 {# JS in acta.js (``initScrollFades``) tracks scroll position and    #}
 {# toggles ``data-overflow-*`` on the wrapper.                       #}
