@@ -18,7 +18,32 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   and self-updates. Installers are built by the new Desktop workflow and
   published on `desktop-v*` tags. See ADR 0041 and `desktop/README.md`.
 
+- **Duplicates found through typos and inflection.** The similarity
+  lookup behind task creation adds a trigram match on titles (Postgres
+  `pg_trgm`, migration `tasks.0018`), so a misspelt or differently
+  inflected title still finds its twin. An empty result now says why
+  (nothing close, no vectors, no host, changed model) instead of reading
+  as "go ahead".
+
+- **My Activity has a window, a summary and a rhythm.** The page takes a
+  date range, counts five things over it against the window before,
+  draws a bar per day and groups the feed into days and per-task runs.
+
+- **MCP tools fill a task in at creation.** Size, owner and priority are
+  asked for rather than skipped, a milestone can be named at creation,
+  and the read tools return a task URL as the write tools already did.
+
+- **Local-first All Tasks, behind `?beta=1`.** A prototype that reads the
+  All Tasks table from a PowerSync database in the browser. Off unless
+  `POWERSYNC_URL` is configured and the page is opened with `?beta=1`;
+  users get a secret-free `PublicProfile` table for it (migration
+  `accounts.0010`). See ADR 0040 and 0042.
+
 ### Changed
+
+- **Insights absorbs Flow and takes a scope.** One project or the whole
+  workspace; wait vs work, a blocked radar and bounces replace the
+  separate Flow page.
 
 - **Inline edits show at once.** Changing a task's status, priority,
   size, due date, assignee or labels from the task page pickers, the
@@ -70,6 +95,32 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   checkable the way the chance was. No projection is drawn, there being
   no zero to draw a line to. See `docs/decisions/0038-forecasting.md`.
 
+### Performance
+
+- **Task tables, lists and boards render from JSON, only the rows in
+  view.** All Tasks (table, list, board), the project list and board and
+  My Work send a light page shell and fetch their rows as one columnar
+  JSON (`?panel=rows`, ETag/304, patched by SSE). On 3000 tasks the All
+  Tasks table went from 2.25 s server time and 12 MB of HTML to 32 ms
+  and 140 KB, rows on screen from about 7.4 s to about 300 ms, and the
+  DOM from 84k nodes to 2.5k. See ADR 0039.
+
+- **Three workers and a connection pool.** Uvicorn runs 3 workers by
+  default (`UVICORN_WORKERS`), each with a psycopg pool of
+  `DB_POOL_SIZE` (10) connections; Postgres `max_connections` goes back
+  from 300 to 100. Three heavy pages at once went from about 23 s each
+  to about 3 s.
+
+- **Live updates hold no database connection.** SSE history lives in
+  Redis Streams when `REDIS_URL` is set, and the stream closes its
+  database connection between events: 10 open tabs went from +10 to +0
+  Postgres connections. A tab told it missed events now reloads once
+  instead of going stale.
+
+- **Navigation starts on hover.** Sidebar pages and task modals are
+  prefetched when the pointer rests on them or is pressed; a task modal
+  opens in about 35-60 ms instead of about 150 ms.
+
 ### Fixed
 
 - **The forecast's 400-day horizon was being read back as a date.** A
@@ -79,6 +130,17 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   same defect as the `0.05`-a-day floor it replaced. Percentiles are now
   taken over every run, stalled ones included, and a percentile with no
   finish behind it reports no date at all.
+
+### Upgrade notes
+
+- Migrations: `accounts.0010` (public profiles, backfilled) and
+  `tasks.0018` (installs the `pg_trgm` extension).
+- The web container now runs 3 workers of about 300-400 MB each: check
+  free memory on the VM, and drop any `UVICORN_WORKERS=1` from `.env`
+  unless memory is short. Keep `REDIS_URL` set (compose default
+  `redis://redis:6379`).
+- The `db` container restarts once for `max_connections=100`.
+- Open tabs refetch once after the deploy (SSE stream reset).
 
 ### Infrastructure
 
@@ -90,6 +152,13 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   up over outbound HTTPS and runs as the usual `make deploy`, only once
   CI is green for that commit. Nothing connects in to the VM. Setup in
   `docs/deployment.md`.
+
+- **Releases from one command.** `make release-patch`, `release-minor`,
+  `release-major` or `make release V=X.Y.Z` run the checks, bump
+  `pyproject.toml`, close this changelog's Unreleased section, tag
+  `vX.Y.Z`, push dev and fast-forward master. A Release workflow then
+  publishes the GitHub release from the changelog section. Deploying
+  stays a separate, manual step.
 
 ## [0.7.0] — 2026-10-09
 
