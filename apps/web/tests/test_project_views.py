@@ -11,6 +11,14 @@ from apps.tasks.tests.factories import TaskFactory
 from apps.workspaces.tests.factories import WorkspaceFactory
 
 
+def _row_titles(client, project, **params):
+    """Return the titles in the project's JSON rows (``?panel=rows``), in order."""
+    url = reverse("web:project_detail", kwargs={"slug_prefix": project.slug_prefix})
+    payload = client.get(url, {"panel": "rows", **params}).json()
+    title = payload["cols"].index("title")
+    return [row[title] for row in payload["rows"]]
+
+
 @pytest.fixture
 def member_user(db):
     """Create an authenticated user with one workspace and one project.
@@ -173,7 +181,7 @@ class TestProjectDetailView:
         resp = client.get(
             reverse("web:project_detail", kwargs={"slug_prefix": project.slug_prefix}),
         )
-        cols = {c["key"]: len(c["tasks"]) for c in resp.context["columns"]}
+        cols = {c["key"]: c["count"] for c in resp.context["columns"]}
         assert cols[Task.STATUS_TODO] == 1
         assert cols[Task.STATUS_DONE] == 2
         assert cols[Task.STATUS_IN_PROGRESS] == 0
@@ -222,8 +230,9 @@ class TestProjectDetailView:
         assert "Table" in body
         # Overview body: member's name renders.
         assert member.display_name in body
-        # Kanban body: card marker.
-        assert "kanban-marker-task" in body
+        # Kanban body: the JSON board shell; its cards come from the rows.
+        assert "data-vboard" in body
+        assert "kanban-marker-task" in _row_titles(client, project)
         # Table body: every body div is in the DOM (x-show selects).
         assert body.count("$store.viewMode.current ===") >= 3
 
@@ -562,9 +571,11 @@ class TestProjectShowBacklog:
         client.force_login(user)
         url = reverse("web:project_detail", kwargs={"slug_prefix": project.slug_prefix})
         body = client.get(url).content.decode()
-        assert "Active item" in body
-        # Rendered into the DOM; the client hides it by default.
-        assert "Raw idea" in body
+        # Sent to the board; the client hides the column by default.
+        assert _row_titles(client, project) == [
+            "Raw idea",
+            "Active item",
+        ]
         assert 'data-status="planned"' in body
         assert 'name="show_backlog"' in body
 
@@ -573,8 +584,10 @@ class TestProjectShowBacklog:
         TaskFactory(project=project, title="Raw idea", status=Task.STATUS_PLANNED)
         client.force_login(user)
         url = reverse("web:project_detail", kwargs={"slug_prefix": project.slug_prefix})
-        body = client.get(url, {"show_backlog": "1"}).content.decode()
-        assert "Raw idea" in body
+        assert client.get(url, {"show_backlog": "1"}).status_code == 200
+        assert _row_titles(client, project, show_backlog="1") == [
+            "Raw idea",
+        ]
 
     def test_backlog_tab_unaffected(self, client, member_user):
         user, ws, project = member_user

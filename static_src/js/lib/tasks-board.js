@@ -170,6 +170,30 @@ function cardAvatar(t, lookups, cfg) {
 }
 
 /**
+ * The aging bar of a project's board: days a card has sat in its column.
+ *
+ * Twin of the ``age_days`` bar in ``_task_card.html``: only on a board
+ * that asked for the ``since`` table, never on a Done card, amber from
+ * three days and rose from seven, with a tooltip from three.
+ *
+ * @param {object} t Named task fields.
+ * @param {object} lookups The model's lookup tables (``since``, ``today``).
+ * @param {object} cfg Board config (``aging`` plural forms, ``lang``).
+ * @returns {string} The bar's HTML, or ``""``.
+ */
+export function agingBar(t, lookups, cfg) {
+  if (!cfg.aging || t.status === "done") return "";
+  const since = (lookups.since || {})[t.id];
+  if (!since || !lookups.today) return "";
+  const days = Math.round((Date.parse(`${lookups.today}T00:00:00Z`) - Date.parse(`${since}T00:00:00Z`)) / 86400000);
+  if (!days) return "";
+  const tone = days >= 7 ? "bg-rose-500/70" : days >= 3 ? "bg-amber-500/60" : "bg-transparent";
+  const tip =
+    days >= 3 ? ` data-tooltip="${esc(pluralForm(cfg.aging, days, cfg.lang).replace("%(days)s", String(days)))}"` : "";
+  return `<span class="absolute left-0 top-0 bottom-0 w-0.5 ${tone}"${tip}></span>`;
+}
+
+/**
  * Render one kanban card, the twin of ``_task_card.html``.
  *
  * ``data-vcard`` keeps the server-rendered card handlers in acta.js away:
@@ -200,6 +224,7 @@ export function renderCard(rec, lookups, cfg, nowSec) {
       ` data-task-url="${esc(url)}" data-task-modal data-context-menu-url="${esc(menuUrl)}"` +
       ` class="relative block select-none bg-card border border-border rounded-lg p-2.5 overflow-hidden hover:border-border-strong transition group cursor-grab active:cursor-grabbing${muted}">`,
   );
+  parts.push(agingBar(t, lookups, cfg));
   parts.push(`<div class="absolute top-1.5 right-1.5 flex items-center gap-1">${linkBadges(t, cfg)}</div>`);
   let top = `<div class="flex items-center gap-1.5 text-[11px] text-placeholder-foreground min-w-0">`;
   if (cfg.showProject) {

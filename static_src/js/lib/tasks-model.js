@@ -59,7 +59,7 @@ export function esc(value) {
  * @returns {object} ``into``.
  */
 export function mergeLookups(into, payload) {
-  ["users", "projects", "labels", "epics", "milestones", "cycles"].forEach((key) => {
+  ["users", "projects", "labels", "epics", "milestones", "cycles", "since"].forEach((key) => {
     into[key] = Object.assign(into[key] || {}, payload[key] || {});
   });
   ["today", "months", "avatar_url", "placeholder"].forEach((key) => {

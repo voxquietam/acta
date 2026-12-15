@@ -60,6 +60,15 @@ export class TaskBoard extends TaskSurface {
     this.host.removeEventListener("scroll", this.onScroll, { capture: true });
   }
 
+  /**
+   * Ask for the aging table when the board shows the aging bar.
+   *
+   * @returns {Object<string, string>} ``{aging: "1"}`` or nothing.
+   */
+  rowsParams() {
+    return this.cfg.aging ? { aging: "1" } : {};
+  }
+
   /** Cards have no selection; nothing to repaint. */
   repaintSelection() {}
 

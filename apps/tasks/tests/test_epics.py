@@ -338,9 +338,10 @@ class TestEpicsAreAbsentWhereWorkIsCounted:
     def test_the_project_board_leaves_the_epic_out(self, client, seeded):
         workspace, project, user, epic, task = seeded
         client.force_login(user)
-        body = client.get(f"/{workspace.slug}/projects/{project.slug_prefix}/").content.decode()
-        assert task.title in body
-        assert self._has_no_row_for(epic, body)
+        payload = client.get(f"/{workspace.slug}/projects/{project.slug_prefix}/", {"panel": "rows"}).json()
+        ids = [row[payload["cols"].index("id")] for row in payload["rows"]]
+        assert task.id in ids
+        assert epic.id not in ids
 
     @staticmethod
     def _has_no_row_for(epic, body):

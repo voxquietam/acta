@@ -17,7 +17,7 @@ import hashlib
 import json
 
 from django.contrib.auth import get_user_model
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import Exists, Max, OuterRef, Q
 from django.http import HttpResponse, HttpResponseNotModified
 from django.templatetags.static import static
 from django.urls import reverse
@@ -26,6 +26,7 @@ from django.utils.html import _json_script_escapes
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext, ngettext
 
+from apps.activity.models import ActivityLog
 from apps.cycles.models import Cycle
 from apps.labels.models import Label
 from apps.milestones.models import Milestone
@@ -396,6 +397,40 @@ def _cycle_lookup(ids):
     }
 
 
+def _status_since(rows):
+    """Return the day each task last changed status, for the aging bar.
+
+    The same source as the ``status_since`` annotation of the project board
+    (the task's latest ``task.status_changed`` activity row), read as one
+    grouped query over the rows' ids instead of a subquery per row. Tasks
+    that never changed status are left out; the bar is then absent, as on
+    the server-rendered card.
+
+    Args:
+        rows: Row arrays in :data:`COLUMNS` order.
+
+    Returns:
+        A dict of task id to the UTC ``YYYY-MM-DD`` of that change.
+    """
+    ids = [row[0] for row in rows]
+    if not ids:
+        return {}
+    changes = (
+        ActivityLog.objects.filter(
+            target_type=ActivityLog.TARGET_TASK,
+            target_id__in=ids,
+            event_type="task.status_changed",
+        )
+        .values("target_id")
+        .annotate(at=Max("created_at"))
+        .values_list(
+            "target_id",
+            "at",
+        )
+    )
+    return {target_id: at.date().isoformat() for target_id, at in changes}
+
+
 def _month_names():
     """Return the twelve short month names of the active language.
 
@@ -409,11 +444,13 @@ def _month_names():
     return [dateformat.format(datetime.date(2000, month, 1), "M") for month in range(1, 13)]
 
 
-def build_payload(qs):
+def build_payload(qs, aging=False):
     """Build the table payload for a filtered, ordered task queryset.
 
     Args:
         qs: The queryset the table would have rendered, in table order.
+        aging: Also send ``since``, the day each task last changed status,
+            for the aging bar of a project's board.
 
     Returns:
         A JSON-serialisable dict: ``rows`` in :data:`COLUMNS` order plus the
@@ -422,7 +459,7 @@ def build_payload(qs):
     rows, refs = _task_rows(qs)
     label_ids = _attach_labels(rows)
     labels = {label.id: [label.name, label.color] for label in Label.objects.filter(id__in=label_ids)}
-    return {
+    payload = {
         "v": PAYLOAD_VERSION,
         "today": timezone.localdate().isoformat(),
         "months": _month_names(),
@@ -442,6 +479,9 @@ def build_payload(qs):
         "milestones": _milestone_lookup(refs["milestones"]),
         "cycles": _cycle_lookup(refs["cycles"]),
     }
+    if aging:
+        payload["since"] = _status_since(rows)
+    return payload
 
 
 def payload_response(request, qs):
@@ -455,7 +495,7 @@ def payload_response(request, qs):
     ``?ids=1,2,3`` narrows the answer to those tasks, still through every
     filter of the page. The client uses it to patch rows after a live
     event: a task that comes back is upserted, one that does not has left
-    the view.
+    the view. ``?aging=1`` adds the ``since`` table (see :func:`build_payload`).
 
     Args:
         request: The active request.
@@ -469,7 +509,7 @@ def payload_response(request, qs):
         ids = [int(part) for part in raw_ids.split(",") if part.strip().isdigit()][:500]
         qs = qs.filter(id__in=ids)
     body = json.dumps(
-        build_payload(qs),
+        build_payload(qs, aging=request.GET.get("aging") == "1"),
         separators=(
             ",",
             ":",
@@ -728,6 +768,8 @@ def board_config(context):
         },
     )
     config = _shared_config(context)
+    if context.get("vboard_aging"):
+        config["aging"] = _plural_forms("%(days)s day in this column", "%(days)s days in this column")
     config.update(
         {
             "strings": strings,

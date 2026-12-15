@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { boardCompare, columnStats, renderCard, timesince } from "../tasks-board.js";
+import { agingBar, boardCompare, columnStats, renderCard, timesince } from "../tasks-board.js";
 import { decodePayload } from "../tasks-model.js";
 
 const UNITS = {
@@ -91,5 +91,30 @@ describe("board model", () => {
     expect(html).toContain("Cycle 4");
     expect(html).toContain(`data-avatar-url="/a/7/?v=v1&amp;size=64"`);
     expect(html).toContain(NB("10 hours"));
+  });
+});
+
+describe("agingBar", () => {
+  const cfg = {
+    lang: "en",
+    aging: { one: "%(days)s day in this column", other: "%(days)s days in this column" },
+  };
+  const lookups = { today: "2026-12-15", since: { 1: "2026-12-14", 2: "2026-12-11", 3: "2026-12-05", 4: "2026-12-15" } };
+  const t = (id, status = "todo") => ({ id, status });
+
+  it("draws nothing without the aging config or the since day", () => {
+    expect(agingBar(t(1), lookups, { lang: "en" })).toBe("");
+    expect(agingBar(t(9), lookups, cfg)).toBe("");
+  });
+
+  it("draws nothing on a Done card or one moved today", () => {
+    expect(agingBar(t(3, "done"), lookups, cfg)).toBe("");
+    expect(agingBar(t(4), lookups, cfg)).toBe("");
+  });
+
+  it("matches the server's tones and tooltip thresholds", () => {
+    expect(agingBar(t(1), lookups, cfg)).toBe('<span class="absolute left-0 top-0 bottom-0 w-0.5 bg-transparent"></span>');
+    expect(agingBar(t(2), lookups, cfg)).toContain('bg-amber-500/60" data-tooltip="4 days in this column"');
+    expect(agingBar(t(3), lookups, cfg)).toContain('bg-rose-500/70" data-tooltip="10 days in this column"');
   });
 });

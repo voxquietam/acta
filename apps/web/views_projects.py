@@ -37,7 +37,6 @@ from apps.web.filters import (
     user_project_ids,
     workspace_plans_dates,
 )
-from apps.web.grouping import group_tasks
 from apps.web.nav import resolve_active_workspace, set_active_workspace
 from apps.web.task_rows import payload_response
 from apps.web.url_scoping import project_path, request_workspace_slug
@@ -228,17 +227,52 @@ class ProjectDetailView(LoginRequiredMixin, DetailView):
     def _kanban_columns_ctx(self, *, view_base, table_tasks, project, today):
         """Kanban ctx — used by ``?panel=kanban`` and the cold-load kanban view.
 
+        Without lanes the board renders its cards from the JSON rows (ADR
+        0039), aging bar included: the columns are built empty from one
+        grouped count and no task list is evaluated. A board sliced into
+        lanes keeps the server-rendered cards.
+
         Falls back to ``table_tasks`` (already in the kanban default ordering)
         unless the user clicked a column-sort header on the table — in which
         case ``table_tasks`` carries that custom order and we re-sort a fresh
         ``view_base`` copy back to the kanban grouping order.
+
+        Args:
+            view_base: The filtered task queryset of the page.
+            table_tasks: The table's tasks (lazy list).
+            project: The project in view.
+            today: The local date the overdue counts are anchored to.
+
+        Returns:
+            A context dict with ``wip_mode`` + ``columns`` + the lanes keys
+            (+ ``vboard`` / ``vboard_aging`` on the JSON board).
         """
+        wip_mode, wip_limits, wip_over = _wip_context(project.workspace)
+        lanes_axis = kanban_lanes.resolve_lanes(self.request)
+        if lanes_axis == kanban_lanes.DEFAULT_LANES:
+            counts = dict(view_base.order_by().values_list("status").annotate(n=Count("id")))
+            return {
+                "wip_mode": wip_mode,
+                "vboard": True,
+                "vboard_aging": True,
+                "columns": _build_kanban_columns(
+                    [],
+                    today=today,
+                    wip_mode=wip_mode,
+                    wip_limits=wip_limits,
+                    over_by_status=wip_over,
+                    hide_statuses=_retired_statuses(project.workspace),
+                    counts=counts,
+                ),
+                "lanes_axis": lanes_axis,
+                "lanes_options": kanban_lanes.lane_options(lanes_axis),
+                "lanes": [],
+            }
         table_order_key = (self.request.GET.get("order") or "").strip().lstrip("-")
         if table_order_key in SORTABLE_COLUMNS:
             kanban_tasks = list(view_base.order_by("status", "-priority", "-updated_at"))
         else:
             kanban_tasks = table_tasks
-        wip_mode, wip_limits, wip_over = _wip_context(project.workspace)
         return {
             "tasks": kanban_tasks,
             "wip_mode": wip_mode,
@@ -272,16 +306,25 @@ class ProjectDetailView(LoginRequiredMixin, DetailView):
             "lanes": kanban_lanes.build_lanes(kanban_tasks, axis, project=project, statuses=statuses),
         }
 
-    def _list_axes_ctx(self, *, table_tasks, project):
-        """List-view grouping ctx — used by ``?panel=list`` and cold-load list view."""
+    def _list_axes_ctx(self, *, project):
+        """List-view context (inline list body or ``?panel=list``).
+
+        The list renders from the JSON rows and groups them in the browser
+        (ADR 0039), so the shell needs only the axis picker.
+
+        Args:
+            project: The project in view.
+
+        Returns:
+            A context dict: ``list_axis`` + ``list_axis_options`` + ``vlist``.
+        """
         list_axis_keys = _optional_axes(("deadline", "status", "priority", "assignee"), project.workspace)
         list_axis = _resolve_list_axis(self.request, default="status", options=list_axis_keys)
         return {
             "list_axis": list_axis,
             "list_axis_options": _list_axis_options(list_axis_keys, list_axis),
-            "list_sections_by_axis": {
-                key: group_tasks(table_tasks, key, request_user=self.request.user) for key in list_axis_keys
-            },
+            "list_sections_by_axis": {},
+            "vlist": True,
         }
 
     def _archive_tasks(self, project):
@@ -739,7 +782,7 @@ class ProjectDetailView(LoginRequiredMixin, DetailView):
             ctx["table_colspan"] = _table_colspan(ctx)
             return ctx
         if panel == "list":
-            ctx.update(self._list_axes_ctx(table_tasks=table_tasks, project=project))
+            ctx.update(self._list_axes_ctx(project=project))
             return ctx
         if panel == "plan":
             ctx.update(_plan_context(self.request, table_tasks, today, project=project))
@@ -773,7 +816,7 @@ class ProjectDetailView(LoginRequiredMixin, DetailView):
                     ),
                 )
             elif view_mode == "list":
-                ctx.update(self._list_axes_ctx(table_tasks=table_tasks, project=project))
+                ctx.update(self._list_axes_ctx(project=project))
             elif view_mode == "plan":
                 ctx.update(_plan_context(self.request, table_tasks, today, project=project))
             elif view_mode == "graph":

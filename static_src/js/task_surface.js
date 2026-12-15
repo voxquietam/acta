@@ -86,6 +86,15 @@ export class TaskSurface {
   teardown() {}
 
   /**
+   * Extra query parameters of every rows request.
+   *
+   * @returns {Object<string, string>} Parameters; none by default.
+   */
+  rowsParams() {
+    return {};
+  }
+
+  /**
    * Draw ``this.view``.
    *
    * @param {boolean} _structural True when the record set changed.
@@ -98,7 +107,10 @@ export class TaskSurface {
    * @returns {Promise<void>}
    */
   async load() {
-    const resp = await fetch(rowsUrl(), { credentials: "same-origin", headers: { Accept: "application/json" } });
+    const resp = await fetch(rowsUrl(this.rowsParams()), {
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
     if (!resp.ok) throw new Error(`rows ${resp.status}`);
     const payload = await resp.json();
     if (!this.alive) return;
@@ -162,7 +174,7 @@ export class TaskSurface {
     ids.forEach((id) => this.pending.delete(id));
     let payload;
     try {
-      const resp = await fetch(rowsUrl({ ids: ids.join(",") }), { credentials: "same-origin" });
+      const resp = await fetch(rowsUrl({ ...this.rowsParams(), ids: ids.join(",") }), { credentials: "same-origin" });
       if (!resp.ok) return;
       payload = await resp.json();
     } catch (_) {

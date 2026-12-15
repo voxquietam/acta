@@ -1,5 +1,6 @@
 """Tests for the virtual table's JSON rows (``?panel=rows``, ADR 0039)."""
 
+import datetime
 import json
 
 from django.db import connection
@@ -374,6 +375,84 @@ class TestListAndBoardShells:
         body = resp.content.decode()
         assert "data-vboard" not in body
         assert f'data-task-id="{task.id}"' in body
+
+
+@pytest.mark.django_db
+class TestProjectListAndBoard:
+    """A project's list and board render a shell too; its board ages cards."""
+
+    @staticmethod
+    def _url(project, **params):
+        """Return the project page URL with ``params`` as its query."""
+        query = "&".join(f"{key}={value}" for key, value in params.items())
+        return reverse("web:project_detail", kwargs={"slug_prefix": project.slug_prefix}) + "?" + query
+
+    def test_board_is_a_shell_that_asks_for_aging(self, board):
+        _ws, project, client = board
+        TaskFactory.create_batch(2, project=project, status=Task.STATUS_TODO)
+        url = self._url(project, view="kanban", panel="kanban")
+
+        resp = client.get(url)
+
+        body = resp.content.decode()
+        assert "data-vboard" in body
+        assert '"aging":{' in body
+        assert {column["key"]: column["count"] for column in resp.context["columns"]}[Task.STATUS_TODO] == 2
+        # The cards' titles are never read: only a grouped count runs.
+        assert not [sql for sql in _task_queries(client, url) if '"tasks_task"."title"' in sql]
+
+    def test_list_is_a_shell(self, board):
+        _ws, project, client = board
+        task = TaskFactory(project=project)
+
+        resp = client.get(self._url(project, view="list", panel="list"))
+
+        assert resp.context["vlist"] is True
+        assert f'data-task-id="{task.id}"' not in resp.content.decode()
+
+    def test_rows_carry_the_last_status_change_on_request(self, board):
+        from apps.activity.models import ActivityLog
+
+        ws, project, client = board
+        moved = TaskFactory(project=project, status=Task.STATUS_IN_PROGRESS)
+        still = TaskFactory(project=project, status=Task.STATUS_TODO)
+        for days_ago in (
+            9,
+            4,
+        ):
+            entry = ActivityLog.objects.create(
+                workspace=ws,
+                actor=ws.owner,
+                target_type=ActivityLog.TARGET_TASK,
+                target_id=moved.id,
+                event_type="task.status_changed",
+            )
+            ActivityLog.objects.filter(pk=entry.pk).update(
+                created_at=timezone.now() - datetime.timedelta(days=days_ago),
+            )
+
+        plain = client.get(self._url(project, panel="rows")).json()
+        aged = client.get(self._url(project, panel="rows", aging=1)).json()
+
+        assert "since" not in plain
+        expected = (timezone.now() - datetime.timedelta(days=4)).date().isoformat()
+        assert aged["since"] == {str(moved.id): expected}
+        assert str(still.id) not in aged["since"]
+
+    def test_aging_costs_one_query_whatever_the_rows(self, board):
+        _ws, project, client = board
+        TaskFactory.create_batch(2, project=project)
+        url = self._url(project, panel="rows")
+
+        def count(extra):
+            with CaptureQueriesContext(connection) as ctx:
+                client.get(url + extra)
+            return len(ctx.captured_queries)
+
+        count("")
+        before = count("&aging=1") - count("")
+        TaskFactory.create_batch(5, project=project)
+        assert count("&aging=1") - count("") == before == 1
 
 
 @pytest.mark.django_db
