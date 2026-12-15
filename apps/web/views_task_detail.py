@@ -809,7 +809,7 @@ def _task_suggestions(task, members, attached_label_ids):
     if not similarity.is_enabled():
         return empty
     try:
-        found = similarity.neighbours_of_task(task, limit=12, min_score=similarity.ASSIGNEE_MIN_SCORE)
+        found = similarity.stored_neighbours_of_task(task, limit=12, min_score=similarity.ASSIGNEE_MIN_SCORE)
     except Exception:  # pragma: no cover - a suggestion is never worth a 500
         return empty
     if not found:

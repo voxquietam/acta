@@ -445,6 +445,39 @@ def neighbours_of_task(task, *, limit: int = 5, min_score: float = MIN_SCORE) ->
     )
 
 
+def stored_neighbours_of_task(task, *, limit: int = 5, min_score: float = MIN_SCORE) -> list[tuple[int, float]]:
+    """Return the tasks closest to ``task`` without ever calling the model.
+
+    For pages that render on every open (the task page and modal): a task
+    whose vector is missing or stale would otherwise wait on the embedding
+    host inside the request, up to ``ACTA_EMBEDDING_TIMEOUT``. Such a task
+    gets no suggestions this time and a rebuild is queued, so the next
+    open has them.
+
+    Args:
+        task: The task whose neighbours to find.
+        limit: Most neighbours to return.
+        min_score: Lowest similarity worth returning.
+
+    Returns:
+        ``(task_id, score)`` pairs, best first; empty when the task has no
+        current vector.
+    """
+    if not is_enabled():
+        return []
+    vector = stored_vector(task)
+    if vector is None:
+        schedule(task)
+        return []
+    return _rank(
+        vector,
+        workspace_id=task.project.workspace_id,
+        limit=limit,
+        exclude_ids=[task.pk],
+        min_score=min_score,
+    )
+
+
 def likely_assignees(task, *, limit: int = 2, pool: int = 12) -> list[tuple[int, int]]:
     """Return ``(user_id, how many)`` for the people who do work like this.
 

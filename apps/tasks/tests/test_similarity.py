@@ -145,6 +145,44 @@ class TestNeighbours:
         assert [task_id for task_id, _ in found] == [other.pk]
 
     @ENABLED
+    def test_stored_lookup_uses_the_saved_vector(self, setup, monkeypatch):
+        """A task with a current vector gets neighbours with no call to the model."""
+        _, project = setup
+        task = TaskFactory(project=project, title="near")
+        other = TaskFactory(project=project, title="near-too")
+        vectors = {"near": [1.0, 0.0], "near-too": [0.99, 0.14]}
+        embed_tasks(monkeypatch, vectors, [task, other])
+
+        def refuse(texts, timeout=None):
+            """Fail the test if the model is asked."""
+            raise AssertionError("the embedding host must not be called")
+
+        monkeypatch.setattr(similarity, "embed", refuse)
+        task.refresh_from_db()
+        found = similarity.stored_neighbours_of_task(task)
+        assert [task_id for task_id, _ in found] == [other.pk]
+
+    @ENABLED
+    def test_stored_lookup_without_a_vector_queues_a_rebuild(self, setup, monkeypatch):
+        """A task with no vector answers at once and asks for one in the background."""
+        _, project = setup
+        task = TaskFactory(project=project, title="never embedded")
+        TaskEmbedding.objects.filter(task=task).delete()
+        task.refresh_from_db()
+        queued = []
+
+        def refuse(texts, timeout=None):
+            """Fail the test if the model is asked."""
+            raise AssertionError("the embedding host must not be called")
+
+        monkeypatch.setattr(similarity, "embed", refuse)
+        monkeypatch.setattr(similarity, "schedule", queued.append)
+        assert similarity.stored_neighbours_of_task(task) == []
+        assert queued == [
+            task,
+        ]
+
+    @ENABLED
     def test_an_unreachable_host_is_not_an_error(self, setup, monkeypatch):
         workspace, project = setup
         task = TaskFactory(project=project, title="near")
