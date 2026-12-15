@@ -3495,11 +3495,19 @@ html.dark .acta-dock-chip.is-ex {
   align-items: center;
   gap: 8px;
   width: 100%;
-  height: 30px;
-  padding: 0 8px;
+  min-height: 30px;
+  padding: 5px 8px;
   border-radius: 6px;
   text-align: left;
+  line-height: 1.35;
   color: rgb(var(--muted-foreground));
+}
+/* Long option names (milestones) wrap onto a second line; the row grows
+   with them instead of overlapping the next one, and the box and the dot
+   keep their size. */
+.acta-dock-pop-row > .acta-dock-box,
+.acta-dock-pop-row > .acta-dock-dot {
+  flex-shrink: 0;
 }
 .acta-dock-pop-row:hover {
   background: rgb(var(--muted));
