@@ -9,6 +9,8 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ## [Unreleased]
 
+## [1.0.2] — 2026-12-15
+
 ### Fixed
 
 - **A dropped kanban card no longer flashes back into its old column.**
