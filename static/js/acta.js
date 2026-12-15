@@ -1347,9 +1347,9 @@
     // hid (both left + gantt rows carry the filter attrs). Let it
     // recompute the today-line height against the now-visible row count.
     if (window.__tlAfterFilter) window.__tlAfterFilter();
-    // The set of scrollable rows just changed, so the table's virtual
-    // window is indexing the wrong positions — re-slice it.
-    refreshTableVirtualisation({ structural: true });
+    // The virtual table (ADR 0039) filters its model, not DOM rows: its
+    // rendered rows carry no ``data-status`` and the loop above skips them.
+    if (window.ActaTaskTable) window.ActaTaskTable.refilterAll();
     return visible;
   }
   window.actaApplyFilters = applyClientFilters;
@@ -1743,6 +1743,15 @@
     const dest = document.querySelector(target);
     if (!dest) return;
     window.htmx.swap(dest, html, { swapStyle: detail.position || "beforeend" });
+  });
+
+  // The virtual table (ADR 0039) is told which task was created and
+  // fetches its JSON row; there is no row HTML to insert.
+  document.body.addEventListener("acta:card-insert", (evt) => {
+    const detail = evt.detail || {};
+    if (!detail.task_id || !detail.target || !window.ActaTaskTable) return;
+    const table = window.ActaTaskTable.tableFor(document.querySelector(detail.target));
+    if (table) table.queuePatch([detail.task_id]);
   });
 
   document.body.addEventListener("acta:list-insert-row", (evt) => {
@@ -2917,7 +2926,16 @@
     const current = parseOrder(new URL(window.location.href).searchParams.get("order"));
     const next = nextSortState(current.key, current.dir, clickedKey);
     const nextUrl = buildUrl(window.location.search, next.key, next.dir);
-    if (next.key) {
+    const vtable = window.ActaTaskTable && window.ActaTaskTable.tableFor(tbody);
+    if (vtable) {
+      const tableRoot = root.querySelector("#task-table-root") || root;
+      vtable.sort(
+        next.key
+          ? [{ key: next.key, dir: next.dir }]
+          : parseClauses(tableRoot && tableRoot.getAttribute("data-default-order")),
+      );
+      refreshSortIndicators(table || root, next.key, next.dir);
+    } else if (next.key) {
       applyClientSort(tbody, [{ key: next.key, dir: next.dir }]);
       refreshSortIndicators(table || root, next.key, next.dir);
     } else {
@@ -2932,261 +2950,30 @@
       }
       refreshSortIndicators(table || root, "", "asc");
     }
-    // Row order changed under the virtualiser — the window indexes
-    // positions, not identities, so it has to re-slice from scratch
-    // (and re-seat the spacers ``applyClientSort`` just shuffled past).
-    refreshTableVirtualisation({ structural: true });
     if (window.history && window.history.pushState) {
       window.history.pushState({}, "", nextUrl);
     }
   });
 
-  // ---- Table row virtualisation ------------------------------------------
-  //
-  // Hovering the task table went quadratic with row count: 381 rows
-  // produced 15 long tasks of 50-150 ms against real mouse events, 30
-  // rows produced none. Neither Alpine nor the CSS transitions were
-  // involved (both were disabled to check) — the cost is the size of
-  // the render tree the hover invalidation walks.
-  //
-  // We can't detach the rows: client-side sort, the filter pass and the
-  // selection store all read the FULL row set, and that's what makes
-  // them instant. So the rows stay in the DOM and only leave layout,
-  // via ``display: none`` (``tr[data-vrow-hidden]`` in main.css), with
-  // two spacer rows standing in for their height so the scrollbar and
-  // ``scrollTop`` keep meaning what they meant.
-  //
-  // ``content-visibility: auto`` would be the one-liner version of this
-  // and does NOT work — containment doesn't apply to ``<tr>``, so the
-  // property is ignored on table rows.
-  //
-  // Two properties keep SCROLLING smooth, both learned from Safari
-  // (Firefox never showed either): the overscan is a full viewport of
-  // rows, because Safari runs momentum scrolling on the compositor and
-  // delivers ``scroll`` to the main thread well behind the pixels; and
-  // the window is block-quantised, because every window move relayouts
-  // the whole table (the spacers change height) and a per-row window
-  // meant doing that on nearly every frame.
-  //
-  // The window maths is mirrored from static_src/js/lib/virtual.js
-  // (tests in its ``__tests__``) — change one, change the other.
-  const VIRTUAL_MIN_ROWS = 60;
-  const VIRTUAL_OVERSCAN = 12;
-  const VIRTUAL_BLOCK = 8;
-
-  function overscanFor(viewportHeight, rowHeight) {
-    if (!Number.isFinite(viewportHeight) || !Number.isFinite(rowHeight) || rowHeight <= 0) {
-      return VIRTUAL_OVERSCAN;
-    }
-    return Math.max(VIRTUAL_OVERSCAN, Math.ceil(viewportHeight / rowHeight));
-  }
-
-  function computeWindow({
-    total,
-    rowHeight,
-    scrollTop,
-    viewportHeight,
-    overscan,
-    block = VIRTUAL_BLOCK,
-    minRows = VIRTUAL_MIN_ROWS,
-  }) {
-    const off = { active: false, start: 0, end: total > 0 ? total : 0, padTop: 0, padBottom: 0 };
-    if (!Number.isFinite(total) || total < minRows) return off;
-    if (!Number.isFinite(rowHeight) || rowHeight <= 0) return off;
-    if (!Number.isFinite(viewportHeight) || viewportHeight <= 0) return off;
-    const pad = Number.isFinite(overscan) ? overscan : overscanFor(viewportHeight, rowHeight);
-    const step = Number.isFinite(block) && block >= 1 ? Math.floor(block) : 1;
-    const top = Number.isFinite(scrollTop) && scrollTop > 0 ? scrollTop : 0;
-    const first = Math.floor(top / rowHeight);
-    const span = Math.ceil(viewportHeight / rowHeight) + 1;
-    const anchor = Math.floor(first / step) * step;
-    const start = Math.min(total, Math.max(0, anchor - pad));
-    const end = Math.min(total, Math.max(start, anchor + step + span + pad));
-    return { active: true, start, end, padTop: start * rowHeight, padBottom: (total - end) * rowHeight };
-  }
-
-  function sameWindow(a, b) {
-    if (!a || !b) return false;
-    return (
-      a.active === b.active && a.start === b.start && a.end === b.end && a.padTop === b.padTop && a.padBottom === b.padBottom
-    );
-  }
-
-  const __actaVWindows = new WeakMap();
-
-  // Rows are uniform: ``table-fixed`` plus ``truncate`` on every cell
-  // means no row can grow taller than its neighbours. One measurement
-  // therefore drives the whole window. Structural passes re-measure so
-  // a zoom or font-size change lands without explicit invalidation;
-  // scroll passes reuse the cache and never touch layout.
-  //
-  // Measured as a top-to-top delta over a run of rendered rows, not as
-  // one row's own height. ``offsetHeight`` rounds to whole pixels, and
-  // a real row is 38.5px at dpr 2 — the 0.5px error compounds into a
-  // ~120px scrollbar drift over 270 rows. The table's first row is
-  // dropped from the sample when it's in the run: ``divide-y`` gives it
-  // no border, so it is a pixel shorter than every other row.
-  function virtualRowHeight(tbody, rows, remeasure) {
-    const cached = parseFloat(tbody.dataset.vrowHeight || "");
-    const haveCache = Number.isFinite(cached) && cached > 0;
-    if (!remeasure && haveCache) return cached;
-    // Rows hidden by the window are display:none, so the ones left are
-    // a contiguous run and their tops are directly comparable. (Rows
-    // hidden by a filter never entered ``rows`` in the first place.)
-    const laid = [];
-    for (let i = 0; i < rows.length && laid.length < 12; i += 1) {
-      if (!rows[i].hasAttribute("data-vrow-hidden")) laid.push(rows[i]);
-    }
-    if (laid.length >= 3 && laid[0] === rows[0]) laid.shift();
-    let measured = 0;
-    if (laid.length >= 2) {
-      const span = laid[laid.length - 1].getBoundingClientRect().top - laid[0].getBoundingClientRect().top;
-      measured = span / (laid.length - 1);
-    } else if (laid.length === 1) {
-      measured = laid[0].getBoundingClientRect().height;
-    }
-    if (measured > 0) {
-      tbody.dataset.vrowHeight = String(measured);
-      return measured;
-    }
-    return haveCache ? cached : 0;
-  }
-
-  // Spacers carry ``border-top-width: 0`` because the tbody's
-  // ``divide-y`` would otherwise paint a hairline on them, and they're
-  // dropped entirely at zero height so an unscrolled table renders
-  // byte-identical to the unvirtualised one (a zero-height spacer as
-  // first child would hand the first real row a border it never had).
-  function virtualSpacer(tbody, where, colspan) {
-    let tr = tbody.querySelector(`tr[data-vspacer="${where}"]`);
-    if (!tr) {
-      tr = document.createElement("tr");
-      tr.setAttribute("data-vspacer", where);
-      tr.setAttribute("aria-hidden", "true");
-      tr.style.borderTopWidth = "0";
-      const td = document.createElement("td");
-      td.style.padding = "0";
-      td.style.border = "0";
-      tr.appendChild(td);
-    }
-    const td = tr.firstElementChild;
-    if (td.colSpan !== colspan) td.colSpan = colspan;
-    return tr;
-  }
-
-  function placeVirtualSpacer(tbody, where, colspan, height) {
-    const existing = tbody.querySelector(`tr[data-vspacer="${where}"]`);
-    if (height <= 0) {
-      if (existing) existing.remove();
-      return;
-    }
-    const tr = virtualSpacer(tbody, where, colspan);
-    const px = height + "px";
-    if (tr.style.height !== px) {
-      tr.style.height = px;
-      tr.firstElementChild.style.height = px;
-    }
-    // ``applyClientSort`` appends every ``tr[data-task-id]`` to the
-    // tbody, which drifts the spacers out of position — re-seat them
-    // whenever they aren't where they belong.
-    if (where === "top") {
-      if (tbody.firstElementChild !== tr) tbody.insertBefore(tr, tbody.firstElementChild);
-    } else if (tbody.lastElementChild !== tr) {
-      tbody.appendChild(tr);
-    }
-  }
-
-  function virtualiseTable(tbody, opts) {
-    const structural = !!(opts && opts.structural);
-    const scroller = tbody.closest("[data-scroll-target]");
-    if (!scroller) return;
-    const all = tbody.querySelectorAll("tr[data-task-id]");
-    if (!all.length) return;
-    // Filter-hidden rows sit outside the window entirely — it indexes
-    // the rows the user can actually reach by scrolling. Clear our
-    // marker off them while we're here: the next filter pass restores
-    // their ``display``, and a stale ``!important`` rule would override
-    // it until the following recompute.
-    const rows = [];
-    for (let i = 0; i < all.length; i += 1) {
-      if (all[i].hasAttribute("hidden")) all[i].removeAttribute("data-vrow-hidden");
-      else rows.push(all[i]);
-    }
-    const win = computeWindow({
-      total: rows.length,
-      rowHeight: virtualRowHeight(tbody, rows, structural),
-      scrollTop: scroller.scrollTop,
-      viewportHeight: scroller.clientHeight,
-    });
-    // Scroll fires far more often than the window moves; a sub-row
-    // scroll must not cost a DOM pass. Structural callers bypass the
-    // cache because the row set itself changed underneath it.
-    if (!structural && sameWindow(__actaVWindows.get(tbody), win)) return;
-    __actaVWindows.set(tbody, win);
-
-    for (let i = 0; i < rows.length; i += 1) {
-      const shouldHide = win.active && (i < win.start || i >= win.end);
-      if (shouldHide === rows[i].hasAttribute("data-vrow-hidden")) continue;
-      if (shouldHide) rows[i].setAttribute("data-vrow-hidden", "");
-      else rows[i].removeAttribute("data-vrow-hidden");
-    }
-
-    if (win.active) {
-      const head = tbody.parentElement && tbody.parentElement.querySelector("thead tr");
-      const colspan = head ? head.children.length : 1;
-      placeVirtualSpacer(tbody, "top", colspan, win.padTop);
-      placeVirtualSpacer(tbody, "bottom", colspan, win.padBottom);
-      // Scroll anchoring picks an element near the top edge and keeps it
-      // put; ours vanishes from layout every window step, which reads as
-      // scroll drift. Total height is spacer-preserved, so we don't need
-      // the browser's help here.
-      scroller.style.overflowAnchor = "none";
-    } else {
-      tbody.querySelectorAll("tr[data-vspacer]").forEach((tr) => tr.remove());
-      scroller.style.overflowAnchor = "";
-    }
-  }
-
-  function refreshTableVirtualisation(opts) {
-    document.querySelectorAll("tbody#task-table-body").forEach((tbody) => virtualiseTable(tbody, opts));
-  }
-
-  let __actaVFrame = 0;
-  function scheduleVirtualise() {
-    if (__actaVFrame) return;
-    __actaVFrame = requestAnimationFrame(() => {
-      __actaVFrame = 0;
-      refreshTableVirtualisation();
+  // The virtual task table (ADR 0039, static_src/js/task_table.js) keeps
+  // its rows as records whose ``dataset`` mirrors a server row's ``data-*``,
+  // so it filters and sorts with the very same ``rowMatches`` /
+  // ``compareRows`` the DOM surfaces use.
+  if (window.ActaTaskTable) {
+    window.ActaTaskTable.configure({
+      matcher() {
+        const form = document.getElementById("filter-form");
+        if (!form || form.dataset.serverFilter === "true") return null;
+        const state = readFilterState(form);
+        return state ? (rec) => rowMatches(rec, state) : null;
+      },
+      compare: compareRows,
+      selected() {
+        const store = window.Alpine && window.Alpine.store && window.Alpine.store("selection");
+        return store ? window.Alpine.raw(store.ids) : new Set();
+      },
     });
   }
-
-  function bindTableVirtualisation() {
-    document.querySelectorAll("tbody#task-table-body").forEach((tbody) => {
-      const scroller = tbody.closest("[data-scroll-target]");
-      if (!scroller || scroller.dataset.vscrollBound === "true") return;
-      scroller.dataset.vscrollBound = "true";
-      scroller.addEventListener("scroll", scheduleVirtualise, { passive: true });
-      // A view-tab switch reveals the panel by flipping ``x-show``, which
-      // fires no event — but the scroll container goes from 0 to full
-      // height, and ResizeObserver sees that. Same hook covers window
-      // resize and the sidebar collapse. It also fires once on observe,
-      // which is the initial pass. Parked on the element so it lives
-      // exactly as long as the scroller does.
-      if (window.ResizeObserver) {
-        const ro = new ResizeObserver(() => refreshTableVirtualisation({ structural: true }));
-        ro.observe(scroller);
-        scroller.__actaVirtualObserver = ro;
-      }
-    });
-    refreshTableVirtualisation({ structural: true });
-  }
-
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bindTableVirtualisation);
-  } else {
-    bindTableVirtualisation();
-  }
-  document.body.addEventListener("htmx:afterSettle", bindTableVirtualisation);
 
   // Global ``c`` hotkey — opens the Create Task modal. Lives in JS so
   // it survives HTMX swaps without re-binding, and reliably ignores
@@ -3794,6 +3581,37 @@
       }, 250);
     });
 
+    // The virtual table (ADR 0039) patches its model from every task event,
+    // the viewer's own included: it refetches the task's JSON row, which is
+    // idempotent, and nothing else would update a row the viewer edited in
+    // the task modal while it sat outside the rendered window.
+    [
+      "task.created",
+      "task.status_changed",
+      "task.assigned",
+      "task.priority_changed",
+      "task.due_changed",
+      "task.labels_changed",
+      "task.updated",
+      "task.archived",
+      "task.unarchived",
+      "task.project_changed",
+      "task.link_added",
+      "task.link_removed",
+      "task.deleted",
+    ].forEach((name) => {
+      source.addEventListener(name, (e) => {
+        if (!window.ActaTaskTable || !window.ActaTaskTable.active) return;
+        let data;
+        try {
+          data = JSON.parse(e.data);
+        } catch (_) {
+          return;
+        }
+        window.ActaTaskTable.onTaskEvent(name, data);
+      });
+    });
+
     const handle = (eventName, fn) => {
       source.addEventListener(eventName, (e) => {
         // The stream is delivering again, so a future reset is news.
@@ -3977,59 +3795,6 @@
       }
     }
 
-    function applyRowHtmlTable(taskId, html) {
-      if (!html) return;
-      document.querySelectorAll(`tr[data-task-id="${taskId}"]`).forEach((tr) => {
-        morphFromString(tr, reconcileTableRowCols(tr, html));
-      });
-      // idiomorph rewrites the row's ``data-*`` (status / priority / …), so
-      // re-run the client filter pass: a row morphing into a now-hidden
-      // state (cancelled, or a chip that no longer matches) must drop out
-      // without waiting for a reload. The list path does the same after its
-      // swap; Table-only pages have no list axis to trigger it otherwise.
-      if (window.actaApplyFilters) queueMicrotask(() => window.actaApplyFilters({ force: true }));
-    }
-
-    // The SSE broadcast pre-renders the table row with the MAXIMAL column
-    // set (``show_project`` + ``show_labels`` both on — see
-    // ``broadcast_task_events``), because one payload fans out to every
-    // page at once. But a project-detail table hides the Project column
-    // (you're already inside one project), so morphing the broadcast row
-    // straight in would inject an extra ``<td>`` the colgroup has no
-    // ``<col>`` for — table-fixed then spawns a phantom column and the
-    // last one balloons. Strip any optional ``data-col`` cell the
-    // destination row doesn't itself render before morphing.
-    function reconcileTableRowCols(targetTr, html) {
-      if (html.indexOf("data-col=") === -1) return html;
-      try {
-        const present = new Set(
-          Array.from(targetTr.querySelectorAll("td[data-col]")).map((td) => td.dataset.col),
-        );
-        // If the destination already carries every optional column the
-        // payload could have, there's nothing to strip — skip the parse.
-        if (present.has("project") && present.has("labels") && present.has("epic")) return html;
-        // Parse the row inside a real <table> so the <tr>/<td> survive
-        // (a detached <tbody>/<template> context is unreliable for bare
-        // table rows across engines).
-        const tbl = document.createElement("table");
-        tbl.innerHTML = "<tbody>" + html.trim() + "</tbody>";
-        const incoming = tbl.querySelector("tr");
-        if (!incoming) return html;
-        let stripped = false;
-        incoming.querySelectorAll("td[data-col]").forEach((td) => {
-          if (!present.has(td.dataset.col)) {
-            td.remove();
-            stripped = true;
-          }
-        });
-        return stripped ? incoming.outerHTML : html;
-      } catch (_) {
-        // A reconcile failure must never abort the morph — fall back to
-        // the raw payload (worst case the column-shift cosmetic returns).
-        return html;
-      }
-    }
-
     // List-view in-place row swap. Replaces the old "any mutation = full
     // panel refetch" behaviour for the three common events (update,
     // status, delete). The 5-axis list panel is the heaviest server-
@@ -4146,9 +3911,6 @@
       if (d.card_html) {
         applyCardReplace(d.target_id, d.card_html);
       }
-      if (d.row_html_table) {
-        applyRowHtmlTable(d.target_id, d.row_html_table);
-      }
       // List view: try in-place row swap; fall back to a full panel
       // refetch if a target section is missing (new assignee bucket etc.)
       // or the payload didn't carry the list surface.
@@ -4169,11 +3931,11 @@
     handle("task.status_changed", (d) =>
       applyMaybeBatched(d, (d) => {
       // Status change is the one event that *moves* the kanban card
-      // between columns — applyCardMove handles that; everything else
-      // (table / list) goes through the in-place row helpers, falling
-      // back to a panel refetch only when the list payload can't anchor.
+      // between columns — applyCardMove handles that; the list goes through
+      // its in-place row helper, falling back to a panel refetch only when
+      // the payload can't anchor. The table patches its own model from the
+      // same event (ADR 0039, listener above).
       applyCardMove(d.target_id, d.to, d.card_html);
-      if (d.row_html_table) applyRowHtmlTable(d.target_id, d.row_html_table);
       const ok = applyRowHtmlList(d.target_id, d.row_html_list, d.section_keys_list);
       if (!ok) refreshListPanel();
       // Backlog has no per-row swap path — a status change always shifts
@@ -4206,7 +3968,6 @@
       // gains it, and the cross-project All Tasks view shows the updated
       // project + slug. List view re-syncs via its own panel refetch.
       applyCardRemove(d.target_id);
-      document.querySelectorAll(`tr[data-task-id="${d.target_id}"]`).forEach((el) => el.remove());
       document.body.dispatchEvent(new CustomEvent("acta:task-moved", { bubbles: true }));
       refreshListPanel();
     });
@@ -4229,7 +3990,6 @@
     });
     handle("task.deleted", (d) => {
       applyCardRemove(d.target_id);
-      document.querySelectorAll(`tr[data-task-id="${d.target_id}"]`).forEach((el) => el.remove());
       applyRowRemoveList(d.target_id);
       // Card gone → source column count drops, substatus row may need to
       // drop an avatar / overdue tick.
@@ -4279,19 +4039,6 @@
           col.insertAdjacentHTML("beforeend", data.html_kanban);
           const card = col.lastElementChild;
           if (card && window.htmx) window.htmx.process(card);
-        }
-      }
-      // Table — append the row, stripping any column this table doesn't show
-      // (the broadcast row carries the full set). Reconcile against an
-      // existing row so project-detail tables (no project column) line up.
-      if (data.row_html_table) {
-        const tbody = document.getElementById("task-table-body");
-        if (tbody) {
-          const ref = tbody.querySelector("tr[data-task-id]");
-          const rowHtml = ref ? reconcileTableRowCols(ref, data.row_html_table) : data.row_html_table;
-          tbody.insertAdjacentHTML("beforeend", rowHtml);
-          const tr = tbody.lastElementChild;
-          if (tr && window.htmx) window.htmx.process(tr);
         }
       }
       // List — drop the row into its matching axis section; fall back to a
@@ -5684,7 +5431,6 @@
   }
 
   // A filter hides the ``<li>`` around a list row, or the ``<tr>`` itself.
-  // Rows parked by the table virtualiser (``data-vrow-hidden``) still count.
   function rowFilteredOut(row) {
     return (row.closest("li") || row).hasAttribute("hidden");
   }
@@ -5790,6 +5536,8 @@
   // Ids of the selectable rows a Shift+click ranges over: the visible rows
   // of the same table body, or of every section of the same list.
   function rangeScopeIds(row) {
+    const vtable = window.ActaTaskTable && window.ActaTaskTable.tableFor(row);
+    if (vtable) return vtable.visibleIds();
     const scope = row.closest("tbody, [data-list-sections], ul");
     if (!scope) return [rowTaskId(row)];
     const ids = [];
@@ -6216,9 +5964,14 @@
       // Toggle every row under ``container``. If all are already selected,
       // clear them; otherwise add the missing ones.
       toggleAll(container) {
-        const rows = container ? container.querySelectorAll("[data-task-id]") : [];
-        if (!rows.length) return;
-        const ids = [...rows].map((r) => Number(r.dataset.taskId)).filter(Number.isFinite);
+        // A virtual table has only the rows in view in the DOM; "all"
+        // means every row its filters let through (ADR 0039).
+        const vtable = window.ActaTaskTable && window.ActaTaskTable.tableFor(container);
+        const rows = vtable || !container ? [] : container.querySelectorAll("[data-task-id]");
+        const ids = vtable
+          ? vtable.visibleIds()
+          : [...rows].map((r) => Number(r.dataset.taskId)).filter(Number.isFinite);
+        if (!ids.length) return;
         this.setMany(ids, groupState(ids, window.Alpine.raw(this.ids)) !== "all");
       },
       // Kept for callers that mutate ``ids`` in place: repaint every row.

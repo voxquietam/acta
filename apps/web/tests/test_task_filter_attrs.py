@@ -226,7 +226,7 @@ class TestServerSideFilterFallback:
         todo = TaskFactory(project=project, reporter=ws.owner, status=Task.STATUS_TODO, title="todo-row")
         done = TaskFactory(project=project, reporter=ws.owner, status=Task.STATUS_DONE, title="done-row")
         client.force_login(ws.owner)
-        resp = client.get(reverse("web:all_tasks"), {"status": Task.STATUS_TODO})
+        resp = client.get(reverse("web:all_tasks"), {"panel": "rows", "status": Task.STATUS_TODO})
         body = resp.content.decode()
         assert todo.title in body
         assert done.title not in body
@@ -237,7 +237,7 @@ class TestServerSideFilterFallback:
         urgent = TaskFactory(project=project, reporter=ws.owner, priority=Task.URGENT, title="urgent-row")
         low = TaskFactory(project=project, reporter=ws.owner, priority=Task.LOW, title="low-row")
         client.force_login(ws.owner)
-        resp = client.get(reverse("web:all_tasks"), {"priority": str(Task.URGENT)})
+        resp = client.get(reverse("web:all_tasks"), {"panel": "rows", "priority": str(Task.URGENT)})
         body = resp.content.decode()
         assert urgent.title in body
         assert low.title not in body

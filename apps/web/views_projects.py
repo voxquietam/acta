@@ -39,6 +39,7 @@ from apps.web.filters import (
 )
 from apps.web.grouping import group_tasks
 from apps.web.nav import resolve_active_workspace, set_active_workspace
+from apps.web.task_rows import payload_response
 from apps.web.url_scoping import project_path, request_workspace_slug
 from apps.web.views_comments import _attach_update_reactions, _attach_update_thread_reactions
 from apps.web.views_common import (
@@ -418,10 +419,41 @@ class ProjectDetailView(LoginRequiredMixin, DetailView):
                     for project in exc.matches
                 ],
             )
+        if request.GET.get("panel") == "rows":
+            return payload_response(request, self._table_rows_queryset(self.object))
         canonical = _canonical_redirect(request, project_path(self.object))
         if canonical is not None:
             return canonical
         return self.render_to_response(self.get_context_data(object=self.object))
+
+    def _table_rows_queryset(self, project):
+        """Return the table's tasks for the JSON rows payload (ADR 0039).
+
+        The same filters and order as ``table_tasks`` in
+        :meth:`get_context_data`, without the joins and annotations only the
+        server-rendered surfaces read.
+
+        Args:
+            project: The project in view.
+
+        Returns:
+            A filtered, ordered Task queryset.
+        """
+        params = _params_with_archive_cookie(self.request)
+        qs = apply_task_filters(
+            Task.objects.work().filter(project=project),
+            params,
+            request_user=self.request.user,
+        )
+        return apply_task_ordering(
+            qs,
+            self.request.GET,
+            default_ordering=(
+                "status",
+                "-priority",
+                "-updated_at",
+            ),
+        )
 
     def render_to_response(self, context, **response_kwargs):
         """Persist ``view_mode`` + ``show_archived`` + ``list_axis`` cookies."""
@@ -654,11 +686,15 @@ class ProjectDetailView(LoginRequiredMixin, DetailView):
         # body — the difference is small enough not to need separate
         # querysets, but mixing orderings on a single list would
         # confuse one of the two views.
-        table_tasks = list(
-            apply_task_ordering(
-                view_base,
-                self.request.GET,
-                default_ordering=("status", "-priority", "-updated_at"),
+        # Lazy for the same reason as on All Tasks: the table reads its
+        # rows as JSON (ADR 0039) and must not pay for this list.
+        table_tasks = SimpleLazyObject(
+            lambda: list(
+                apply_task_ordering(
+                    view_base,
+                    self.request.GET,
+                    default_ordering=("status", "-priority", "-updated_at"),
+                )
             )
         )
         ctx["table_tasks"] = table_tasks

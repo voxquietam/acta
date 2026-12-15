@@ -1,0 +1,570 @@
+"""Compact JSON rows for the virtualised task table (ADR 0039).
+
+The task table used to ship every row as server-rendered HTML: about
+5 KB a task, 13 MB and 85k DOM nodes on a 3000-task All Tasks. The table
+now renders an empty shell and fetches this payload instead; the browser
+keeps the rows as data and builds only the ones in view.
+
+The payload is columnar so a task costs a JSON array, not an object with
+repeated keys, and everything a row only points at (people, projects,
+labels, epics, milestones, cycles) travels once in a lookup table keyed by
+id. The number of queries is fixed whatever the row count: the task query
+itself, the task-label pairs, and one query per lookup table.
+"""
+
+import datetime
+import hashlib
+import json
+
+from django.contrib.auth import get_user_model
+from django.db.models import Exists, OuterRef, Q
+from django.http import HttpResponse, HttpResponseNotModified
+from django.templatetags.static import static
+from django.urls import reverse
+from django.utils import dateformat, timezone
+from django.utils.html import _json_script_escapes
+from django.utils.safestring import mark_safe
+from django.utils.translation import gettext
+
+from apps.cycles.models import Cycle
+from apps.labels.models import Label
+from apps.milestones.models import Milestone
+from apps.projects.models import Project
+from apps.tasks.models import Task
+
+#: Bump when the shape of a row or a lookup table changes, so a client
+#: built for another shape can refuse the payload instead of misreading it.
+PAYLOAD_VERSION = 1
+
+#: Row columns, in order. The client reads them by these names.
+COLUMNS = [
+    "id",
+    "number",
+    "title",
+    "status",
+    "priority",
+    "size",
+    "assignee",
+    "project",
+    "epic",
+    "milestone",
+    "cycle",
+    "labels",
+    "due",
+    "updated",
+    "created",
+    "completed",
+    "flags",
+    "text",
+]
+
+#: Bits of the ``flags`` column.
+FLAG_ARCHIVED = 1
+FLAG_RECURRING = 2
+FLAG_BLOCKED = 4
+FLAG_BLOCKING = 8
+
+#: Stand-in number for URL templates; the client swaps the real one in.
+URL_NUMBER_PLACEHOLDER = 987654321
+
+#: Characters of the description that feed the client-side search, the
+#: same cut ``task_filter_attrs`` uses for the old row's haystack.
+SEARCH_DESCRIPTION_CHARS = 160
+
+
+def _blocked_annotations():
+    """Return ``Exists`` annotations for the blocked / blocking flags.
+
+    Mirrors :attr:`Task.is_blocked` and :attr:`Task.is_blocking` as two
+    correlated subqueries, so the flags cost nothing per row.
+
+    Returns:
+        A dict of annotation name to ``Exists`` expression.
+    """
+    through = Task.blocks.through
+    open_task = ~Q(status=Task.STATUS_DONE) & Q(archived_at__isnull=True)
+    blockers = through.objects.filter(
+        to_task_id=OuterRef("pk"),
+        from_task__in=Task.objects.filter(open_task),
+    )
+    blocked = through.objects.filter(
+        from_task_id=OuterRef("pk"),
+        to_task__in=Task.objects.filter(open_task),
+    )
+    return {
+        "row_is_blocked": Exists(blockers),
+        "row_is_blocking": Exists(blocked),
+    }
+
+
+def _local_day(value):
+    """Return the local ``YYYY-MM-DD`` of a datetime, or ``""``.
+
+    Args:
+        value: An aware datetime or ``None``.
+
+    Returns:
+        The ISO date in the active time zone, or an empty string.
+    """
+    if not value:
+        return ""
+    return timezone.localtime(value).date().isoformat()
+
+
+def _task_rows(qs):
+    """Evaluate ``qs`` into row arrays plus the ids the lookups need.
+
+    Args:
+        qs: A filtered, ordered Task queryset. Its ``select_related`` and
+            ``prefetch_related`` are dropped: rows are read with
+            ``values_list``.
+
+    Returns:
+        A tuple ``(rows, refs)`` where ``rows`` is a list of row arrays in
+        :data:`COLUMNS` order (``labels`` still empty) and ``refs`` maps
+        each lookup name to the set of ids the rows point at.
+    """
+    fields = [
+        "id",
+        "number",
+        "title",
+        "status",
+        "priority",
+        "size",
+        "assignee_id",
+        "project_id",
+        "epic_id",
+        "milestone_id",
+        "cycle_id",
+        "due_date",
+        "updated_at",
+        "created_at",
+        "completed_at",
+        "archived_at",
+        "recurrence_id",
+        "row_is_blocked",
+        "row_is_blocking",
+        "description",
+    ]
+    values = qs.select_related(None).prefetch_related(None).annotate(**_blocked_annotations()).values_list(*fields)
+    rows = []
+    refs = {
+        "users": set(),
+        "projects": set(),
+        "epics": set(),
+        "milestones": set(),
+        "cycles": set(),
+    }
+    for (
+        pk,
+        number,
+        title,
+        status,
+        priority,
+        size,
+        assignee_id,
+        project_id,
+        epic_id,
+        milestone_id,
+        cycle_id,
+        due_date,
+        updated_at,
+        created_at,
+        completed_at,
+        archived_at,
+        recurrence_id,
+        is_blocked,
+        is_blocking,
+        description,
+    ) in values:
+        flags = (
+            (FLAG_ARCHIVED if archived_at else 0)
+            | (FLAG_RECURRING if recurrence_id else 0)
+            | (FLAG_BLOCKED if is_blocked else 0)
+            | (FLAG_BLOCKING if is_blocking else 0)
+        )
+        rows.append(
+            [
+                pk,
+                number,
+                title,
+                status,
+                priority or 0,
+                size,
+                assignee_id,
+                project_id,
+                epic_id,
+                milestone_id,
+                cycle_id,
+                [],
+                due_date.isoformat() if due_date else "",
+                int(updated_at.timestamp()) if updated_at else 0,
+                _local_day(created_at),
+                _local_day(completed_at),
+                flags,
+                (description or "")[:SEARCH_DESCRIPTION_CHARS].lower(),
+            ],
+        )
+        if assignee_id:
+            refs["users"].add(assignee_id)
+        refs["projects"].add(project_id)
+        if epic_id:
+            refs["epics"].add(epic_id)
+        if milestone_id:
+            refs["milestones"].add(milestone_id)
+        if cycle_id:
+            refs["cycles"].add(cycle_id)
+    return rows, refs
+
+
+def _attach_labels(rows):
+    """Fill each row's ``labels`` column and return the label ids used.
+
+    One query over the M2M table, ordered the way ``Label.Meta.ordering``
+    orders a task's labels everywhere else.
+
+    Args:
+        rows: Row arrays from :func:`_task_rows`; changed in place.
+
+    Returns:
+        The set of label ids the rows carry.
+    """
+    if not rows:
+        return set()
+    by_id = {row[0]: row for row in rows}
+    label_col = COLUMNS.index("labels")
+    pairs = (
+        Task.labels.through.objects.filter(task_id__in=list(by_id))
+        .order_by(
+            "label__position",
+            "label__name",
+        )
+        .values_list(
+            "task_id",
+            "label_id",
+        )
+    )
+    used = set()
+    for task_id, label_id in pairs:
+        by_id[task_id][label_col].append(label_id)
+        used.add(label_id)
+    return used
+
+
+def _project_lookup(ids):
+    """Return the projects table: name, key, icon and the row URL templates.
+
+    Args:
+        ids: Project ids the rows point at.
+
+    Returns:
+        ``{id: [name, slug_prefix, workspace_name, icon, icon_class, task_url, menu_url]}``.
+    """
+    out = {}
+    for project in Project.objects.filter(id__in=ids).select_related("workspace"):
+        task_url = reverse(
+            "web_ws:task_detail",
+            kwargs={
+                "workspace": project.workspace.slug,
+                "slug_prefix": project.slug_prefix,
+                "number": URL_NUMBER_PLACEHOLDER,
+            },
+        )
+        menu_url = reverse(
+            "web:task_context_menu",
+            kwargs={
+                "slug_prefix": project.slug_prefix,
+                "number": URL_NUMBER_PLACEHOLDER,
+            },
+        )
+        out[project.id] = [
+            project.name,
+            project.slug_prefix,
+            project.workspace.name,
+            project.icon or "folder",
+            project.icon_color_class,
+            task_url,
+            menu_url,
+        ]
+    return out
+
+
+def _user_lookup(ids):
+    """Return the people table: display name, avatar version and colour.
+
+    Args:
+        ids: User ids the rows point at.
+
+    Returns:
+        ``{id: [display_name, avatar_version, avatar_color]}``; an empty
+        version means the person has no photo.
+    """
+    return {
+        user.id: [
+            user.display_name,
+            user.avatar_version,
+            user.avatar_color,
+        ]
+        for user in get_user_model().objects.filter(id__in=ids)
+    }
+
+
+def _epic_lookup(ids):
+    """Return the epics table: title and detail URL.
+
+    Args:
+        ids: Epic (task) ids the rows point at.
+
+    Returns:
+        ``{id: [title, url]}``.
+    """
+    out = {}
+    epics = Task.objects.filter(id__in=ids).values_list(
+        "id",
+        "title",
+        "number",
+        "project__slug_prefix",
+        "project__workspace__slug",
+    )
+    for pk, title, number, prefix, workspace in epics:
+        out[pk] = [
+            title,
+            reverse(
+                "web_ws:task_detail",
+                kwargs={
+                    "workspace": workspace,
+                    "slug_prefix": prefix,
+                    "number": number,
+                },
+            ),
+        ]
+    return out
+
+
+def _milestone_lookup(ids):
+    """Return the milestones table: name and detail URL.
+
+    Args:
+        ids: Milestone ids the rows point at.
+
+    Returns:
+        ``{id: [name, url]}``.
+    """
+    out = {}
+    for pk, name, workspace in Milestone.objects.filter(id__in=ids).values_list(
+        "id",
+        "name",
+        "workspace__slug",
+    ):
+        out[pk] = [
+            name,
+            reverse(
+                "web_ws:milestone_detail",
+                kwargs={
+                    "workspace": workspace,
+                    "pk": pk,
+                },
+            ),
+        ]
+    return out
+
+
+def _cycle_lookup(ids):
+    """Return the cycles table: number and display name.
+
+    Args:
+        ids: Cycle ids the rows point at.
+
+    Returns:
+        ``{id: [number, display_name]}``.
+    """
+    return {cycle.id: [cycle.number, str(cycle.display_name)] for cycle in Cycle.objects.filter(id__in=ids)}
+
+
+def _month_names():
+    """Return the twelve short month names of the active language.
+
+    The table prints dates as Django's ``M j`` (``Dec 15``). Building
+    them client-side with these names keeps the output identical to the
+    server-rendered rows in every language.
+
+    Returns:
+        A list of twelve strings, January first.
+    """
+    return [dateformat.format(datetime.date(2000, month, 1), "M") for month in range(1, 13)]
+
+
+def build_payload(qs):
+    """Build the table payload for a filtered, ordered task queryset.
+
+    Args:
+        qs: The queryset the table would have rendered, in table order.
+
+    Returns:
+        A JSON-serialisable dict: ``rows`` in :data:`COLUMNS` order plus the
+        lookup tables they point into.
+    """
+    rows, refs = _task_rows(qs)
+    label_ids = _attach_labels(rows)
+    labels = {label.id: [label.name, label.color] for label in Label.objects.filter(id__in=label_ids)}
+    return {
+        "v": PAYLOAD_VERSION,
+        "today": timezone.localdate().isoformat(),
+        "months": _month_names(),
+        "avatar_url": reverse(
+            "accounts:serve_avatar",
+            kwargs={
+                "user_id": URL_NUMBER_PLACEHOLDER,
+            },
+        ),
+        "placeholder": str(URL_NUMBER_PLACEHOLDER),
+        "cols": COLUMNS,
+        "rows": rows,
+        "users": _user_lookup(refs["users"]),
+        "projects": _project_lookup(refs["projects"]),
+        "labels": labels,
+        "epics": _epic_lookup(refs["epics"]),
+        "milestones": _milestone_lookup(refs["milestones"]),
+        "cycles": _cycle_lookup(refs["cycles"]),
+    }
+
+
+def payload_response(request, qs):
+    """Return the table payload as JSON, honouring ``If-None-Match``.
+
+    The ETag hashes the body, so it changes whenever anything a row shows
+    changes — including a renamed person or label, which leaves the task's
+    own ``updated_at`` alone. A matching revalidation answers 304 and the
+    browser reuses the body it already has.
+
+    ``?ids=1,2,3`` narrows the answer to those tasks, still through every
+    filter of the page. The client uses it to patch rows after a live
+    event: a task that comes back is upserted, one that does not has left
+    the view.
+
+    Args:
+        request: The active request.
+        qs: The filtered, ordered task queryset of the page.
+
+    Returns:
+        A JSON ``HttpResponse`` or ``HttpResponseNotModified``.
+    """
+    raw_ids = request.GET.get("ids")
+    if raw_ids is not None:
+        ids = [int(part) for part in raw_ids.split(",") if part.strip().isdigit()][:500]
+        qs = qs.filter(id__in=ids)
+    body = json.dumps(
+        build_payload(qs),
+        separators=(
+            ",",
+            ":",
+        ),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    etag = '"' + hashlib.blake2b(body, digest_size=12).hexdigest() + '"'
+    if request.headers.get("If-None-Match") == etag:
+        response = HttpResponseNotModified()
+    else:
+        response = HttpResponse(
+            body,
+            content_type="application/json",
+        )
+    response["ETag"] = etag
+    response["Cache-Control"] = "private, no-cache"
+    response["Vary"] = "Cookie"
+    return response
+
+
+def _order_clauses(order):
+    """Parse a ``?order=``-shaped string into client sort clauses.
+
+    Args:
+        order: Comma-separated keys, ``-`` prefix for descending.
+
+    Returns:
+        A list of ``{"key", "dir"}`` dicts, most significant first.
+    """
+    clauses = []
+    for token in (order or "").split(","):
+        token = token.strip()
+        if token:
+            clauses.append(
+                {
+                    "key": token.lstrip("-"),
+                    "dir": "desc" if token.startswith("-") else "asc",
+                },
+            )
+    return clauses
+
+
+def table_config(context):
+    """Return the static half of the virtual table: labels, classes, columns.
+
+    Rendered once into the table shell, so the per-row payload carries data
+    only. Every string is an existing msgid of ``_table_row.html``.
+
+    Args:
+        context: The template context of ``_table.html``.
+
+    Returns:
+        A JSON-serialisable dict read by ``static_src/js/task_table.js``.
+    """
+    from apps.web.templatetags.web_extras import _PRIORITY_TEXT_CLASSES, _STATUS_BADGE_CLASSES
+
+    request = context.get("request")
+    priority_classes = {
+        0: "text-zinc-600 hover:ring-zinc-600/40",
+    }
+    priority_classes.update(_PRIORITY_TEXT_CLASSES)
+    return {
+        "strings": {
+            "filterPriority": gettext("Filter by priority"),
+            "noPriority": gettext("No priority"),
+            "archived": gettext("Archived"),
+            "recurring": gettext("Recurring task"),
+            "blocked": gettext("Blocked by open tasks"),
+            "blocking": gettext("Blocking other tasks"),
+            "cycle": gettext("Cycle"),
+            "filterStatus": gettext("Filter by status"),
+            "filterSize": gettext("Filter by size"),
+            "filterAssignee": gettext("Filter by assignee"),
+            "unassigned": gettext("Unassigned"),
+            "filterProject": gettext("Filter by project"),
+            "empty": gettext("No tasks."),
+        },
+        "statusLabels": {key: str(label) for key, label in Task.STATUS_LABELS.items()},
+        "statusClasses": _STATUS_BADGE_CLASSES,
+        "priorityLabels": {value: str(label) for value, label in Task.PRIORITY_CHOICES},
+        "priorityClasses": priority_classes,
+        "sprite": static("sprites/lucide.svg"),
+        "showLabels": bool(context.get("show_labels")),
+        "showProject": bool(context.get("show_project")),
+        "showEpic": bool(context.get("epics_enabled")),
+        "showMilestone": bool(context.get("milestones_enabled")),
+        "colspan": context.get("table_colspan") or 9,
+        "meId": request.user.id if request and request.user.is_authenticated else None,
+        "defaultOrder": _order_clauses(context.get("default_order")),
+    }
+
+
+def table_config_script(context):
+    """Return :func:`table_config` as an inert ``<script type="application/json">``.
+
+    Escaped like Django's ``json_script`` so a label or status name can
+    never close the tag.
+
+    Args:
+        context: The template context of ``_table.html``.
+
+    Returns:
+        Safe HTML for the shell.
+    """
+    data = json.dumps(
+        table_config(context),
+        separators=(
+            ",",
+            ":",
+        ),
+        ensure_ascii=False,
+    ).translate(_json_script_escapes)
+    return mark_safe(f'<script type="application/json" data-vtable-config>{data}</script>')

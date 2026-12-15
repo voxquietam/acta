@@ -1389,7 +1389,7 @@ class TestArchivedFilter:
         archived.archived_at = tz.now()
         archived.save(update_fields=["archived_at"])
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks"))
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows")
         body = resp.content.decode()
         assert "active-task" in body
         assert "dusty-task" not in body
@@ -1402,7 +1402,7 @@ class TestArchivedFilter:
         archived.archived_at = tz.now()
         archived.save(update_fields=["archived_at"])
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + "?show_archived=1")
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows&show_archived=1")
         assert "dusty-task" in resp.content.decode()
 
     def test_show_archived_persists_to_cookie(self, client, setup):
@@ -1418,7 +1418,7 @@ class TestArchivedFilter:
         resp = client.get(reverse("web:all_tasks") + "?show_archived=1")
         assert resp.cookies["acta_show_archived"].value == "1"
         # Next request without the querystring — cookie carries it.
-        resp2 = client.get(reverse("web:all_tasks"))
+        resp2 = client.get(reverse("web:all_tasks") + "?panel=rows")
         assert "dusty-task" in resp2.content.decode()
 
     def test_show_archived_can_be_turned_off_when_cookie_is_on(self, client, setup):
@@ -1455,8 +1455,9 @@ class TestArchivedFilter:
         archived.archived_at = tz.now()
         archived.save(update_fields=["archived_at"])
         client.force_login(user)
+        rows = client.get(reverse("web:all_tasks") + "?panel=rows&show_archived=0&show_archived=1")
+        assert "dusty-task" in rows.content.decode()
         resp = client.get(reverse("web:all_tasks") + "?show_archived=0&show_archived=1")
-        assert "dusty-task" in resp.content.decode()
         assert resp.cookies["acta_show_archived"].value == "1"
 
 

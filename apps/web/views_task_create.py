@@ -806,11 +806,10 @@ def _create_task_post(request):
         # payload below AND rides the SSE broadcast (``broadcast_extras``) so
         # peers on the kanban view can live-insert it without a round-trip.
         kanban_card_html = _render_kanban_card_html(task, request)
-        # Table + list rows ride the broadcast too, so peers on those views
-        # also live-insert. The table row carries the full column set
-        # (``show_project=True``); the client strips columns its own table
-        # doesn't show. Section keys are viewer-agnostic (no axis personalises
-        # its bucket by viewer — see compute_list_section_keys).
+        # The list row rides the broadcast too, so peers on the list view
+        # also live-insert. The table needs no HTML: it fetches the new task's
+        # JSON row (ADR 0039). Section keys are viewer-agnostic (no axis
+        # personalises its bucket by viewer — see compute_list_section_keys).
         log_event(
             workspace=project.workspace,
             project=project,
@@ -821,7 +820,6 @@ def _create_task_post(request):
             payload={"title": task.title, "status": task.status},
             broadcast_extras={
                 "html_kanban": kanban_card_html,
-                "row_html_table": _render_table_row_html(task, request, show_project=True),
                 "row_html_list": _render_task_row_html(task, request),
                 "section_keys_list": compute_list_section_keys(task),
             },
@@ -909,22 +907,6 @@ def _render_kanban_card_html(task, request):
     )
 
 
-def _render_table_row_html(task, request, *, show_project):
-    """Render one ``<tr>`` for the table view (column count tracks ``show_project``)."""
-    return render_to_string(
-        "web/projects/_table_row.html",
-        {
-            "task": task,
-            "status_labels": Task.STATUS_LABELS,
-            "priority_labels": dict(Task.PRIORITY_CHOICES),
-            "today": timezone.localdate(),
-            "show_labels": True,
-            "show_project": show_project,
-        },
-        request=request,
-    )
-
-
 def _render_task_row_html(task, request):
     """Render the generic ``web/_task_row.html`` partial used by the list view."""
     return render_to_string(
@@ -997,9 +979,9 @@ def _task_card_insert_response(request, task, *, linked, kanban_html):
 
     * ``kanban`` — ``acta:card-insert`` with the card HTML + target
       ``#kanban-col-<status>``; ``acta.js`` appends it (no-op if absent).
-    * ``table`` — ``acta:card-insert`` with the ``<tr>`` HTML + target
-      ``#task-table-body`` (``show_project`` flag tracks AllTasks vs
-      ProjectDetail so the column count matches).
+    * ``table`` — ``acta:card-insert`` with the new ``task_id`` + target
+      ``#task-table-body``; the virtual table fetches that task's JSON row
+      (ADR 0039).
     * ``list`` — ``acta:list-insert-row`` with the row HTML + per-axis
       section keys; ``acta.js`` finds each matching
       ``[data-list-axis] section[data-section-key]`` wrapper and appends.
@@ -1012,12 +994,14 @@ def _task_card_insert_response(request, task, *, linked, kanban_html):
     to ``window`` / ``body``. The insert + ``acta:link-changed`` therefore
     precede it.
     """
-    view, show_project = _current_view_from_htmx(request)
+    view, _show_project = _current_view_from_htmx(request)
     card_insert = None
     list_insert = None
     if view == "table":
+        # The table renders from JSON (ADR 0039): it fetches the new row
+        # itself, so the insert names the task instead of carrying HTML.
         card_insert = {
-            "html": _render_table_row_html(task, request, show_project=show_project),
+            "task_id": task.id,
             "target": "#task-table-body",
             "position": "beforeend",
         }

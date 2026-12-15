@@ -32,6 +32,7 @@ from apps.web.filters import (
 )
 from apps.web.grouping import group_tasks
 from apps.web.nav import resolve_active_workspace
+from apps.web.task_rows import payload_response
 from apps.web.views_common import _MY_WORK_ACTIVE_STATUSES, _MY_WORK_BACKLOG_STATUSES, _is_htmx_partial, _user_task_qs
 from apps.web.views_list_context import (
     _archive_context,
@@ -160,6 +161,24 @@ class AllTasksView(LoginRequiredMixin, ListView):
     """
 
     context_object_name = "tasks"
+
+    def get(self, request, *args, **kwargs):
+        """Answer ``?panel=rows`` with the table's JSON rows, else render.
+
+        The rows payload (ADR 0039) goes through :meth:`get_queryset`, so it
+        is filtered and ordered exactly like the table it feeds.
+
+        Args:
+            request: The active request.
+            *args: Positional URL arguments.
+            **kwargs: Keyword URL arguments.
+
+        Returns:
+            The JSON rows response or the rendered page.
+        """
+        if request.GET.get("panel") == "rows":
+            return payload_response(request, self.get_queryset())
+        return super().get(request, *args, **kwargs)
 
     def get_template_names(self):
         """Full page on cold load, inner fragment for HTMX filter swaps.
@@ -469,7 +488,11 @@ class AllTasksView(LoginRequiredMixin, ListView):
         # can toggle visibility with no round-trip. ``tasks`` (from
         # ``get_queryset``, ``?order=``-aware) feeds the table; columns
         # group a kanban-ordered copy by status.
-        table_tasks = list(ctx["tasks"])
+        # Lazy: the table fetches its rows as JSON (ADR 0039), so a table
+        # render never needs the task list — only the server-rendered
+        # views (kanban, list, plan) pay for evaluating it.
+        queryset = ctx["tasks"]
+        table_tasks = SimpleLazyObject(lambda: list(queryset))
         ctx["table_tasks"] = table_tasks
         ctx["tasks"] = table_tasks
 
@@ -530,6 +553,9 @@ class AllTasksView(LoginRequiredMixin, ListView):
             ctx.update(_backlog_context(self._backlog_tasks(), today=ctx["today"]))
         elif view_mode == "archive":
             ctx.update(_archive_context(self._archive_tasks(), today=ctx["today"]))
+        # The inner page's empty state. ``exists()`` so a table render, which
+        # never needs the task list, does not evaluate ``table_tasks`` here.
+        ctx["has_tasks"] = queryset.exists()
         ctx["cycle_banner"] = _cycle_banner(self.request)
         sidebar_params = _params_with_archive_cookie(self.request)
         sidebar_params["show_backlog"] = resolve_show_backlog(self.request)

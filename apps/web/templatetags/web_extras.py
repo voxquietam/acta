@@ -913,3 +913,18 @@ def event_icon(event) -> str:
             Task.STATUS_CANCELLED: "circle-slash",
         }.get(payload.get("to"), "circle-dot")
     return _EVENT_ICONS.get(event_type, "circle-dot")
+
+
+@register.simple_tag(takes_context=True)
+def task_table_config(context):
+    """Print the virtual task table's config script (ADR 0039).
+
+    Args:
+        context: Template context of ``_table.html``.
+
+    Returns:
+        Safe ``<script type="application/json" data-vtable-config>`` markup.
+    """
+    from apps.web.task_rows import table_config_script
+
+    return table_config_script(context)

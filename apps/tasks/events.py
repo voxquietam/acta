@@ -356,12 +356,11 @@ def broadcast_task_events(events: list[ActivityLog], tasks_by_id: dict[int, Task
     from django.utils import timezone as _tz
 
     actor_id = actor.id if actor else None
-    # Pre-render every surface the task can appear on so peer clients
-    # apply the update with zero extra HTTP fetches. Three renders per
-    # affected task = ~3-5 ms server-side, swap is instant on the
-    # client. See ADR 0014 (the SSE pre-render path).
+    # Pre-render the HTML surfaces the task can appear on (kanban card,
+    # list row) so peer clients apply the update with zero extra HTTP
+    # fetches. See ADR 0014 (the SSE pre-render path). The table is not
+    # one of them: it patches its JSON model instead (ADR 0039).
     card_html_by_task: dict[int, str] = {}
-    row_table_html_by_task: dict[int, str] = {}
     row_list_html_by_task: dict[int, str] = {}
     section_keys_list_by_task: dict[int, dict[str, str]] = {}
     priority_labels = dict(Task.PRIORITY_CHOICES)
@@ -382,7 +381,8 @@ def broadcast_task_events(events: list[ActivityLog], tasks_by_id: dict[int, Task
     for task_id, task in tasks_by_id.items():
         ctx = {**common_ctx, "task": task}
         card_html_by_task[task_id] = render_to_string("web/projects/_task_card.html", ctx)
-        row_table_html_by_task[task_id] = render_to_string("web/projects/_table_row.html", ctx)
+        # No table row: the table patches its JSON model from the event
+        # (ADR 0039) instead of swapping in server HTML.
         row_list_html_by_task[task_id] = render_to_string("web/_task_row.html", ctx)
         # Section keys ride alongside ``row_html_list`` so the client can
         # drop or re-anchor the row inside the matching ``[data-list-axis]
@@ -415,9 +415,6 @@ def broadcast_task_events(events: list[ActivityLog], tasks_by_id: dict[int, Task
         card_html = card_html_by_task.get(ev.target_id)
         if card_html:
             payload["card_html"] = card_html
-        row_table_html = row_table_html_by_task.get(ev.target_id)
-        if row_table_html:
-            payload["row_html_table"] = row_table_html
         row_list_html = row_list_html_by_task.get(ev.target_id)
         if row_list_html:
             payload["row_html_list"] = row_list_html

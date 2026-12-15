@@ -276,8 +276,8 @@ class TestCreateTaskPost:
         card = trigger["acta:card-insert"]
         assert card["target"] == "#task-table-body"
         assert card["position"] == "beforeend"
-        assert "<tr" in card["html"]
-        assert "data-task-id" in card["html"]
+        assert card["task_id"] == Task.objects.get(title="Row task").id
+        assert "html" not in card
 
     def test_list_view_skips_swap_but_keeps_toast(self, client, setup):
         """``?view=list`` → 204 + toast + ``acta:list-insert-row`` payload.

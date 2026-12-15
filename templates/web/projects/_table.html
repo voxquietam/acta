@@ -22,9 +22,11 @@ reload, because the Display toggles cancel their own request.
      data-scroll-wrap
      class="relative flex-1 min-h-0"
      {% if default_order %}data-default-order="{{ default_order }}"{% endif %}>
+{% task_table_config %}
 <div data-scroll-target class="bg-card border border-border rounded-lg overflow-y-auto overflow-x-hidden h-full scrollbar-none">
   <table x-data
          x-ref="taskTable"
+         role="grid"
          class="acta-table w-full text-sm table-fixed">
     <colgroup>
       <col style="width: 32px">                                 {# Select — checkbox-tight #}
@@ -137,22 +139,12 @@ reload, because the Display toggles cancel their own request.
     very large number so it always lands last regardless of direction
     — same trick the server uses (_PRIORITY_NOPRIO_LAST in filters.py).
     {% endcomment %}
-    <tbody id="task-table-body" class="divide-y divide-border">
-      {% for task in tasks %}{% include "web/projects/_table_row.html" %}{% empty %}
-      <tr>
-        {% comment %}
-        Eight fixed columns plus whichever optional ones are on. Three
-        optional columns is where an inline conditional chain stops being
-        readable — and stops being right — so the view counts them into
-        ``table_colspan``.
-        {% endcomment %}
-        <td colspan="{{ table_colspan }}"
-            class="px-3 py-8 text-center text-sm text-placeholder-foreground italic">
-          {% trans "No tasks." %}
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
+    {% comment %}
+    Rows are not rendered here. ``task_table.js`` fetches them as JSON
+    (``?panel=rows``) and keeps only the rows in view in the DOM — see
+    ADR 0039. ``_table_row.html`` is the server twin of its ``renderRow``.
+    {% endcomment %}
+    <tbody id="task-table-body" data-vtable class="divide-y divide-border"></tbody>
   </table>
 </div>
 {# Edge fade gradients — visible only when there's more to scroll to. #}

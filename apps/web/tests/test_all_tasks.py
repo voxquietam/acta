@@ -223,7 +223,10 @@ class TestRowFilterDelegation:
         p = ProjectFactory(workspace=ws)
         TaskFactory(project=p, reporter=ws.owner, assignee=ws.owner, status=Task.STATUS_TODO)
         client.force_login(ws.owner)
-        body = client.get(reverse("web:all_tasks")).content.decode()
+        # The table renders its rows client-side (ADR 0039); the server
+        # twin of that row is the fragment the row endpoint still serves.
+        task = Task.objects.get(project=p)
+        body = client.get(reverse("web:task_row_fragment", kwargs={"task_id": task.id}) + "?as=table").content.decode()
         assert 'data-filter-name="status"' in body
         assert 'data-filter-name="priority"' in body
         assert 'data-filter-name="assignee"' in body
@@ -242,7 +245,7 @@ class TestAllTasksScope:
         TaskFactory(project=p1, reporter=user, title="From WS1", status=Task.STATUS_TODO)
         TaskFactory(project=p2, reporter=user, title="From WS2", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks"))
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows")
         body = resp.content.decode()
         assert "From WS1" in body
         assert "From WS2" not in body
@@ -255,7 +258,7 @@ class TestAllTasksScope:
         user.active_workspace = ws2
         user.save(update_fields=["active_workspace"])
         client.force_login(user)
-        body = client.get(reverse("web:all_tasks")).content.decode()
+        body = client.get(reverse("web:all_tasks") + "?panel=rows").content.decode()
         assert "From WS2" in body
         assert "From WS1" not in body
 
@@ -265,7 +268,7 @@ class TestAllTasksScope:
         foreign_project = ProjectFactory(workspace=foreign_ws)
         TaskFactory(project=foreign_project, reporter=foreign_ws.owner, title="Foreign")
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks"))
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows")
         assert "Foreign" not in resp.content.decode()
 
 
@@ -278,7 +281,7 @@ class TestAllTasksFilters:
         TaskFactory(project=p1, reporter=user, title="t-todo", status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, title="t-prog", status=Task.STATUS_IN_PROGRESS)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + "?status=to-do")
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows&status=to-do")
         body = resp.content.decode()
         assert "t-todo" in body
         assert "t-prog" not in body
@@ -290,7 +293,7 @@ class TestAllTasksFilters:
         TaskFactory(project=p1, reporter=user, title="t-done", status=Task.STATUS_DONE)
         TaskFactory(project=p1, reporter=user, title="t-todo", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks"))
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows")
         body = resp.content.decode()
         assert "t-todo" in body
         assert "t-done" in body
@@ -302,7 +305,7 @@ class TestAllTasksFilters:
         TaskFactory(project=p1, reporter=user, title="t-done", status=Task.STATUS_DONE)
         TaskFactory(project=p1, reporter=user, title="t-todo", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + "?status=to-do")
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows&status=to-do")
         body = resp.content.decode()
         assert "t-todo" in body
         assert "t-done" not in body
@@ -311,7 +314,7 @@ class TestAllTasksFilters:
         user, _, _, p1, _ = setup
         TaskFactory(project=p1, reporter=user, title="t-done", status=Task.STATUS_DONE)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + "?status=done")
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows&status=done")
         assert "t-done" in resp.content.decode()
 
     def test_assignee_me(self, client, setup):
@@ -319,7 +322,7 @@ class TestAllTasksFilters:
         TaskFactory(project=p1, reporter=user, assignee=user, title="mine", status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, assignee=None, title="nobody", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + "?assignee=me")
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows&assignee=me")
         body = resp.content.decode()
         assert "mine" in body
         assert "nobody" not in body
@@ -329,7 +332,7 @@ class TestAllTasksFilters:
         TaskFactory(project=p1, reporter=user, title="in-p1", status=Task.STATUS_TODO)
         TaskFactory(project=p2, reporter=user, title="in-p2", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + f"?project={p1.id}")
+        resp = client.get(reverse("web:all_tasks") + f"?panel=rows&project={p1.id}")
         body = resp.content.decode()
         assert "in-p1" in body
         assert "in-p2" not in body
@@ -339,7 +342,7 @@ class TestAllTasksFilters:
         TaskFactory(project=p1, reporter=user, title="Refactor auth", status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, title="Wire up SSE", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + "?q=refactor")
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows&q=refactor")
         body = resp.content.decode()
         assert "Refactor auth" in body
         assert "Wire up SSE" not in body
@@ -352,7 +355,7 @@ class TestAllTasksFilters:
         TaskFactory(project=p1, reporter=user, assignee=user, title="mine", status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, assignee=other, title="theirs", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + f"?assignee={other.id}")
+        resp = client.get(reverse("web:all_tasks") + f"?panel=rows&assignee={other.id}")
         body = resp.content.decode()
         assert "theirs" in body
         assert "mine" not in body
@@ -366,7 +369,7 @@ class TestAllTasksFilters:
         TaskFactory(project=p1, reporter=user, assignee=None, title="nobody", status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, assignee=user, title="mine", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + f"?assignee={other.id}&assignee=unassigned")
+        resp = client.get(reverse("web:all_tasks") + f"?panel=rows&assignee={other.id}&assignee=unassigned")
         body = resp.content.decode()
         assert "for-other" in body
         assert "nobody" in body
@@ -382,7 +385,7 @@ class TestAllTasksFilters:
         t_drop = TaskFactory(project=p1, reporter=user, title="has-drop", status=Task.STATUS_TODO)
         t_drop.labels.add(drop_label)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + f"?label={keep_label.id}")
+        resp = client.get(reverse("web:all_tasks") + f"?panel=rows&label={keep_label.id}")
         body = resp.content.decode()
         assert "has-keep" in body
         assert "has-drop" not in body
@@ -393,7 +396,7 @@ class TestAllTasksFilters:
         TaskFactory(project=p1, reporter=user, title="in-ws1", status=Task.STATUS_TODO)
         TaskFactory(project=p2, reporter=user, title="in-ws2", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + f"?workspace={ws1.id}")
+        resp = client.get(reverse("web:all_tasks") + f"?panel=rows&workspace={ws1.id}")
         body = resp.content.decode()
         assert "in-ws1" in body
         assert "in-ws2" not in body
@@ -408,7 +411,7 @@ class TestAllTasksExcludeFilters:
         TaskFactory(project=p1, reporter=user, title="t-todo", status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, title="t-done", status=Task.STATUS_DONE)
         client.force_login(user)
-        body = client.get(reverse("web:all_tasks") + "?xstatus=done").content.decode()
+        body = client.get(reverse("web:all_tasks") + "?panel=rows&xstatus=done").content.decode()
         assert "t-todo" in body
         assert "t-done" not in body
 
@@ -417,7 +420,7 @@ class TestAllTasksExcludeFilters:
         TaskFactory(project=p1, reporter=user, title="t-urgent", priority=Task.URGENT, status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, title="t-low", priority=Task.LOW, status=Task.STATUS_TODO)
         client.force_login(user)
-        body = client.get(reverse("web:all_tasks") + "?xpriority=1").content.decode()
+        body = client.get(reverse("web:all_tasks") + "?panel=rows&xpriority=1").content.decode()
         assert "t-low" in body
         assert "t-urgent" not in body
 
@@ -428,7 +431,7 @@ class TestAllTasksExcludeFilters:
         t_kill.labels.add(kill_label)
         TaskFactory(project=p1, reporter=user, title="clean", status=Task.STATUS_TODO)
         client.force_login(user)
-        body = client.get(reverse("web:all_tasks") + f"?xlabel={kill_label.id}").content.decode()
+        body = client.get(reverse("web:all_tasks") + f"?panel=rows&xlabel={kill_label.id}").content.decode()
         assert "clean" in body
         assert "has-kill" not in body
 
@@ -437,7 +440,7 @@ class TestAllTasksExcludeFilters:
         TaskFactory(project=p1, reporter=user, assignee=user, title="mine", status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, assignee=None, title="nobody", status=Task.STATUS_TODO)
         client.force_login(user)
-        body = client.get(reverse("web:all_tasks") + "?xassignee=me").content.decode()
+        body = client.get(reverse("web:all_tasks") + "?panel=rows&xassignee=me").content.decode()
         assert "nobody" in body
         assert "mine" not in body
 
@@ -448,7 +451,7 @@ class TestAllTasksExcludeFilters:
         TaskFactory(project=p1, reporter=user, title="t-todo-low", priority=Task.LOW, status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, title="t-prog-low", priority=Task.LOW, status=Task.STATUS_IN_PROGRESS)
         client.force_login(user)
-        body = client.get(reverse("web:all_tasks") + "?status=to-do&xpriority=1").content.decode()
+        body = client.get(reverse("web:all_tasks") + "?panel=rows&status=to-do&xpriority=1").content.decode()
         assert "t-todo-low" in body
         assert "t-todo-urgent" not in body
         assert "t-prog-low" not in body
@@ -464,7 +467,7 @@ class TestAllTasksOrdering:
         TaskFactory(project=p1, reporter=user, title="t-urgent", priority=Task.URGENT, status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, title="t-noprio", priority=Task.NO_PRIORITY, status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + "?order=priority")
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows&order=priority")
         body = _table_body(resp.content.decode())
         assert body.index("t-urgent") < body.index("t-low") < body.index("t-noprio")
 
@@ -474,7 +477,7 @@ class TestAllTasksOrdering:
         TaskFactory(project=p1, reporter=user, title="t-urgent", priority=Task.URGENT, status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, title="t-noprio", priority=Task.NO_PRIORITY, status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + "?order=-priority")
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows&order=-priority")
         body = _table_body(resp.content.decode())
         assert body.index("t-low") < body.index("t-urgent") < body.index("t-noprio")
 
@@ -486,7 +489,7 @@ class TestAllTasksOrdering:
         client.force_login(user)
         # Status filter keeps done out by default, all three picked statuses are open.
         resp = client.get(
-            reverse("web:all_tasks") + "?status=planned&status=to-do&status=in-review&order=status",
+            reverse("web:all_tasks") + "?panel=rows&status=planned&status=to-do&status=in-review&order=status",
         )
         body = _table_body(resp.content.decode())
         assert body.index("t-planned") < body.index("t-todo") < body.index("t-review")
@@ -498,8 +501,8 @@ class TestAllTasksOrdering:
         TaskFactory(project=p1, reporter=user, title="t-alice", assignee=alice, status=Task.STATUS_TODO)
         TaskFactory(project=p1, reporter=user, title="t-unassigned", assignee=None, status=Task.STATUS_TODO)
         client.force_login(user)
-        body_asc = _table_body(client.get(reverse("web:all_tasks") + "?order=assignee").content.decode())
-        body_desc = _table_body(client.get(reverse("web:all_tasks") + "?order=-assignee").content.decode())
+        body_asc = _table_body(client.get(reverse("web:all_tasks") + "?panel=rows&order=assignee").content.decode())
+        body_desc = _table_body(client.get(reverse("web:all_tasks") + "?panel=rows&order=-assignee").content.decode())
         assert body_asc.index("t-alice") < body_asc.index("t-unassigned")
         assert body_desc.index("t-alice") < body_desc.index("t-unassigned")
 
@@ -517,7 +520,7 @@ class TestAllTasksOrdering:
         TaskFactory(project=p_a, reporter=user, title="t-AAA-1", number=1, status=Task.STATUS_TODO)
         TaskFactory(project=p_b, reporter=user, title="t-BBB-1", number=1, status=Task.STATUS_TODO)
         client.force_login(user)
-        body = _table_body(client.get(reverse("web:all_tasks") + "?order=id").content.decode())
+        body = _table_body(client.get(reverse("web:all_tasks") + "?panel=rows&order=id").content.decode())
         # AAA's slug_prefix sorts before BBB; within AAA numbers go asc.
         assert body.index("t-AAA-1") < body.index("t-AAA-2") < body.index("t-BBB-1")
 
@@ -525,7 +528,7 @@ class TestAllTasksOrdering:
         user, _, _, p1, _ = setup
         TaskFactory(project=p1, reporter=user, title="t-a", status=Task.STATUS_TODO)
         client.force_login(user)
-        resp = client.get(reverse("web:all_tasks") + "?order=mystery")
+        resp = client.get(reverse("web:all_tasks") + "?panel=rows&order=mystery")
         assert resp.status_code == 200
         assert "t-a" in resp.content.decode()
 
@@ -662,18 +665,18 @@ class TestAllTasksShowBacklog:
     def test_backlog_hidden_by_default_server_side(self, client):
         ws, project = self._ws()
         client.force_login(ws.owner)
-        body = client.get(reverse("web:all_tasks")).content.decode()
+        body = client.get(reverse("web:all_tasks") + "?panel=rows").content.decode()
         # Active work renders; planned/ready are gated out server-side.
         assert "Active item" in body
         assert "Backlog idea" not in body
         assert "Ready item" not in body
         # The toggle is still offered (a form checkbox, off by default).
-        assert 'name="show_backlog"' in body
+        assert 'name="show_backlog"' in client.get(reverse("web:all_tasks")).content.decode()
 
     def test_show_backlog_reveals(self, client):
         ws, project = self._ws()
         client.force_login(ws.owner)
-        body = client.get(reverse("web:all_tasks"), {"show_backlog": "1"}).content.decode()
+        body = client.get(reverse("web:all_tasks"), {"panel": "rows", "show_backlog": "1"}).content.decode()
         assert "Backlog idea" in body
         assert "Ready item" in body
 
@@ -681,7 +684,7 @@ class TestAllTasksShowBacklog:
         ws, project = self._ws()
         client.force_login(ws.owner)
         # Picking planned in the status filter shows it even with backlog off.
-        body = client.get(reverse("web:all_tasks"), {"status": "planned"}).content.decode()
+        body = client.get(reverse("web:all_tasks"), {"panel": "rows", "status": "planned"}).content.decode()
         assert "Backlog idea" in body
 
     def test_backlog_tab_shows_planned_ready_regardless_of_toggle(self, client):
@@ -704,10 +707,10 @@ class TestShowBacklogCookie:
         assert resp.cookies.get("acta_show_backlog") is not None
         assert resp.cookies["acta_show_backlog"].value == "1"
         # Reload with only the cookie (no querystring).
-        body = client.get(reverse("web:all_tasks")).content.decode()
+        body = client.get(reverse("web:all_tasks") + "?panel=rows").content.decode()
         assert "Backlog idea" in body
         # And the toggle renders checked.
-        assert "show_backlog" in body
+        assert "show_backlog" in client.get(reverse("web:all_tasks")).content.decode()
 
 
 @pytest.mark.django_db

@@ -22,6 +22,22 @@ export const SORT_BLANK_LAST_KEYS = new Set(["size", "due", "assignee"]);
 export const SORT_NUMERIC_KEYS = new Set(["status", "priority", "size"]);
 
 /**
+ * Read a row's sort key. ``title`` falls back to ``data-task-title``,
+ * lowercased: rows stopped printing a separate ``data-sort-title``.
+ *
+ * @param {Element|object} el Row (or record) with a ``dataset``.
+ * @param {string} key Column key.
+ * @param {string} prop ``dataset`` property for the key.
+ * @returns {string} The comparable value.
+ */
+export function sortValue(el, key, prop) {
+  if (key === "title") {
+    return (el.dataset.sortTitle || el.dataset.taskTitle || "").toLowerCase();
+  }
+  return el.dataset[prop] || "";
+}
+
+/**
  * Compare two row elements on a single sort key.
  *
  * @param {Element} a Row A.
@@ -33,8 +49,8 @@ export const SORT_NUMERIC_KEYS = new Set(["status", "priority", "size"]);
  */
 export function compareRows(a, b, key, dir) {
   const prop = "sort" + key.charAt(0).toUpperCase() + key.slice(1);
-  const av = a.dataset[prop] || "";
-  const bv = b.dataset[prop] || "";
+  const av = sortValue(a, key, prop);
+  const bv = sortValue(b, key, prop);
   if (SORT_BLANK_LAST_KEYS.has(key)) {
     if (av === "" && bv === "") return 0;
     if (av === "") return 1;
