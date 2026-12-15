@@ -6,20 +6,15 @@ services:
     # `<project>.<role>` convention used across the rest of the infra.
     container_name: acta.db
     restart: unless-stopped
-    # Postgres ships with ``max_connections = 100``, which this app outgrew:
-    # a streaming SSE request never finishes, so Django never returns its
-    # connection to the pool, and every page load leaves several behind for
-    # good (measured: ~4-5 per open tab, still there long after the tab is
-    # closed). At 100 the whole instance started refusing connections —
-    # every request that needed the DB answered 500 — within minutes of a
-    # restart.
-    #
-    # This is HEADROOM, NOT A FIX: the leak grows with page loads, not with
-    # the number of people, so a bigger ceiling only buys a longer day. The
-    # actual repair is to stop SSE requests pinning a connection each; see
-    # docs/decisions/0015-real-time.md. Budget ~5-10 MB of private memory
-    # per backend on top of shared_buffers when raising this further.
-    command: postgres -c max_connections=300
+    # Connection budget, now that every process caps its own:
+    #   web       UVICORN_WORKERS (3) × DB_POOL_SIZE (10)        = 30
+    #   qcluster  sentinel + pusher + monitor + 2 workers, no pool ≈  5
+    #   ad hoc    manage.py, backups, psql, the stdio MCP server  ≈ 10
+    # ≈ 45 at the ceiling, so Postgres's stock 100 leaves room for one more
+    # worker or a bigger pool. It was raised to 300 only while every open
+    # SSE tab pinned a connection; that leak is gone (ADR 0015, amendment
+    # 2026-12-15). Raise this together with workers × pool, never alone.
+    command: postgres -c max_connections=100
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
@@ -105,8 +100,12 @@ services:
       DJANGO_MEDIA_ROOT: ${DJANGO_MEDIA_ROOT:-/app/media}
       DJANGO_SENDFILE_BACKEND: ${DJANGO_SENDFILE_BACKEND:-simple}
       # Uvicorn worker processes (web only; qcluster ignores it). Each worker
-      # is a full Django process — bump with care. Default 1.
-      UVICORN_WORKERS: ${UVICORN_WORKERS:-1}
+      # is a full Django process (~300–400 MB RSS) with its own Postgres
+      # pool of DB_POOL_SIZE connections; keep workers × pool inside the
+      # ``max_connections`` budget of the ``db`` service. Default 3: one
+      # worker is one GIL, so a single heavy page stalled every other user.
+      UVICORN_WORKERS: ${UVICORN_WORKERS:-3}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
       # Empty disables both uses and the app falls back to in-process
       # delivery and a per-process cache — correct for a single web
       # worker, wrong the moment there are two.
@@ -139,7 +138,11 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-    environment: *django_env
+    environment:
+      <<: *django_env
+      # django-q forks its workers, and a psycopg pool does not survive a
+      # fork; the cluster opens a handful of plain connections instead.
+      DB_POOL_SIZE: "0"
     volumes:
       - acta-media:/app/media
     # Bypass the web entrypoint (migrate / collectstatic) — the web service

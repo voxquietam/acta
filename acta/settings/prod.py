@@ -25,25 +25,23 @@ DATABASES = {
         "PASSWORD": os.environ["POSTGRES_PASSWORD"],
         "HOST": os.environ["POSTGRES_HOST"],
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
-        # Persistent connections are a trap for this app. ``CONN_MAX_AGE > 0``
-        # tells Django to keep a connection open after the response "for the
-        # same thread to reuse" — but under ASGI each request gets its own
-        # thread-sensitive context, and an SSE request's thread never serves
-        # another request. Nothing ever runs ``close_old_connections`` there
-        # again, so the connection is pinned for the life of the process.
+        # ``CONN_MAX_AGE`` stays 0: a persistent connection belongs to the
+        # thread that opened it, and under ASGI an SSE request's thread never
+        # serves another request, so ``CONN_MAX_AGE > 0`` pinned connections
+        # for the life of the process and once hit Postgres's limit (every
+        # request answered 500). Reuse comes from the pool below instead: a
+        # request borrows a connection and returns it when it finishes, and
+        # open SSE streams hold none (``apps.workspaces.sse.events``).
         #
-        # Measured locally, 10 SSE streams opened and then dropped:
-        #   CONN_MAX_AGE=60 → 14 connections before, 23 after, still 23 a
-        #                     minute later; they never come back.
-        #   CONN_MAX_AGE=0  → peaks at 23 while streaming, back to 13 once
-        #                     the streams close.
-        # In production that ratchet reached Postgres's 100-connection limit
-        # and every request needing the database started answering 500.
-        #
-        # Zero costs a connect per request (~1 ms over the compose network),
-        # which is the right trade at this size. Revisit only behind a pooler
-        # (pgbouncer in transaction mode), never by raising this again.
+        # Built-in psycopg pool rather than pgbouncer: no extra container, no
+        # transaction-mode caveats (server-side cursors, session settings),
+        # and the cap is per process, so the Postgres budget is simply
+        # ``UVICORN_WORKERS × DB_POOL_SIZE`` plus qcluster. See
+        # ``postgres_pool_options`` and docs/operations.md, "Workers and
+        # database connections".
         "CONN_MAX_AGE": 0,
+        "CONN_HEALTH_CHECKS": True,
+        "OPTIONS": postgres_pool_options(10),  # noqa: F405
     }
 }
 

@@ -32,6 +32,7 @@ below.
 | `ACTA_PUBLIC_BASE_URL=https://actaspace.com` | absolute links in invite emails + task links in Telegram |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BOT_USERNAME` / `TELEGRAM_WEBHOOK_SECRET` | the Telegram notification bot |
 | `ACTA_EMBEDDING_URL` / `ACTA_EMBEDDING_MODEL` *(optional)* | "this already exists" suggestions — an Ollama host on the network plus a **multilingual** model (default `bge-m3`). Empty = feature off. After setting it, run `manage.py backfill_embeddings`; see ADR 0034 |
+| `UVICORN_WORKERS` / `DB_POOL_SIZE` *(optional)* | web worker processes (default **3**) and Postgres connections each one may hold (default **10**); see "Workers and database connections" |
 | `TELEGRAM_DEPLOY_CHAT_ID` *(optional)* | narrows the pre-deploy heads-up to **one** chat; unset = broadcast to every linked account (see "Deploy heads-up") |
 
 "Sign in with Google" is **not** configured via env vars — the Client ID
@@ -216,6 +217,61 @@ Behaviour (see ADR 0002 update): an existing account logs in when its
 verified Google email matches; a brand-new account is created via Google
 only when an active workspace invite for that exact email is in flight.
 
+## Workers and database connections
+
+`web` runs **3 Uvicorn workers** by default (`UVICORN_WORKERS`). One
+worker is one Python process and one GIL, so with a single worker one
+person opening All Tasks stalled the whole app for everyone else: three
+All Tasks loads at once took 22–24 s each and Inbox answered in up to
+1.1 s. With three workers the same three loads take 2.6–3.4 s and Inbox
+stays under 0.6 s (bench, 4-core box, 2026-12-15). Each worker is a full
+Django process of ~300–400 MB RSS, so check the VM's free memory before
+raising it:
+
+```bash
+docker stats --no-stream acta.web       # MEM USAGE across all workers
+free -m
+```
+
+More workers than heavy requests does not buy much on a 4-core box:
+Uvicorn's workers share one listening socket and the kernel does not
+balance it, so two heavy pages can land on the same worker. The real fix
+for the heavy page is making All Tasks cheaper to render (plan stream S6).
+
+**Connection pool.** Every worker keeps a psycopg pool (Django 5.1's
+built-in `OPTIONS["pool"]`, see `postgres_pool_options` in
+`acta/settings/base.py`) of at most `DB_POOL_SIZE` connections, default
+10, at least 2 kept open. A request borrows a connection and hands it
+back when it finishes; open SSE streams hold none. A request that finds
+the pool empty waits up to `DB_POOL_TIMEOUT` seconds (default 10) and
+then fails with `PoolTimeout`, so the worst case is a slow page, never
+Postgres refusing connections for everyone. `CONN_MAX_AGE` stays 0 and
+`CONN_HEALTH_CHECKS` is on, so a connection killed by a Postgres restart
+is replaced on checkout. `qcluster` runs with `DB_POOL_SIZE=0` because
+django-q forks its workers and a pool does not survive a fork.
+
+**Budget.** Postgres runs with `max_connections=100` (it was 300 while
+every open SSE tab pinned a connection):
+
+| Who | Connections at most |
+|---|---|
+| `web`: `UVICORN_WORKERS` × `DB_POOL_SIZE` | 3 × 10 = 30 |
+| `qcluster`: sentinel, pusher, monitor, 2 workers | ≈ 5 |
+| `manage.py`, backups, `psql`, the stdio MCP server | ≈ 10 |
+
+Raise `max_connections` in `docker-compose.yml` together with workers ×
+pool, never on its own. To see who holds what:
+
+```bash
+docker compose exec -T db psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c \
+  "SELECT application_name, state, count(*) FROM pg_stat_activity
+   WHERE backend_type = 'client backend' GROUP BY 1, 2 ORDER BY 3 DESC"
+```
+
+**On deploy:** changing `max_connections` recreates the `db` container,
+so the first deploy with this setting restarts Postgres (a few seconds of
+500s while `web` reconnects).
+
 ## Redis
 
 A third service (`acta.redis`), added because two things in the app
@@ -267,9 +323,11 @@ docker compose exec -T redis redis-cli info keyspace
 
 Recurring maintenance runs through **django-q2**, not host crontab. A
 single **`qcluster`** process (its own compose service) polls the database
-— which doubles as the broker — and runs each schedule. (Redis is in the
-stack, but not for this: django-q keeps the durable ORM broker. See
-*Redis* below.) Schedules are **editable in the admin** (`/admin/` → *Django Q*
+— which doubles as the broker — every 2 seconds (`Q_CLUSTER["poll"]`; the
+default 0.2 s was five idle queries a second) and runs each schedule.
+(Redis is in the stack, but not for this: it runs without persistence,
+and a queued notification must survive a Redis restart, so django-q keeps
+the durable ORM broker. See *Redis* below.) Schedules are **editable in the admin** (`/admin/` → *Django Q*
 → *Scheduled tasks*): change the time, disable a job, or run it now,
 without SSH.
 
@@ -502,7 +560,10 @@ DJANGO_SETTINGS_MODULE=acta.settings.bench POSTGRES_PORT=5433 \
 
 `run.py` seeds the data if needed, starts its own Uvicorn on port 8765
 (`--workers N` to compare worker counts, default `UVICORN_WORKERS` or
-1), runs every bench and stops the server. A full run takes about four
+1), runs every bench and stops the server. The bench settings leave the
+connection pool off so runs stay comparable with earlier reports; add
+`DB_POOL_SIZE=10 … --workers 3` to measure the production setup. The
+concurrency bench also reports Postgres backends idle and at peak. A full run takes about four
 minutes on a 4-core machine. Without Node or Playwright the browser
 part is skipped with a warning.
 

@@ -288,3 +288,19 @@ reaches 10 / 10 streams and leaves +0 behind. This is what the
 `CONN_MAX_AGE = 0` note in `acta/settings/prod.py` and the raised
 `max_connections` in `docker-compose.yml` were working around; both can
 be revisited with the connection pool (plan stream S2).
+
+## Amendment 2026-12-15 — three workers and a connection pool
+
+Production now runs three Uvicorn workers (`UVICORN_WORKERS`, default 3)
+instead of the one this ADR started with: one worker is one GIL, and a
+single All Tasks render stalled every other request. SSE already fans
+out across workers through Redis pub/sub (2026-12-15 amendment above),
+so a stream on worker A receives events written on worker B.
+
+Each worker keeps a psycopg connection pool (`DB_POOL_SIZE`, default 10)
+with `CONN_MAX_AGE` still 0, so connections are reused without being
+pinned to a thread, and `max_connections` went back from 300 to 100.
+Measured: three concurrent All Tasks loads 22–24 s → 2.6–3.4 s each,
+Inbox under that load 1.07 s → 0.57 s worst, Postgres backends bounded
+at 11–14 under load. Details and the budget: docs/operations.md,
+"Workers and database connections".

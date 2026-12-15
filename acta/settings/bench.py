@@ -5,6 +5,9 @@ bench runs on plain HTTP on localhost:
 
 * ``DEBUG = False`` and the default cached template loader, as in prod.
 * ``CONN_MAX_AGE = 0``, as in prod, so connection counts are comparable.
+  The prod connection pool is off unless ``DB_POOL_SIZE`` is set, so runs
+  stay comparable with earlier reports; ``DB_POOL_SIZE=10`` measures the
+  production setup.
 * WhiteNoise serves static files straight from the finders, so the browser
   bench needs no ``collectstatic`` run.
 * Cookies are not ``Secure`` and there is no HSTS, because the bench talks
@@ -36,6 +39,8 @@ DATABASES = {
         "HOST": os.environ.get("POSTGRES_HOST", "localhost"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
         "CONN_MAX_AGE": 0,
+        "CONN_HEALTH_CHECKS": True,
+        "OPTIONS": postgres_pool_options(0),  # noqa: F405
     }
 }
 

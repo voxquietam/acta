@@ -163,6 +163,12 @@ Q_CLUSTER = {
     "name": "acta",
     "orm": "default",
     "workers": 2,
+    # The ORM broker polls Postgres for queued tasks while idle; the default
+    # 0.2 s is five queries a second around the clock. Two seconds is
+    # unnoticeable for notifications and similarity rebuilds. The broker
+    # stays on the ORM because Redis runs without persistence here, and a
+    # queued notification must survive a Redis restart.
+    "poll": 2,
     "timeout": 300,
     "retry": 600,
     "max_attempts": 1,
@@ -238,6 +244,46 @@ TEMPLATES = [
 # -----------------------------------------------------------------------------
 
 DATABASES: dict = {}
+
+
+def postgres_pool_options(default_size: int) -> dict:
+    """Return the ``OPTIONS`` that turn on psycopg's connection pool, or none.
+
+    Django 5.1 keeps a per-process ``psycopg_pool.ConnectionPool`` when
+    ``OPTIONS["pool"]`` is set. A request borrows a connection and hands it
+    back when the request finishes, instead of opening a fresh one to
+    Postgres every time, and the number of connections a process can open
+    is capped at the pool size. ``CONN_MAX_AGE`` must stay ``0`` with it.
+
+    Pair it with ``CONN_HEALTH_CHECKS = True``: with a pool Django turns
+    that into a check on checkout, so a connection left dead by a Postgres
+    restart is replaced instead of failing the request.
+
+    The size comes from ``DB_POOL_SIZE`` (connections per process) and
+    ``0`` turns the pool off. ``qcluster`` runs with it off: django-q forks
+    its workers, and a pool's sockets and background threads do not survive
+    a fork. Uvicorn starts its workers with ``spawn``, so each web worker
+    builds a pool of its own.
+
+    Args:
+        default_size: Pool size used when ``DB_POOL_SIZE`` is not set.
+
+    Returns:
+        ``{"pool": {...}}`` for ``DATABASES[...]["OPTIONS"]``, or an empty
+        dict when the pool is off.
+    """
+    size = int(os.environ.get("DB_POOL_SIZE", default_size))
+    if size <= 0:
+        return {}
+    return {
+        "pool": {
+            "min_size": min(2, size),
+            "max_size": size,
+            # A request that finds every connection busy waits this long and
+            # then fails with ``PoolTimeout`` rather than queueing forever.
+            "timeout": float(os.environ.get("DB_POOL_TIMEOUT", "10")),
+        },
+    }
 
 
 # -----------------------------------------------------------------------------
