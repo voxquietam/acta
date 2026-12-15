@@ -1,6 +1,6 @@
 # ADR 0032: Task-table row virtualisation
 
-**Status:** accepted
+**Status:** superseded by ADR 0039 (2026-12-15)
 **Date:** 2026-09-05
 
 ## Context
