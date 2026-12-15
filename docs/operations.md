@@ -227,6 +227,11 @@ assumed there is exactly one web process and neither said so:
   browser, and clients only saw it on their next reconnect. With Redis
   the event is published and every process delivers it to its own
   listeners.
+* **SSE event history.** The events a reconnecting browser replays by
+  `Last-Event-ID` live in one Redis Stream per channel (database 2,
+  keys `acta:sse:<channel>`), trimmed to 24 h. Before, they were rows in
+  Postgres, several writes per change, and every open tab held a
+  Postgres connection to read them. See ADR 0015, amendment 2026-12-15.
 * **The shared cache.** With no `CACHES` setting Django uses per-process
   memory, and the MCP rate limiter counts requests in it
   (`apps/mcp/auth.py`). Each worker, and the stdio MCP server, had a
@@ -235,12 +240,16 @@ assumed there is exactly one web process and neither said so:
 
 **It holds nothing that cannot be rebuilt**, so it runs with persistence
 off (`--save "" --appendonly no`) and is not part of the backup story.
-Losing it costs a minute of rate-limit history; events are still written
-to the database and clients pick them up on reconnect.
+Losing it costs a minute of rate-limit history and the SSE replay
+history: a tab that reconnects after a Redis restart gets `stream-reset`
+and refetches its page once. The `maxmemory` LRU policy can evict an idle
+channel's history the same way, with the same harmless result.
 
-Both uses are opt-in on `REDIS_URL`. Leave it empty and the app behaves
-exactly as it did before — correct for a single web worker, wrong for
-two. That is also what the test suite runs with.
+All three uses are opt-in on `REDIS_URL`. Leave it empty and the app
+behaves exactly as it did before: events go to the Postgres tables,
+which is correct for a single web worker, wrong for two, and is what the
+test suite runs with. Open streams hold no Postgres connection either
+way.
 
 **On deploy:** `make deploy` runs `docker compose up -d --build` with no
 service argument, which builds both images and brings the new `redis`

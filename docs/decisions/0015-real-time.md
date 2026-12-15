@@ -240,3 +240,51 @@ by refetching cannot loop.
 This is what lets `prune_event_stream` exist at all. Its week-long
 window was sized to make a reset improbable; now it only has to make one
 rare.
+
+## Amendment 2026-12-15 — streams hold no database connection
+
+The 2026-09-07 amendment halved the cost of an open tab; it did not
+remove it. Every open stream still held one Postgres connection for as
+long as the tab stayed open: ten tabs, ten connections (measured with
+`scripts/perf/bench_sse.py`). Two things caused it, and both are gone.
+
+**Event history moved to Redis Streams** (`apps.workspaces.sse_storage`,
+active whenever `REDIS_URL` is set). One stream per channel, trimmed on
+every append to `EVENTSTREAM_REPLAY_SECONDS` (24 h, the window this ADR
+always promised) and expiring entirely after that long without events.
+Publishing an event no longer writes the event row, the counter row and
+the trim scan to Postgres: an inline status change went from 44 queries
+to 30.
+
+Event ids are Redis entry ids (`<ms>-<seq>`) packed into one integer,
+because `django_eventstream` requires integer ids. They come from the
+clock, so they keep growing across a Redis restart. Catch-up keeps its
+contract: a `Last-Event-ID` whose entry is still stored replays what
+followed it; one that is gone (trimmed, expired, evicted under
+`maxmemory`, Redis restarted empty, or a pre-switch Postgres id) gets
+`stream-reset`, and the client refetches its page, as the 2026-10-09
+amendment describes. On the deploy that switches storage, every open tab
+therefore refetches once when it reconnects.
+
+Without `REDIS_URL` the old `DjangoModelStorage` stays in place, for
+minimal installs and the test suite. `prune_event_stream` stays for it,
+and to clear the rows left from before the switch.
+
+**The stream releases its connection between chunks.** The SSE routes
+now go through `apps.workspaces.sse.events`, a thin wrapper over the
+library view. `django_eventstream` authorizes channels and reads history
+with `sync_to_async` on the request's own thread, and Django closes that
+thread's connection only on `request_finished`, which a stream never
+reaches while the tab is open. The wrapper closes it on that same thread
+before handing each chunk out, so a stream waits for events with no
+connection at all, and live events, which arrive through the in-process
+listener or Redis pub/sub, never open one. A re-read (reconnect, overflow
+of the per-listener queue) connects briefly for the membership check and
+releases again. The wrapper is what makes this hold even without Redis.
+
+**Measured** (`scripts/perf/run.py`, same machine, 10 tabs): Postgres
+connections while the tabs are open +10 → +0, a live event still
+reaches 10 / 10 streams and leaves +0 behind. This is what the
+`CONN_MAX_AGE = 0` note in `acta/settings/prod.py` and the raised
+`max_connections` in `docker-compose.yml` were working around; both can
+be revisited with the connection pool (plan stream S2).

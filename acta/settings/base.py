@@ -30,13 +30,17 @@ ROOT_URLCONF = "acta.urls"
 
 ASGI_APPLICATION = "acta.asgi.application"
 
-# SSE storage — see ADR 0015. ``DjangoModelStorage`` persists events
-# in the DB so they're visible across processes (manage.py shell,
-# bulk-import scripts, etc.) and survive worker restarts. Without
-# this django_eventstream defaults to in-memory-only pub/sub which
-# is fine for in-process broadcasts but invisible from outside.
-# Migrate to Redis backend if we ever run multiple Uvicorn workers.
+# SSE storage — see ADR 0015. Events are persisted so a reconnecting
+# browser can replay what it missed by ``Last-Event-ID``. With Redis
+# configured (below) they live in Redis Streams and SSE never touches
+# Postgres; without it ``DjangoModelStorage`` keeps them in the DB, which
+# costs several writes per event and is meant for minimal installs and
+# the test suite only.
 EVENTSTREAM_STORAGE_CLASS = "django_eventstream.storage.DjangoModelStorage"
+
+# How long a reconnecting browser can still replay missed events; past
+# that it gets ``stream-reset`` and refetches its page. ADR 0015: 24 h.
+EVENTSTREAM_REPLAY_SECONDS = 24 * 60 * 60
 
 # SSE channel authorization — restricts ``workspace-<id>`` channels
 # to that workspace's members. See ``apps.workspaces.sse``.
@@ -74,6 +78,11 @@ if REDIS_URL:
         "host": _redis_host,
         "port": _redis_port,
     }
+
+    # Event history for replay, in a database of its own (2) so flushing
+    # the cache never drops it. See ``apps.workspaces.sse_storage``.
+    EVENTSTREAM_STORAGE_CLASS = "apps.workspaces.sse_storage.RedisStreamStorage"
+    EVENTSTREAM_STORAGE_URL = f"redis://{_redis_host}:{_redis_port}/2"
 
     # A database of its own, so flushing the cache can never take the
     # event bus with it.

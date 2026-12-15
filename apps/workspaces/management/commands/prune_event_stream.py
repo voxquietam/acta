@@ -12,6 +12,10 @@ now — it refetches the page rather than trusting a DOM it can no longer
 account for — so the week here is comfort, not a load-bearing margin.
 It can come down if the table ever becomes a cost.
 
+Only the database storage needs it. With ``REDIS_URL`` set, events live
+in Redis Streams and trim themselves (``apps.workspaces.sse_storage``);
+there the command only clears rows written before the switch.
+
     docker compose exec -T web python manage.py prune_event_stream --dry-run
 """
 

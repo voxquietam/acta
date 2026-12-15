@@ -5,13 +5,12 @@ from django.contrib import admin
 from django.contrib.staticfiles.urls import staticfiles_urlpatterns
 from django.urls import include, path, re_path
 
-import django_eventstream
-
 from apps.accounts.views import InviteAwareSignupView
 from apps.mcp.oauth import authorization_server_metadata, protected_resource_metadata
 from apps.mcp.views import mcp_http
 from apps.web.url_scoping import workspace_scoped
 from apps.web.urls import urlpatterns as web_urlpatterns
+from apps.workspaces.sse import events as sse_events
 
 api_v1_patterns = [
     path("", include("apps.workspaces.urls")),
@@ -67,13 +66,13 @@ urlpatterns = [
     # authorises each one, so an unauthorised name in the querystring is
     # refused rather than trusted. django_eventstream's default channel
     # resolution already reads ``?channel=`` when the route carries no
-    # ``format-channels`` kwarg, which is why this needs no view of its own.
+    # ``format-channels`` kwarg. ``sse_events`` wraps the library view only
+    # to release the database connection between chunks (ADR 0015,
+    # amendment 2026-12-15).
     #
-    # Why one stream: each open stream pins a database connection for its
-    # whole life (see the CONN_MAX_AGE note in settings/prod.py), and
-    # HTTP/1.1 allows only ~6 connections per host — two streams per tab
-    # spent both budgets twice over.
-    re_path(r"^events/stream", include(django_eventstream.urls)),
+    # Why one stream: HTTP/1.1 allows only ~6 connections per host, and
+    # until that amendment each stream also pinned a database connection.
+    re_path(r"^events/stream$", sse_events),
     # Legacy single-channel routes, kept so a tab still running the previous
     # bundle keeps receiving events until it reloads. Remove once no client
     # opens them — they are not referenced by any template.
@@ -83,16 +82,16 @@ urlpatterns = [
     # ``workspace-3`` channel; broadcasting from the server uses
     # ``django_eventstream.send_event('workspace-3', ...)``.
     re_path(
-        r"^events/workspace/(?P<workspace_id>\d+)",
-        include(django_eventstream.urls),
+        r"^events/workspace/(?P<workspace_id>\d+)$",
+        sse_events,
         {"format-channels": ["workspace-{workspace_id}"]},
     ),
     # Per-user notification stream — the ``user-<id>`` channel only the
     # matching user may read (see ``WorkspaceChannelManager``). Carries
     # ``notification.created`` events for the live inbox badge + row.
     re_path(
-        r"^events/user/(?P<user_id>\d+)",
-        include(django_eventstream.urls),
+        r"^events/user/(?P<user_id>\d+)$",
+        sse_events,
         {"format-channels": ["user-{user_id}"]},
     ),
     path("", include("apps.web.urls", namespace="web")),

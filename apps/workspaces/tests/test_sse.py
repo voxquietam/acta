@@ -154,3 +154,43 @@ class TestCombinedStreamEndpoint:
         resp = client.get("/events/stream", {"channel": f"workspace-{ws.id}"})
         body = _stream_body(resp)
         assert "Permission denied" in body
+
+
+@pytest.mark.django_db(transaction=True)
+class TestStreamHoldsNoDatabaseConnection:
+    """An open tab must not pin a Postgres connection (ADR 0015, 2026-12-15).
+
+    Transactional, because the release deliberately leaves a connection
+    inside an atomic block alone, and a plain ``django_db`` test runs
+    entirely inside one.
+    """
+
+    def test_connection_is_closed_while_the_stream_stays_open(self, client):
+        from django.db import connection
+
+        user = UserFactory()
+        ws = WorkspaceFactory(owner=user)
+        client.force_login(user)
+        resp = client.get(
+            "/events/stream",
+            {"channel": [f"workspace-{ws.id}", f"user-{user.id}"]},
+        )
+        assert resp.status_code == 200
+        content = resp.streaming_content
+
+        async def first_chunk():
+            return await anext(content)
+
+        body = async_to_sync(first_chunk)().decode()
+        try:
+            assert "stream-open" in body
+            assert connection.connection is None
+        finally:
+            async_to_sync(content.aclose)()
+
+    def test_refused_stream_is_passed_through(self, client):
+        user = UserFactory()
+        stranger_ws = WorkspaceFactory(owner=UserFactory())
+        client.force_login(user)
+        resp = client.get("/events/stream", {"channel": f"workspace-{stranger_ws.id}"})
+        assert "Permission denied" in _stream_body(resp)
