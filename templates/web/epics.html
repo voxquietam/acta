@@ -144,10 +144,10 @@ all until a reload.
       {% endcomment %}
       {% if epic_stats.ribbon %}
       <span class="hidden xl:block relative shrink-0 ml-auto"
-            style="width: 340px; height: {% widthratio epic_stats.ribbon|length 1 7 %}px;">
+            style="width: 340px; height: {{ epic_stats.ribbon_height }}px;">
         {% for bar in epic_stats.ribbon %}
         <span title="{{ bar.title }}" class="absolute rounded-sm bg-muted overflow-hidden"
-              style="top: {% widthratio forloop.counter0 1 7 %}px; left: {{ bar.left }}%; width: {{ bar.width }}%; height: 5px;">
+              style="top: {{ bar.top|stringformat:"s" }}px; left: {{ bar.left }}%; width: {{ bar.width }}%; height: {{ bar.height|stringformat:"s" }}px;">
           <span class="block h-full bg-emerald-500" style="width: {{ bar.percent }}%;"></span>
         </span>
         {% endfor %}

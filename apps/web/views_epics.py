@@ -143,13 +143,21 @@ def _epic_stats(epics) -> dict:
     }
 
 
+RIBBON_PITCH_PX = 7
+RIBBON_BAR_PX = 5
+RIBBON_MAX_HEIGHT_PX = 56
+
+
 def _epic_ribbon(epics, span_start, span_end) -> dict:
     """Place every epic's span on one shared strip.
 
     A table sorted by one column cannot show overlap, and overlap is the
     question a page of efforts raises: what runs at the same time as
     what. One thin bar each, over the window they all share, filled by
-    how far along it is.
+    how far along it is. Epics that do not overlap share a lane, and the
+    lanes squeeze together past ``RIBBON_MAX_HEIGHT_PX``, so the strip
+    stays as tall as the stats line it sits beside instead of growing a
+    row per epic.
 
     Args:
         epics: The rows from :func:`_epic_rows`.
@@ -157,12 +165,17 @@ def _epic_ribbon(epics, span_start, span_end) -> dict:
         span_end: Last day any epic covers, or ``None``.
 
     Returns:
-        ``ribbon`` rows with ``left`` / ``width`` / ``percent`` /
-        ``title``, and ``ribbon_today`` as a percentage or ``None`` when
-        today falls outside the window.
+        ``ribbon`` rows with ``left`` / ``width`` / ``top`` / ``height`` /
+        ``percent`` / ``title``, ``ribbon_height`` in pixels, and
+        ``ribbon_today`` as a percentage or ``None`` when today falls
+        outside the window.
     """
     if span_start is None or span_end is None:
-        return {"ribbon": [], "ribbon_today": None}
+        return {
+            "ribbon": [],
+            "ribbon_height": 0,
+            "ribbon_today": None,
+        }
     total = max((span_end - span_start).days, 1)
     rows = []
     for epic in epics:
@@ -178,10 +191,25 @@ def _epic_ribbon(epics, span_start, span_end) -> dict:
                 "title": f"{epic.title} · {epic.member_done}/{epic.member_total}",
             },
         )
+    lane_ends = []
+    for row in sorted(rows, key=lambda r: r["left"]):
+        lane = next((i for i, end in enumerate(lane_ends) if end < row["left"]), None)
+        if lane is None:
+            lane = len(lane_ends)
+            lane_ends.append(0.0)
+        lane_ends[lane] = row["left"] + row["width"]
+        row["lane"] = lane
+    lanes = len(lane_ends)
+    pitch = min(RIBBON_PITCH_PX, RIBBON_MAX_HEIGHT_PX / lanes) if lanes else RIBBON_PITCH_PX
+    bar = max(min(RIBBON_BAR_PX, pitch - 1), 1)
+    for row in rows:
+        row["top"] = round(row.pop("lane") * pitch, 1)
+        row["height"] = round(bar, 1)
     today = timezone.localdate()
     inside = span_start <= today <= span_end
     return {
         "ribbon": rows,
+        "ribbon_height": round((lanes - 1) * pitch + bar) if lanes else 0,
         "ribbon_today": round((today - span_start).days / total * 100, 2) if inside else None,
     }
 

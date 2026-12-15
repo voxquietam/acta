@@ -666,3 +666,58 @@ class TestArchivedOnTheEpicBoard:
         stuck.blocked_by.add(blocker)
         client.force_login(user)
         assert self._board(client, epic).context["epic_blocked_total"] == 0
+
+
+class TestEpicRibbon:
+    """The span strip beside the stats line stays short however many epics there are."""
+
+    @staticmethod
+    def _epic(start, end):
+        """Build a stand-in epic row with the fields the ribbon reads.
+
+        Args:
+            start: First day of the epic's span.
+            end: Last day of the epic's span.
+
+        Returns:
+            An object shaped like a row of ``_epic_rows``.
+        """
+        from types import SimpleNamespace
+
+        return SimpleNamespace(
+            span_start=start,
+            span_end=end,
+            done_pct=50,
+            title="E",
+            member_done=1,
+            member_total=2,
+        )
+
+    def test_epics_that_do_not_overlap_share_a_lane(self):
+        """Back-to-back epics sit on one line, overlapping ones stack."""
+        from datetime import date
+
+        from apps.web.views_epics import _epic_ribbon
+
+        epics = [
+            self._epic(date(2026, 1, 1), date(2026, 1, 10)),
+            self._epic(date(2026, 1, 20), date(2026, 1, 31)),
+            self._epic(date(2026, 1, 5), date(2026, 1, 25)),
+        ]
+        ribbon = _epic_ribbon(epics, date(2026, 1, 1), date(2026, 1, 31))
+        assert sorted({row["top"] for row in ribbon["ribbon"]}) == [
+            0,
+            7,
+        ]
+        assert ribbon["ribbon_height"] == 12
+
+    def test_many_overlapping_epics_are_squeezed_to_the_cap(self):
+        """Fifty parallel epics do not grow the strip past its cap."""
+        from datetime import date
+
+        from apps.web.views_epics import RIBBON_MAX_HEIGHT_PX, _epic_ribbon
+
+        epics = [self._epic(date(2026, 1, 1), date(2026, 1, 31)) for _ in range(50)]
+        ribbon = _epic_ribbon(epics, date(2026, 1, 1), date(2026, 1, 31))
+        assert ribbon["ribbon_height"] <= RIBBON_MAX_HEIGHT_PX
+        assert len({row["top"] for row in ribbon["ribbon"]}) == 50
