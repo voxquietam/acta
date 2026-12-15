@@ -55,3 +55,27 @@ def test_profile_goes_with_the_user():
     user = UserFactory()
     user.delete()
     assert not PublicProfile.objects.filter(user_id=user.pk).exists()
+
+
+def test_partial_save_of_unrelated_fields_costs_no_profile_query(django_assert_num_queries):
+    """A save limited to fields the profile does not show skips the projection."""
+    user = UserFactory()
+    user.last_login = None
+    with django_assert_num_queries(1):
+        user.save(
+            update_fields=[
+                "last_login",
+            ]
+        )
+
+
+def test_partial_save_of_a_shown_field_reaches_the_profile():
+    """A save limited to a shown field still refreshes the projection."""
+    user = UserFactory()
+    user.first_name = "Grace"
+    user.save(
+        update_fields=[
+            "first_name",
+        ]
+    )
+    assert PublicProfile.objects.get(user=user).display_name.startswith("Grace")
