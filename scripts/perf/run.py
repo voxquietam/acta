@@ -38,6 +38,7 @@ import perf_common
 
 AUDIT_BASELINE = {
     "all_tasks_dcl_ms": 8600,
+    "all_tasks_ready_ms": 8600,
     "all_tasks_server_ms": 2000,
     "all_tasks_html_bytes": 12_800_000,
     "all_tasks_dom_nodes": 82_000,
@@ -170,6 +171,7 @@ def headline(server, load, sse, browser):
         per_10 = (sse["backends_during"] - sse["backends_before"]) * 10 / sse["tabs"]
     return {
         "all_tasks_dcl_ms": at_browser.get("dcl"),
+        "all_tasks_ready_ms": at_browser.get("ready"),
         "all_tasks_server_ms": at_server.get("server_ms"),
         "all_tasks_html_bytes": at_server.get("html_bytes"),
         "all_tasks_dom_nodes": at_browser.get("domNodes"),
@@ -190,6 +192,11 @@ def print_headline(metrics):
         (
             "all_tasks_dcl_ms",
             "All Tasks: DOMContentLoaded",
+            perf_common.fmt_ms,
+        ),
+        (
+            "all_tasks_ready_ms",
+            "All Tasks: rows on screen",
             perf_common.fmt_ms,
         ),
         (
@@ -269,6 +276,7 @@ def print_browser(browser, workspace):
                 label,
                 perf_common.fmt_ms(m["ttfb"]),
                 perf_common.fmt_ms(m["dcl"]),
+                perf_common.fmt_ms(m.get("ready")),
                 perf_common.fmt_ms(m["load"]),
                 f"{m['domNodes']:,.0f}",
                 f"{m['longTaskCount']:.0f}",
@@ -281,6 +289,7 @@ def print_browser(browser, workspace):
             "Page",
             "TTFB",
             "DCL",
+            "Rows on screen",
             "Load",
             "DOM nodes",
             "Long tasks",

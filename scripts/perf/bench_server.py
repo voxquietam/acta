@@ -107,7 +107,7 @@ def run(workspace, username, runs):
     client = Client(SERVER_NAME="localhost")
     client.force_login(perf_common.bench_user(username))
     results = {}
-    for key, _label, path in perf_common.pages(workspace):
+    for key, _label, path in perf_common.pages(workspace) + perf_common.data_endpoints(workspace):
         results[key] = measure_get(client, path, runs)
     return {
         "pages": results,
@@ -123,8 +123,10 @@ def print_report(data, workspace):
         workspace: Slug of the bench workspace.
     """
     rows = []
-    for key, label, _path in perf_common.pages(workspace):
-        m = data["pages"][key]
+    for key, label, _path in perf_common.pages(workspace) + perf_common.data_endpoints(workspace):
+        m = data["pages"].get(key)
+        if not m:
+            continue
         rows.append(
             [
                 label,

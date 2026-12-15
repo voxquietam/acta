@@ -2,8 +2,9 @@
 /**
  * Browser bench (Playwright + Chromium): what a person actually waits for.
  *
- * For every page: TTFB, DOMContentLoaded, load, DOM node count and long
- * tasks (count, longest, total blocking time). On the All Tasks table it
+ * For every page: TTFB, DOMContentLoaded, "content ready" (DCL, or the
+ * moment a virtual table painted its rows when that is later), load, DOM
+ * node count and long tasks (count, longest, total blocking time). On the All Tasks table it
  * also measures the response to a row-checkbox click and to "select all".
  *
  * With `--nav` it also measures in-app navigation (stream S5): the time
@@ -94,13 +95,22 @@ function median(values) {
  */
 async function loadOnce(page, url) {
   const response = await page.goto(url, { waitUntil: "load", timeout: 180000 });
+  // A virtual table (ADR 0039) paints its rows after the page loads, once
+  // its JSON arrives; ``acta:rows-painted`` marks that moment.
+  await page.waitForFunction(
+    () => !document.querySelector("tbody[data-vtable]") || performance.getEntriesByName("acta:rows-painted").length > 0,
+    null,
+    { timeout: 60000 },
+  );
   await page.waitForTimeout(SETTLE_MS);
   const metrics = await page.evaluate(() => {
     const nav = performance.getEntriesByType("navigation")[0];
     const lt = window.__perf.longTasks;
+    const painted = performance.getEntriesByName("acta:rows-painted")[0];
     return {
       ttfb: nav.responseStart,
       dcl: nav.domContentLoadedEventEnd,
+      ready: painted ? Math.max(painted.startTime, nav.domContentLoadedEventEnd) : nav.domContentLoadedEventEnd,
       load: nav.loadEventEnd,
       transfer: nav.transferSize,
       domNodes: document.getElementsByTagName("*").length,
@@ -352,7 +362,7 @@ async function main() {
     const loads = [];
     for (let i = 0; i < runs; i++) loads.push(await loadOnce(page, url));
     const summary = { status: loads[loads.length - 1].status };
-    for (const field of ["ttfb", "dcl", "load", "domNodes", "longTaskCount", "longTaskMax", "tbt", "transfer"]) {
+    for (const field of ["ttfb", "dcl", "ready", "load", "domNodes", "longTaskCount", "longTaskMax", "tbt", "transfer"]) {
       summary[field] = median(loads.map((l) => l[field]));
     }
     if (key === CLICK_PAGE) summary.clicks = await measureClicks(page);

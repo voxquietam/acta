@@ -72,6 +72,33 @@ def pages(workspace=DEFAULT_WORKSPACE):
     ]
 
 
+def data_endpoints(workspace=DEFAULT_WORKSPACE):
+    """Return the JSON endpoints the server bench measures next to the pages.
+
+    The task tables fetch their rows as JSON after the page (ADR 0039), so
+    the page's own server time no longer covers them.
+
+    Args:
+        workspace: Slug of the seeded bench workspace.
+
+    Returns:
+        A list of ``(key, label, path)`` tuples.
+    """
+    ws = f"/{workspace}"
+    return [
+        (
+            "all_tasks_rows",
+            "All Tasks · rows JSON",
+            f"{ws}/tasks/?view=table&panel=rows",
+        ),
+        (
+            "project_rows",
+            "Project table · rows JSON",
+            f"{ws}/projects/{TASK_DETAIL_PROJECT}/?view=table&panel=rows",
+        ),
+    ]
+
+
 def nav_scenarios(workspace=DEFAULT_WORKSPACE):
     """Return the in-app navigation cases of the browser bench (stream S5).
 
