@@ -1123,27 +1123,38 @@
   // edges.
   function placeRegionLabels(state) {
     if (!state.regionLabels || !state.regionLabels.length) return;
+    // Placement is a function of the zoom alone: a pan moves the whole
+    // stage, labels included. Re-placing them on every pan frame forced a
+    // layout of the entire board per label, which on a thousand cards is
+    // what made dragging the graph stutter.
+    if (state.labelsZoom === state.zoom && state.labelsFor === state.regionLabels) return;
+    state.labelsZoom = state.zoom;
+    state.labelsFor = state.regionLabels;
     const scale = 1 / state.zoom;
-    const els = state.labelLayer.children;
+    const els = Array.from(state.labelLayer.children);
+    // Writes first, then every read, then the transforms: interleaving
+    // them makes each read wait for a fresh layout.
+    els.forEach((el, i) => {
+      const label = state.regionLabels[i];
+      const name = label && el.querySelector(".acta-gregion-name");
+      if (!name) return;
+      // Never wider than the region on screen, with a floor so the name
+      // does not disappear entirely: past that the name truncates and the
+      // icon and the count — the two things still readable at a glance —
+      // keep their place.
+      const budget = Math.max(72, label.width * state.zoom) - 46;
+      name.style.maxWidth = `${Math.round(Math.max(28, budget))}px`;
+    });
+    const sizes = els.map((el) => [el.offsetWidth, el.offsetHeight || 20]);
     // Because the labels do not shrink with the board, zooming out drives
     // them into each other — two epics whose regions are far apart can
     // have touching names. Resolved in screen space, where the collision
     // actually happens, then converted back to board units.
     const placed = [];
-    for (let i = 0; i < els.length; i += 1) {
+    els.forEach((el, i) => {
       const label = state.regionLabels[i];
-      if (!label) continue;
-      // Never wider than the region on screen, with a floor so the name
-      // does not disappear entirely: past that the name truncates and the
-      // icon and the count — the two things still readable at a glance —
-      // keep their place.
-      const name = els[i].querySelector(".acta-gregion-name");
-      if (name) {
-        const budget = Math.max(72, label.width * state.zoom) - 46;
-        name.style.maxWidth = `${Math.round(Math.max(28, budget))}px`;
-      }
-      const w = els[i].offsetWidth;
-      const h = els[i].offsetHeight || 20;
+      if (!label) return;
+      const [w, h] = sizes[i];
       let sx = label.x * state.zoom;
       let sy = label.y * state.zoom;
       for (let guard = 0; guard < placed.length + 1; guard += 1) {
@@ -1152,8 +1163,8 @@
         sy = hit.y + hit.h + 4;
       }
       placed.push({ x: sx, y: sy, w, h });
-      els[i].style.transform = `translate(${sx * scale}px, ${sy * scale}px) scale(${scale})`;
-    }
+      el.style.transform = `translate(${sx * scale}px, ${sy * scale}px) scale(${scale})`;
+    });
   }
 
   // ---- cards ---------------------------------------------------------------
@@ -1379,8 +1390,15 @@
     // threshold keeps a continuous pinch from rebuilding every frame.
     if (state.regionZoom && Math.abs(state.regionZoom - state.zoom) > state.zoom * 0.08) renderRegions(state);
     placeRegionLabels(state);
-    const label = state.panel && state.panel.querySelector("[data-graph-zoom]");
-    if (label) label.textContent = `${Math.round(state.zoom * 100)}%`;
+    // Only on a change: any DOM write in a frame, even of the same text,
+    // knocks the pan off Chrome's transform-only fast path and repaints
+    // the whole board.
+    const pct = `${Math.round(state.zoom * 100)}%`;
+    if (state.zoomText !== pct) {
+      state.zoomText = pct;
+      const label = state.panel && state.panel.querySelector("[data-graph-zoom]");
+      if (label) label.textContent = pct;
+    }
   }
 
   // Zoom crossed into another detail level: the cards change size, so the
@@ -1506,7 +1524,6 @@
 
   function panFrame(state) {
     applyTransform(state);
-    drawViewport(state);
     CAMERA.set(state.host.dataset.project || "", { zoom: state.zoom, pan: { x: state.pan.x, y: state.pan.y } });
     const since = state.syncedAt;
     const travelled =
@@ -1515,12 +1532,14 @@
       Math.abs(since.x - state.pan.x) + Math.abs(since.y - state.pan.y) > RESYNC_AFTER;
     if (travelled) {
       syncCards(state);
+      drawViewport(state);
       state.syncedAt = { x: state.pan.x, y: state.pan.y, zoom: state.zoom };
       return;
     }
     window.clearTimeout(state.settle);
     state.settle = window.setTimeout(() => {
       syncCards(state);
+      drawViewport(state);
       state.syncedAt = { x: state.pan.x, y: state.pan.y, zoom: state.zoom };
     }, SETTLE_MS);
   }
