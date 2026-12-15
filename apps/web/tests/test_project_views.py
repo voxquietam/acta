@@ -514,7 +514,7 @@ class TestBacklogTab:
         from django.db.models import Subquery
         from django.utils import timezone
 
-        from apps.web.views import _backlog_context
+        from apps.web.views_list_context import _backlog_context
 
         user, ws, project = member_user
         old = TaskFactory(project=project, status=Task.STATUS_PLANNED)
@@ -588,7 +588,7 @@ class TestProjectShowBacklog:
 
 @pytest.mark.django_db
 def test_build_kanban_columns_hides_statuses():
-    from apps.web.views import _build_kanban_columns
+    from apps.web.views_list_context import _build_kanban_columns
 
     cols = _build_kanban_columns([], hide_statuses={Task.STATUS_PLANNED, Task.STATUS_READY})
     keys = {c["key"] for c in cols}

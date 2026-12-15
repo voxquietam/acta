@@ -438,7 +438,7 @@ def task_turn_into_epic(user: User, arguments: dict[str, Any]) -> Any:
     call changes nothing and answers with exactly what it would do —
     the dialog the web has, in the only form a tool call can take.
 
-    The rules are :mod:`apps.web.views`', not a second copy: a check
+    The rules are :mod:`apps.web.views_task_edits`', not a second copy: a check
     that drifts from the one the UI enforces is worse than no check.
 
     Returns:
@@ -450,7 +450,7 @@ def task_turn_into_epic(user: User, arguments: dict[str, Any]) -> Any:
     """
     from apps.tasks.models import Task
     from apps.tasks.services import turn_task_into_epic
-    from apps.web.views import _turn_into_epic_blockers
+    from apps.web.views_task_edits import _turn_into_epic_blockers
 
     args = arguments or {}
     slug = args.get("slug")
@@ -492,7 +492,7 @@ def task_turn_into_task(user: User, arguments: dict[str, Any]) -> Any:
         ValueError: When the epic cannot go back.
     """
     from apps.tasks.services import turn_epic_into_task
-    from apps.web.views import _turn_into_task_blockers
+    from apps.web.views_task_edits import _turn_into_task_blockers
 
     args = arguments or {}
     slug = args.get("slug")

@@ -1,7 +1,7 @@
 """Inline-edit endpoints on the task detail page.
 
 Covers status / priority / due-date / assignee / labels / title
-inline edits and comment posting (:mod:`apps.web.views`).
+inline edits and comment posting (:mod:`apps.web.views_task_edits`).
 """
 
 import datetime
@@ -19,7 +19,7 @@ from apps.labels.tests.factories import LabelFactory
 from apps.projects.tests.factories import ProjectFactory
 from apps.tasks.models import Task
 from apps.tasks.tests.factories import TaskFactory
-from apps.web.views import _build_timeline
+from apps.web.views_task_detail import _build_timeline
 from apps.workspaces.models import WorkspaceMember
 from apps.workspaces.tests.factories import WorkspaceFactory, WorkspaceMemberFactory
 
@@ -1328,7 +1328,7 @@ class TestWorkspaceWip:
         assert client.post(self._url(ws), {"mode": "personal", "limit_in-progress": "2"}).status_code == 403
 
     def test_column_mode_over_limit(self):
-        from apps.web.views import _build_kanban_columns
+        from apps.web.views_list_context import _build_kanban_columns
 
         ws = WorkspaceFactory()
         project = ProjectFactory(workspace=ws)
@@ -1352,7 +1352,7 @@ class TestWorkspaceWip:
         assert "over WIP" in resp.content.decode()
 
     def test_personal_mode_over_members(self):
-        from apps.web.views import _build_kanban_columns, _wip_context
+        from apps.web.views_list_context import _build_kanban_columns, _wip_context
 
         ws = WorkspaceFactory()
         ws.wip_limits = {"mode": "personal", "limits": {"in-progress": 2}}

@@ -220,7 +220,7 @@ class TaskSerializer(serializers.ModelSerializer):
         # only the current assignee may move those dates on an existing
         # task. An unassigned task stays open to anyone. The hard
         # ``due_date`` deadline is intentionally unrestricted. Mirrors the
-        # web inline-edit guard (apps.web.views._can_edit_task_dates).
+        # web inline-edit guard (apps.web.views_task_edits._can_edit_task_dates).
         if self.instance is not None:
             request = self.context.get("request")
             user = getattr(request, "user", None)

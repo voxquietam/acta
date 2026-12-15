@@ -1,4 +1,4 @@
-"""Tests for the All Tasks page (:class:`apps.web.views.AllTasksView`)."""
+"""Tests for the All Tasks page (:class:`apps.web.views_task_lists.AllTasksView`)."""
 
 import re
 

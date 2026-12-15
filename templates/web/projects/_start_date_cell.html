@@ -8,7 +8,7 @@ posts to the same endpoint via raw ``fetch`` and ignores this fragment.
 Only the assignee schedules a task's timeline (start/end); an unassigned
 task is open to anyone. Non-assignees get a read-only date — the server
 guard (``set_task_start_date``) blocks the write regardless. See
-``apps.web.views._can_edit_task_dates``.
+``apps.web.views_task_edits._can_edit_task_dates``.
 {% endcomment %}
 <div id="start-date-cell"
      x-data

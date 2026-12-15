@@ -488,7 +488,7 @@ def broadcast_link_change(*, task, target, event_type, payload, actor):
     task) and pass an in-memory mirror event for the target so its card
     also broadcasts without a second log entry.
 
-    Shared by the web link endpoints (``apps.web.views``) and the MCP
+    Shared by the web link endpoints (``apps.web.views_task_links``) and the MCP
     link tools (``apps.mcp.tools.write``) so both surfaces emit the
     same event + SSE refresh. The browser applies ``task.link_*``
     events even for self-events because the originating surface (rail

@@ -14,7 +14,7 @@ NOTE: ``?axis=`` is a list-view querystring and is a **no-op** here.
 The kanban layout is fixed (status columns), so ``axis`` in the URL is
 benign noise — it survives in the URL across list↔kanban tab switches
 (``applyClientFilters`` preserves it), and the kanban template never
-reads it. See ``apps/web/views.py:1632`` for the kanban ctx builder.
+reads it. See ``_build_kanban_columns`` in ``apps/web/views_list_context.py`` for the kanban ctx builder.
 {% endcomment %}
 {% comment %}
 The Lanes knob. Slicing is a server-side regroup, so it refetches the

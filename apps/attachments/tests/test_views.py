@@ -68,7 +68,7 @@ class TestUpload:
         assert not Attachment.objects.filter(task=task).exists()
 
     def test_upload_shows_in_task_timeline(self, client, task_setup):
-        from apps.web.views import _task_activity
+        from apps.web.views_task_detail import _task_activity
 
         ws, task = task_setup
         client.force_login(ws.owner)
@@ -112,7 +112,7 @@ class TestDelete:
         assert not Attachment.objects.filter(pk=att.pk).exists()
 
     def test_delete_shows_in_task_timeline(self, client, task_setup):
-        from apps.web.views import _task_activity
+        from apps.web.views_task_detail import _task_activity
 
         ws, task = task_setup
         att = AttachmentFactory(task=task, workspace=ws, uploader=ws.owner, original_name="gone.pdf")

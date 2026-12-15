@@ -53,7 +53,7 @@ def turn_task_into_epic(task, *, actor):
     """Turn a plain task into an epic.
 
     The caller checks whether it may: see
-    ``apps.web.views._turn_into_epic_blockers``. Three things change
+    ``apps.web.views_task_edits._turn_into_epic_blockers``. Three things change
     together, which is why this is one transaction rather than three
     saves: the subtasks become the epic's first tasks, everything an
     epic derives from its tasks is dropped, and the status restarts at
@@ -102,7 +102,7 @@ def turn_epic_into_task(epic, *, actor):
     """Turn an epic back into a plain task.
 
     The caller checks whether it may: see
-    ``apps.web.views._turn_into_task_blockers``. The tasks it collected
+    ``apps.web.views_task_edits._turn_into_task_blockers``. The tasks it collected
     become its subtasks again. It is a conversion back and not an undo —
     the deadline, size and cycle the first conversion dropped were not
     kept anywhere. The status it lands on is the one the epic was

@@ -32,7 +32,7 @@ from apps.notifications.services import notify_meeting_created
 from apps.reactions.services import attach_reactions
 from apps.tasks.search import search_tasks
 from apps.web.nav import resolve_active_workspace
-from apps.web.views import (
+from apps.web.views_common import (
     _get_user_task_or_404,
     _is_htmx_partial,
     _is_workspace_admin,
@@ -482,7 +482,7 @@ def task_meetings_fragment(request, slug_prefix, number):
 def meeting_task_search(request):
     """Workspace-scoped task typeahead for the meeting editor's link picker.
 
-    Shares its matching rules with :func:`apps.web.views.task_link_search` via
+    Shares its matching rules with :func:`apps.web.views_task_links.task_link_search` via
     :mod:`apps.tasks.search`, but is scoped to the active workspace rather than
     anchored to one task — a meeting may link any task in the workspace. JSON
     payload feeds the Alpine autocomplete in the modal.

@@ -184,7 +184,7 @@ def test_every_axis_the_picker_offers_can_be_grouped():
     two agree for every optional axis a workspace can switch on.
     """
     from apps.milestones.tests.factories import MilestoneFactory
-    from apps.web.views import _optional_axes
+    from apps.web.views_list_context import _optional_axes
 
     ws = WorkspaceFactory(epics_enabled=True)
     project = ProjectFactory(workspace=ws)
