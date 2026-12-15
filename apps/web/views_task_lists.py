@@ -91,31 +91,32 @@ def _my_work_base_qs(user, workspace):
     )
 
 
-def _my_work_tasks(user, params, workspace, *, restrict_to_project_ids=None):
-    """Resolve the My Work task queryset for ``user``.
+def _my_work_queryset(user, params, workspace, *, restrict_to_project_ids=None):
+    """Resolve the filtered, ordered My Work queryset for ``user``.
 
     Scoped to ``workspace`` (the user's active workspace); ``None`` means
-    the user belongs to no workspace, so the list is empty. Querystring
+    the user belongs to no workspace, so the queryset is empty. Querystring
     filters (``params``) narrow the base queryset — except the assignee
     filter, which is implicit (``me``). Done tasks reach the queryset via
     the page-specific ``Q(status=DONE, updated_at>=cutoff)`` clause so the
     "Recently done" bucket stays populated without showing ancient done
     rows. The not-started backlog (planned / ready) is kept in the
-    queryset too — hidden in the DOM by default and revealed by the
-    client-side Show-backlog toggle (``rowMatches`` in acta.js); a JSON
-    export folds the ``show_backlog`` cookie into ``params`` so
-    ``_filter_backlog`` can gate it server-side instead. If the user
-    picks specific statuses in the sidebar, those override the
-    open/recently-done split (``apply_task_filters`` honours the
-    selection). Grouping into sections is delegated to
-    :func:`apps.web.grouping.group_tasks`.
+    queryset too — hidden by default and revealed by the client-side
+    Show-backlog toggle (``rowMatches`` in acta.js); a JSON export folds
+    the ``show_backlog`` cookie into ``params`` so ``_filter_backlog`` can
+    gate it server-side instead. If the user picks specific statuses in
+    the sidebar, those override the open/recently-done split
+    (``apply_task_filters`` honours the selection).
 
     ``restrict_to_project_ids`` opts My Work into the "only my projects"
     scope when the sidebar toggle is in its default position; passing
     ``None`` widens to every workspace project the user can already see.
+
+    Returns:
+        A ``Task`` queryset ordered by due date, priority and recency.
     """
     if workspace is None:
-        return []
+        return Task.objects.none()
     base = (
         _my_work_base_qs(user, workspace)
         .select_related(
@@ -138,11 +139,28 @@ def _my_work_tasks(user, params, workspace, *, restrict_to_project_ids=None):
     if restrict_to_project_ids is not None:
         base = base.filter(project_id__in=restrict_to_project_ids)
     base = apply_task_filters(base, params, request_user=user)
+    return base.order_by(
+        F("due_date").asc(nulls_last=True),
+        "-priority",
+        "-updated_at",
+    )
+
+
+def _my_work_tasks(user, params, workspace, *, restrict_to_project_ids=None):
+    """Return the My Work tasks for ``user`` as a list.
+
+    See :func:`_my_work_queryset` for the scope and the filters. Grouping
+    into sections is delegated to :func:`apps.web.grouping.group_tasks`.
+
+    Returns:
+        The evaluated task list.
+    """
     return list(
-        base.order_by(
-            F("due_date").asc(nulls_last=True),
-            "-priority",
-            "-updated_at",
+        _my_work_queryset(
+            user,
+            params,
+            workspace,
+            restrict_to_project_ids=restrict_to_project_ids,
         ),
     )
 
@@ -343,15 +361,42 @@ class AllTasksView(LoginRequiredMixin, ListView):
             )
         return response
 
-    def _kanban_columns_ctx(self, table_tasks):
+    def _kanban_columns_ctx(self, table_tasks, queryset=None):
         """Kanban column context for the kanban body (inline or ``?panel=kanban``).
 
+        Without lanes the board renders its cards from the JSON rows (ADR
+        0039): the columns are built empty from one grouped count, and
+        ``table_tasks`` is never evaluated. A board sliced into lanes keeps
+        the server-rendered cards, since the lanes are a server-side regroup.
+
         Args:
-            table_tasks: The already-filtered task list.
+            table_tasks: The already-filtered task list (lazy).
+            queryset: The filtered queryset behind ``table_tasks``; enables
+                the JSON board when given.
 
         Returns:
-            A context dict with ``wip_mode`` + ``columns``.
+            A context dict with ``wip_mode`` + ``columns`` (+ ``vboard``).
         """
+        workspace = resolve_active_workspace(self.request)
+        wip_mode, wip_limits, wip_over = _wip_context(workspace)
+        lanes_axis = kanban_lanes.resolve_lanes(self.request)
+        if queryset is not None and lanes_axis == kanban_lanes.DEFAULT_LANES:
+            counts = dict(queryset.order_by().values_list("status").annotate(n=Count("id")))
+            return {
+                "wip_mode": wip_mode,
+                "vboard": True,
+                "columns": _build_kanban_columns(
+                    [],
+                    wip_mode=wip_mode,
+                    wip_limits=wip_limits,
+                    over_by_status=wip_over,
+                    hide_statuses=_retired_statuses(workspace),
+                    counts=counts,
+                ),
+                "lanes_axis": lanes_axis,
+                "lanes_options": kanban_lanes.lane_options(lanes_axis),
+                "lanes": [],
+            }
         kanban_tasks = sorted(
             table_tasks,
             key=lambda t: (
@@ -360,8 +405,6 @@ class AllTasksView(LoginRequiredMixin, ListView):
                 -t.updated_at.timestamp(),
             ),
         )
-        workspace = resolve_active_workspace(self.request)
-        wip_mode, wip_limits, wip_over = _wip_context(workspace)
         # All columns (incl. planned / ready) are always built; the kanban
         # hides the planned / ready columns client-side when the backlog
         # toggle is off (acta.js), so the toggle is instant. A column the
@@ -400,22 +443,19 @@ class AllTasksView(LoginRequiredMixin, ListView):
         }
 
     def _list_axes_ctx(self, table_tasks):
-        """List-view grouping context (inline list body or ``?panel=list``).
+        """List-view context (inline list body or ``?panel=list``).
 
-        On the cold-load ``?panel=list`` path the active axis is rendered
-        inline and the rest are pending placeholders that lazy-fetch via
-        ``?panel=list&axis_only=KEY`` (Wave 3 PR-1 F4). The per-axis
-        fetch short-circuits ``group_tasks`` to the one axis it needs and
-        returns ``sections`` (a flat list) for the
-        ``_list_axis_section.html`` partial instead of the full bundle.
+        The list renders from the JSON rows and groups them in the browser
+        (ADR 0039), so the shell needs only the axis picker. The older
+        ``?panel=list&axis_only=KEY`` fragment still answers with
+        server-grouped ``sections`` for clients that ask for it.
 
         Args:
-            table_tasks: The already-filtered task list.
+            table_tasks: The already-filtered task list (lazy).
 
         Returns:
-            A context dict. The cold-load path returns ``list_axis`` +
-            ``list_axis_options`` + ``list_sections_by_axis``; the per-axis
-            fetch path returns just ``sections`` for the section partial.
+            A context dict: ``list_axis`` + ``list_axis_options`` + ``vlist``,
+            or ``sections`` on the per-axis fragment path.
         """
         list_axis_keys = _optional_axes(
             ("deadline", "status", "priority", "assignee", "project"),
@@ -427,20 +467,13 @@ class AllTasksView(LoginRequiredMixin, ListView):
                 "sections": group_tasks(table_tasks, axis_only, request_user=self.request.user),
             }
         list_axis = _resolve_list_axis(self.request, default="project", options=list_axis_keys)
-        # Build sections only for the active axis on cold load; the other
-        # placeholders fetch their bundle on first switch (``list_lazy_axes``
-        # flag tells the template to emit a placeholder for non-active
-        # keys). The dict still lists every key so the ``{% for %}`` over
-        # axes iterates the full set.
-        list_sections_by_axis = {
-            key: group_tasks(table_tasks, key, request_user=self.request.user) if key == list_axis else []
-            for key in list_axis_keys
-        }
+        # The list groups its JSON rows in the browser (ADR 0039): every
+        # axis is a client-side regroup, so nothing is grouped here.
         return {
             "list_axis": list_axis,
             "list_axis_options": _list_axis_options(list_axis_keys, list_axis),
-            "list_sections_by_axis": list_sections_by_axis,
-            "list_lazy_axes": True,
+            "list_sections_by_axis": {},
+            "vlist": True,
         }
 
     def get_context_data(self, **kwargs):
@@ -525,7 +558,7 @@ class AllTasksView(LoginRequiredMixin, ListView):
 
         # ``?panel=kanban`` — lazy fetch of just the kanban body.
         if self.request.GET.get("panel") == "kanban":
-            ctx.update(self._kanban_columns_ctx(table_tasks))
+            ctx.update(self._kanban_columns_ctx(table_tasks, queryset))
             return ctx
 
         # ``?panel=list`` — lazy fetch of just the list body.
@@ -542,7 +575,7 @@ class AllTasksView(LoginRequiredMixin, ListView):
         # rendered inline (the rest are empty ``?panel=`` slots), so build
         # context for the active view alone — not table + kanban + list at once.
         if view_mode == "kanban":
-            ctx.update(self._kanban_columns_ctx(table_tasks))
+            ctx.update(self._kanban_columns_ctx(table_tasks, queryset))
         elif view_mode == "list":
             ctx.update(self._list_axes_ctx(table_tasks))
         elif view_mode == "plan":
@@ -732,6 +765,31 @@ class MyWorkView(LoginRequiredMixin, TemplateView):
     sidebar (assignee filter hidden — always implicitly the user).
     """
 
+    def get(self, request, *args, **kwargs):
+        """Answer ``?panel=rows`` with the list's JSON rows, else render.
+
+        The rows feed the grouped list behind "Everything else" (ADR 0039),
+        filtered exactly like the page.
+
+        Args:
+            request: The active request.
+            *args: Positional URL arguments.
+            **kwargs: Keyword URL arguments.
+
+        Returns:
+            The JSON rows response or the rendered page.
+        """
+        if request.GET.get("panel") == "rows":
+            return payload_response(
+                request,
+                _my_work_queryset(
+                    request.user,
+                    _params_with_archive_cookie(request),
+                    resolve_active_workspace(request),
+                ),
+            )
+        return super().get(request, *args, **kwargs)
+
     def get_template_names(self):
         """Full page on cold load, inner fragment for HTMX filter swaps.
 
@@ -774,8 +832,8 @@ class MyWorkView(LoginRequiredMixin, TemplateView):
         # "Show my projects" toggle is client-side (acta.js rowMatches),
         # so the server always returns every workspace task assigned to
         # the user — the toggle hides foreign-project rows in the DOM.
-        tasks = _my_work_tasks(self.request.user, params, active)
-        ctx["has_any_tasks"] = bool(tasks)
+        queryset = _my_work_queryset(self.request.user, params, active)
+        ctx["has_any_tasks"] = queryset.exists()
         # The focus strip reads the viewer's open work once and answers
         # every block off that one list — the ranking, the five counts and
         # the tidy-up chips. Lazy so the ``?axis_only=`` fragment, which
@@ -795,36 +853,22 @@ class MyWorkView(LoginRequiredMixin, TemplateView):
         list_axis = _resolve_list_axis(self.request, default="deadline", options=list_axis_keys)
         ctx["list_axis"] = list_axis
         ctx["list_axis_options"] = _list_axis_options(list_axis_keys, list_axis)
-        # Keep the recently_done bucket visible on the deadline axis
-        # even when empty — preserves the inbox layout My Work shipped
-        # with from day one.
-        # Built from the axes the picker actually offers, not from a
-        # hand-written four: ``_optional_axes`` appends ``cycle`` and
-        # ``epic`` where the workspace runs them, and a key missing here
-        # is a tab that renders nothing at all when picked.
-        # Only the axis on screen is grouped and rendered. Building every
-        # axis on every load meant the same tasks rendered up to six times
-        # over — most of a 1.7 MB page, for five groupings nobody had asked
-        # to see. The rest arrive through ``?axis_only=KEY`` when the user
-        # switches to them, the way All Tasks already does it.
+        # The recently_done bucket stays visible on the deadline axis even
+        # when empty — the inbox layout My Work shipped with from day one.
+        ctx["list_keep_empty"] = ["recently_done"]
         axis_only = self.request.GET.get("axis_only")
-        wanted = axis_only if axis_only in list_axis_keys else list_axis
-        ctx["list_sections_by_axis"] = {
-            key: (
-                group_tasks(
-                    tasks,
-                    key,
-                    request_user=self.request.user,
-                    keep_empty={"recently_done"} if key == "deadline" else (),
-                )
-                if key == wanted
-                else []
-            )
-            for key in list_axis_keys
-        }
-        ctx["list_lazy_axes"] = True
         if axis_only in list_axis_keys:
-            ctx["sections"] = ctx["list_sections_by_axis"][axis_only]
+            # The older per-axis fragment, still answered server-side.
+            ctx["sections"] = group_tasks(
+                list(queryset),
+                axis_only,
+                request_user=self.request.user,
+                keep_empty={"recently_done"} if axis_only == "deadline" else (),
+            )
+        else:
+            # The list groups its JSON rows in the browser (ADR 0039).
+            ctx["list_sections_by_axis"] = {}
+            ctx["vlist"] = True
         # Personal WIP: flag the statuses where the current user holds more
         # than their per-person workspace limit, so the status-axis section
         # headers can warn (e.g. "!! 4/2 over WIP" next to In progress).

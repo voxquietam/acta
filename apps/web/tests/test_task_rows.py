@@ -13,7 +13,7 @@ from apps.labels.tests.factories import LabelFactory
 from apps.projects.tests.factories import ProjectFactory
 from apps.tasks.models import Task
 from apps.tasks.tests.factories import TaskFactory
-from apps.web.task_rows import COLUMNS, FLAG_ARCHIVED, FLAG_BLOCKED, FLAG_BLOCKING
+from apps.web.task_rows import COLUMNS, FLAG_ARCHIVED, FLAG_BLOCKED, FLAG_BLOCKING, FLAG_SIZE_AGENT
 from apps.workspaces.tests.factories import WorkspaceFactory
 
 
@@ -271,3 +271,138 @@ class TestTableShell:
             ]
 
         assert count() == []
+
+
+def _task_queries(client, url):
+    """Return the task-table SQL a GET of ``url`` runs, page chrome aside.
+
+    Args:
+        client: A logged-in test client.
+        url: The URL to fetch.
+
+    Returns:
+        The SQL strings that read ``tasks_task`` for anything but the
+        sidebar's favourites.
+    """
+    with CaptureQueriesContext(connection) as ctx:
+        assert client.get(url).status_code == 200
+    return [q["sql"] for q in ctx.captured_queries if 'FROM "tasks_task"' in q["sql"] and "favourite" not in q["sql"]]
+
+
+@pytest.mark.django_db
+class TestPayloadDetails:
+    """The lookups carry what the list and the board group and draw by."""
+
+    def test_milestone_cycle_and_agent_size(self, board):
+        from apps.cycles.tests.factories import CycleFactory
+        from apps.milestones.tests.factories import MilestoneFactory
+
+        ws, project, client = board
+        milestone = MilestoneFactory(
+            workspace=ws,
+            projects=[
+                project,
+            ],
+            closed_at=timezone.now(),
+        )
+        cycle = CycleFactory(
+            workspace=ws,
+            status="active",
+        )
+        task = TaskFactory(
+            project=project,
+            milestone=milestone,
+            cycle=cycle,
+            size=3,
+            size_source="agent",
+        )
+
+        payload, rows = _rows(client.get(reverse("web:all_tasks") + "?panel=rows"))
+
+        assert payload["milestones"][str(milestone.id)][2:] == [milestone.target_date.isoformat(), True]
+        assert payload["cycles"][str(cycle.id)][2] == "active"
+        assert rows[task.id]["flags"] & FLAG_SIZE_AGENT
+
+
+@pytest.mark.django_db
+class TestListAndBoardShells:
+    """All Tasks' list and board render a shell; the rows come as JSON."""
+
+    def test_list_panel_is_a_shell_with_its_config(self, board):
+        _ws, project, client = board
+        task = TaskFactory(project=project)
+
+        resp = client.get(reverse("web:all_tasks") + "?view=list&panel=list")
+
+        body = resp.content.decode()
+        assert "data-vlist" in body
+        assert "data-vtable-config" in body
+        assert f'data-task-id="{task.id}"' not in body
+        assert resp.context["vlist"] is True
+
+    def test_list_render_does_not_load_the_tasks(self, board):
+        _ws, project, client = board
+        TaskFactory(project=project)
+
+        assert _task_queries(client, reverse("web:all_tasks") + "?view=list&panel=list") == []
+
+    def test_board_columns_are_counted_not_rendered(self, board):
+        _ws, project, client = board
+        TaskFactory.create_batch(3, project=project, status=Task.STATUS_TODO)
+        done = TaskFactory(project=project, status=Task.STATUS_DONE)
+        url = reverse("web:all_tasks") + "?view=kanban&panel=kanban"
+
+        resp = client.get(url)
+
+        body = resp.content.decode()
+        counts = {column["key"]: column["count"] for column in resp.context["columns"]}
+        assert counts[Task.STATUS_TODO] == 3
+        assert counts[Task.STATUS_DONE] == 1
+        assert "data-vboard" in body
+        assert f'data-task-id="{done.id}"' not in body
+        # One grouped count, never the task list itself.
+        queries = _task_queries(client, url)
+        assert len(queries) == 1
+        assert "COUNT(" in queries[0]
+
+    def test_a_board_in_lanes_keeps_server_cards(self, board):
+        _ws, project, client = board
+        task = TaskFactory(project=project, status=Task.STATUS_TODO)
+
+        resp = client.get(reverse("web:all_tasks") + "?view=kanban&panel=kanban&lanes=milestone")
+
+        body = resp.content.decode()
+        assert "data-vboard" not in body
+        assert f'data-task-id="{task.id}"' in body
+
+
+@pytest.mark.django_db
+class TestMyWorkRows:
+    """My Work's grouped list reads the same JSON rows."""
+
+    def test_rows_are_the_viewers_own(self, board):
+        ws, project, client = board
+        ws.owner.active_workspace = ws
+        ws.owner.save(update_fields=["active_workspace"])
+        mine = TaskFactory(project=project, assignee=ws.owner)
+        TaskFactory(project=project)
+
+        _payload, rows = _rows(client.get(reverse("web:my_work") + "?panel=rows"))
+
+        assert list(rows) == [mine.id]
+
+    def test_page_ships_a_list_shell_that_keeps_recently_done(self, board):
+        ws, project, client = board
+        ws.owner.active_workspace = ws
+        ws.owner.save(update_fields=["active_workspace"])
+        task = TaskFactory(project=project, assignee=ws.owner)
+
+        resp = client.get(reverse("web:my_work"))
+
+        assert resp.context["vlist"] is True
+        assert resp.context["has_any_tasks"] is True
+        body = resp.content.decode()
+        config = json.loads(body.split("data-vtable-config>", 1)[1].split("</script>", 1)[0])
+        assert config["keepEmpty"] == ["recently_done"]
+        assert config["axis"] == "deadline"
+        assert f'data-task-id="{task.id}"' not in body.split("data-vlist-root", 1)[1]

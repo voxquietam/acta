@@ -24,7 +24,7 @@ from django.urls import reverse
 from django.utils import dateformat, timezone
 from django.utils.html import _json_script_escapes
 from django.utils.safestring import mark_safe
-from django.utils.translation import gettext
+from django.utils.translation import gettext, ngettext
 
 from apps.cycles.models import Cycle
 from apps.labels.models import Label
@@ -63,6 +63,7 @@ FLAG_ARCHIVED = 1
 FLAG_RECURRING = 2
 FLAG_BLOCKED = 4
 FLAG_BLOCKING = 8
+FLAG_SIZE_AGENT = 16
 
 #: Stand-in number for URL templates; the client swaps the real one in.
 URL_NUMBER_PLACEHOLDER = 987654321
@@ -142,6 +143,7 @@ def _task_rows(qs):
         "completed_at",
         "archived_at",
         "recurrence_id",
+        "size_source",
         "row_is_blocked",
         "row_is_blocking",
         "description",
@@ -173,6 +175,7 @@ def _task_rows(qs):
         completed_at,
         archived_at,
         recurrence_id,
+        size_source,
         is_blocked,
         is_blocking,
         description,
@@ -182,6 +185,7 @@ def _task_rows(qs):
             | (FLAG_RECURRING if recurrence_id else 0)
             | (FLAG_BLOCKED if is_blocked else 0)
             | (FLAG_BLOCKING if is_blocking else 0)
+            | (FLAG_SIZE_AGENT if size_source == "agent" else 0)
         )
         rows.append(
             [
@@ -342,19 +346,21 @@ def _epic_lookup(ids):
 
 
 def _milestone_lookup(ids):
-    """Return the milestones table: name and detail URL.
+    """Return the milestones table: name, detail URL, date and state.
 
     Args:
         ids: Milestone ids the rows point at.
 
     Returns:
-        ``{id: [name, url]}``.
+        ``{id: [name, url, target_date, is_closed]}``; the date is ISO.
     """
     out = {}
-    for pk, name, workspace in Milestone.objects.filter(id__in=ids).values_list(
+    for pk, name, workspace, target_date, closed_at in Milestone.objects.filter(id__in=ids).values_list(
         "id",
         "name",
         "workspace__slug",
+        "target_date",
+        "closed_at",
     ):
         out[pk] = [
             name,
@@ -365,20 +371,29 @@ def _milestone_lookup(ids):
                     "pk": pk,
                 },
             ),
+            target_date.isoformat() if target_date else "",
+            closed_at is not None,
         ]
     return out
 
 
 def _cycle_lookup(ids):
-    """Return the cycles table: number and display name.
+    """Return the cycles table: number, display name and lifecycle state.
 
     Args:
         ids: Cycle ids the rows point at.
 
     Returns:
-        ``{id: [number, display_name]}``.
+        ``{id: [number, display_name, status]}``.
     """
-    return {cycle.id: [cycle.number, str(cycle.display_name)] for cycle in Cycle.objects.filter(id__in=ids)}
+    return {
+        cycle.id: [
+            cycle.number,
+            str(cycle.display_name),
+            cycle.status,
+        ]
+        for cycle in Cycle.objects.filter(id__in=ids)
+    }
 
 
 def _month_names():
@@ -547,11 +562,212 @@ def table_config(context):
     }
 
 
-def table_config_script(context):
-    """Return :func:`table_config` as an inert ``<script type="application/json">``.
+def _plural_forms(singular, plural):
+    """Return a msgid pair's translations keyed by CLDR plural category.
+
+    The client picks the category with ``Intl.PluralRules`` and fills the
+    number in. The sample numbers hit each category in every language the
+    app ships (English: one / other; Ukrainian: one / few / many).
+
+    Args:
+        singular: The singular msgid, with its ``%(...)`` placeholder.
+        plural: The plural msgid.
+
+    Returns:
+        ``{"one", "few", "many", "other"}`` to the unformatted translation.
+    """
+    return {
+        "one": ngettext(singular, plural, 1),
+        "few": ngettext(singular, plural, 2),
+        "many": ngettext(singular, plural, 5),
+        "other": ngettext(singular, plural, 5),
+    }
+
+
+def _row_strings():
+    """Return the strings every JSON-rendered task surface shares.
+
+    Returns:
+        A dict of client key to translated string.
+    """
+    return {
+        "filterPriority": gettext("Filter by priority"),
+        "noPriority": gettext("No priority"),
+        "archived": gettext("Archived"),
+        "recurring": gettext("Recurring task"),
+        "blocked": gettext("Blocked by open tasks"),
+        "blocking": gettext("Blocking other tasks"),
+        "cycle": gettext("Cycle"),
+        "filterStatus": gettext("Filter by status"),
+        "filterSize": gettext("Filter by size"),
+        "filterAssignee": gettext("Filter by assignee"),
+        "unassigned": gettext("Unassigned"),
+        "filterProject": gettext("Filter by project"),
+        "agentSize": gettext("Estimated by an agent"),
+        "epic": gettext("Epic"),
+        "milestone": gettext("Milestone"),
+    }
+
+
+def _shared_config(context):
+    """Return the config keys the table, the list and the board share.
+
+    Args:
+        context: The template context of the surface's shell.
+
+    Returns:
+        A JSON-serialisable dict.
+    """
+    request = context.get("request")
+    return {
+        "statusLabels": {key: str(label) for key, label in Task.STATUS_LABELS.items()},
+        "priorityLabels": {value: str(label) for value, label in Task.PRIORITY_CHOICES},
+        "sprite": static("sprites/lucide.svg"),
+        "meId": request.user.id if request and request.user.is_authenticated else None,
+        "lang": getattr(request, "LANGUAGE_CODE", None) or "en",
+        "statusOrder": list(Task.STATUS_VALUES),
+    }
+
+
+def list_config(context):
+    """Return the static half of the JSON list view: labels, axes, classes.
+
+    Every string is an existing msgid of ``_task_row.html``,
+    ``_list_axis_section.html`` or ``apps/web/grouping.py``.
+
+    Args:
+        context: The template context of ``_list_panel.html``.
+
+    Returns:
+        A JSON-serialisable dict read by ``static_src/js/task_list_view.js``.
+    """
+    from apps.web.grouping import _PRIORITY_TONES, _STATUS_TONES
+    from apps.web.templatetags.web_extras import _NEXT_STATUS, _PRIORITY_TEXT_CLASSES, _STATUS_DOT_CLASSES
+
+    strings = _row_strings()
+    strings.update(
+        {
+            "selectTask": gettext("Select task"),
+            "selectSection": gettext("Select all tasks in this section"),
+            "promoteTo": gettext("Promote to %(label)s"),
+            "overWip": gettext("Over your WIP limit"),
+            "overWipShort": gettext("over WIP"),
+            "emptyTitle": gettext("No tasks match these filters"),
+            "emptyHint": gettext("Try a different group axis or clear filters."),
+            "overdue": gettext("Overdue"),
+            "today": gettext("Today"),
+            "week": gettext("This week"),
+            "later": gettext("Later"),
+            "noDeadline": gettext("No deadline"),
+            "recentlyDone": gettext("Recently done"),
+            "backlog": gettext("Backlog"),
+            "noMilestone": gettext("No milestone"),
+            "noEpic": gettext("No epic"),
+        },
+    )
+    config = _shared_config(context)
+    config.update(
+        {
+            "strings": strings,
+            "past": _plural_forms("%(counter)s past", "%(counter)s past"),
+            "statusTones": _STATUS_TONES,
+            "priorityTones": {str(key): tone for key, tone in _PRIORITY_TONES.items()},
+            "statusDotClasses": _STATUS_DOT_CLASSES,
+            "priorityClasses": _PRIORITY_TEXT_CLASSES,
+            "nextStatus": _NEXT_STATUS,
+            "axis": context.get("list_axis") or "project",
+            "axes": [option["key"] for option in context.get("list_axis_options") or []],
+            "keepEmpty": list(context.get("list_keep_empty") or []),
+            "wipOver": context.get("wip_self_over") or {},
+            "defaultOrder": _order_clauses(context.get("default_order")),
+        },
+    )
+    return config
+
+
+def _timesince_strings():
+    """Return Django's ``timesince`` unit strings by plural category.
+
+    Returns:
+        ``{"units": {unit: forms}, "sep": ", "}`` for the client port.
+    """
+    from django.utils.timesince import TIME_STRINGS
+
+    units = {}
+    for name, lazy in TIME_STRINGS.items():
+        units[name] = {
+            "one": lazy % {"num": 1},
+            "few": lazy % {"num": 2},
+            "many": lazy % {"num": 5},
+            "other": lazy % {"num": 5},
+        }
+        for key, sample in (("one", "1"), ("few", "2"), ("many", "5"), ("other", "5")):
+            units[name][key] = units[name][key].replace(sample, "{n}", 1)
+    return {
+        "units": units,
+        "sep": gettext(", "),
+    }
+
+
+def board_config(context):
+    """Return the static half of the JSON board: labels and card classes.
+
+    Args:
+        context: The template context of ``_kanban.html``.
+
+    Returns:
+        A JSON-serialisable dict read by ``static_src/js/task_board_view.js``.
+    """
+    strings = _row_strings()
+    strings.update(
+        {
+            "sizeEstimate": gettext("Size estimate"),
+            "due": gettext("Due"),
+            "empty": gettext("empty"),
+            "overWipLimit": gettext("over WIP limit"),
+        },
+    )
+    config = _shared_config(context)
+    config.update(
+        {
+            "strings": strings,
+            "timesince": _timesince_strings(),
+            "showProject": bool(context.get("show_project")),
+            "statuses": [column["key"] for column in context.get("columns") or []],
+            "overMembers": {
+                column["key"]: {str(user_id): count for user_id, count in column.get("over_members_map", {}).items()}
+                for column in context.get("columns") or []
+            },
+        },
+    )
+    return config
+
+
+def config_script(data):
+    """Return a view config as an inert ``<script type="application/json">``.
 
     Escaped like Django's ``json_script`` so a label or status name can
     never close the tag.
+
+    Args:
+        data: A JSON-serialisable config dict.
+
+    Returns:
+        Safe HTML for the shell.
+    """
+    body = json.dumps(
+        data,
+        separators=(
+            ",",
+            ":",
+        ),
+        ensure_ascii=False,
+    ).translate(_json_script_escapes)
+    return mark_safe(f'<script type="application/json" data-vtable-config>{body}</script>')
+
+
+def table_config_script(context):
+    """Return :func:`table_config` as an inert ``<script type="application/json">``.
 
     Args:
         context: The template context of ``_table.html``.
@@ -559,12 +775,4 @@ def table_config_script(context):
     Returns:
         Safe HTML for the shell.
     """
-    data = json.dumps(
-        table_config(context),
-        separators=(
-            ",",
-            ":",
-        ),
-        ensure_ascii=False,
-    ).translate(_json_script_escapes)
-    return mark_safe(f'<script type="application/json" data-vtable-config>{data}</script>')
+    return config_script(table_config(context))

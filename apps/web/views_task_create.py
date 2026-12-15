@@ -979,6 +979,8 @@ def _task_card_insert_response(request, task, *, linked, kanban_html):
 
     * ``kanban`` — ``acta:card-insert`` with the card HTML + target
       ``#kanban-col-<status>``; ``acta.js`` appends it (no-op if absent).
+      A JSON board (ADR 0039) ignores the HTML and fetches the card by
+      ``task_id`` instead.
     * ``table`` — ``acta:card-insert`` with the new ``task_id`` + target
       ``#task-table-body``; the virtual table fetches that task's JSON row
       (ADR 0039).
@@ -1013,6 +1015,7 @@ def _task_card_insert_response(request, task, *, linked, kanban_html):
         }
     elif view == "kanban":
         card_insert = {
+            "task_id": task.id,
             "html": kanban_html,
             "target": f"#kanban-col-{task.status}",
             "position": "beforeend",

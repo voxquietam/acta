@@ -1,0 +1,221 @@
+/**
+ * Shared model half of the JSON task surfaces (ADR 0039).
+ *
+ * The table, the list and the board all render from the same ``?panel=rows``
+ * payload. This base class owns everything that is not drawing: fetching
+ * the rows, filtering and sorting them with the page's rules, and patching
+ * them after a live event. A surface subclass draws ``this.view`` in
+ * ``repaint`` and cleans up its listeners in ``teardown``.
+ */
+
+import { decodePayload, mergeLookups, sortRecords } from "./lib/tasks-model.js";
+
+/** Live-event ids are collected this long, then fetched in one request. */
+const PATCH_DEBOUNCE_MS = 60;
+/** Most ids one patch request asks for; the server caps at 500. */
+const PATCH_MAX_IDS = 400;
+
+/** The page's filter, sort and selection rules, handed in by acta.js. */
+export const hooks = {
+  matcher: () => null,
+  compare: null,
+  selected: () => new Set(),
+};
+
+/** Every mounted surface. */
+export const surfaces = new Set();
+
+/**
+ * Build the ``?panel=rows`` URL for the page currently in the address bar.
+ *
+ * @param {Object<string, string>} [extra] More query parameters.
+ * @returns {string} Path and query.
+ */
+export function rowsUrl(extra) {
+  const url = new URL(window.location.href);
+  url.searchParams.set("panel", "rows");
+  Object.entries(extra || {}).forEach(([k, v]) => url.searchParams.set(k, v));
+  return url.pathname + url.search;
+}
+
+/**
+ * Read the config script of the shell around ``el``.
+ *
+ * @param {Element} el The surface's host element.
+ * @param {string} rootSelector Selector of the shell that holds the script.
+ * @returns {object} The parsed config, or a minimal default.
+ */
+export function readConfig(el, rootSelector) {
+  const root = el.closest(rootSelector);
+  const script = root && root.querySelector("script[data-vtable-config]");
+  return script ? JSON.parse(script.textContent) : { strings: {} };
+}
+
+/** The model half of one surface. */
+export class TaskSurface {
+  /**
+   * @param {Element} host The element the surface draws into.
+   * @param {object} cfg The surface config.
+   */
+  constructor(host, cfg) {
+    this.host = host;
+    this.cfg = cfg;
+    this.lookups = {};
+    this.records = [];
+    this.serverOrder = [];
+    this.byId = new Map();
+    this.view = [];
+    this.clauses = null;
+    this.loaded = false;
+    this.pending = new Set();
+    this.patchTimer = null;
+  }
+
+  /** Whether the surface is still on the page. */
+  get alive() {
+    return this.host.isConnected;
+  }
+
+  /** Stop listening; called once the host has left the page. */
+  destroy() {
+    this.teardown();
+    surfaces.delete(this);
+  }
+
+  /** Remove the subclass's listeners. */
+  teardown() {}
+
+  /**
+   * Draw ``this.view``.
+   *
+   * @param {boolean} _structural True when the record set changed.
+   */
+  repaint(_structural) {}
+
+  /**
+   * Fetch the rows and paint.
+   *
+   * @returns {Promise<void>}
+   */
+  async load() {
+    const resp = await fetch(rowsUrl(), { credentials: "same-origin", headers: { Accept: "application/json" } });
+    if (!resp.ok) throw new Error(`rows ${resp.status}`);
+    const payload = await resp.json();
+    if (!this.alive) return;
+    this.records = decodePayload(payload, this.lookups, this.host);
+    this.byId = new Map(this.records.map((r) => [r.id, r]));
+    this.serverOrder = this.records.slice();
+    this.loaded = true;
+    this.refilter();
+    if (window.performance && performance.mark) performance.mark("acta:rows-painted");
+  }
+
+  /** Re-run the page's matcher over every record and repaint. */
+  refilter() {
+    const match = hooks.matcher();
+    const ordered = this.clauses && hooks.compare ? sortRecords(this.records, this.clauses, hooks.compare) : this.records;
+    this.view = match ? ordered.filter((r) => match(r)) : ordered.slice();
+    this.repaint(true);
+  }
+
+  /**
+   * Sort by ``clauses`` (``[{key, dir}]``); an empty list restores server order.
+   *
+   * @param {{key: string, dir: string}[]} clauses Sort keys.
+   */
+  sort(clauses) {
+    if (!hooks.compare) return;
+    this.clauses = clauses && clauses.length ? clauses : null;
+    if (!this.clauses) this.records = this.serverOrder.slice();
+    else this.records = sortRecords(this.records, this.clauses, hooks.compare);
+    this.refilter();
+  }
+
+  /** Ids of every record the filters let through, in display order. */
+  visibleIds() {
+    return this.view.map((r) => r.id);
+  }
+
+  /**
+   * Queue tasks to be refetched and patched into the model.
+   *
+   * @param {number[]} ids Task ids a live event touched.
+   */
+  queuePatch(ids) {
+    ids.forEach((id) => this.pending.add(Number(id)));
+    if (this.patchTimer) clearTimeout(this.patchTimer);
+    this.patchTimer = setTimeout(() => this.flushPatch(), PATCH_DEBOUNCE_MS);
+  }
+
+  /**
+   * Fetch the queued tasks through the page's filters and patch them in.
+   *
+   * A task that comes back is updated or added; one that does not has
+   * left the server-side scope (archived, moved, deleted) and is dropped.
+   *
+   * @returns {Promise<void>}
+   */
+  async flushPatch() {
+    this.patchTimer = null;
+    if (!this.loaded || !this.pending.size) return;
+    const ids = [...this.pending].slice(0, PATCH_MAX_IDS);
+    ids.forEach((id) => this.pending.delete(id));
+    let payload;
+    try {
+      const resp = await fetch(rowsUrl({ ids: ids.join(",") }), { credentials: "same-origin" });
+      if (!resp.ok) return;
+      payload = await resp.json();
+    } catch (_) {
+      return;
+    }
+    if (!this.alive) return;
+    this.apply(payload, ids);
+    if (this.pending.size) this.queuePatch([]);
+  }
+
+  /**
+   * Apply a partial payload: upsert what came back, drop what did not.
+   *
+   * @param {object} payload Parsed ``?panel=rows&ids=`` JSON.
+   * @param {number[]} asked The ids that were asked for.
+   */
+  apply(payload, asked) {
+    mergeLookups(this.lookups, payload);
+    const incoming = decodePayload(payload, this.lookups, this.host);
+    const byIncoming = new Map(incoming.map((r) => [r.id, r]));
+    const gone = new Set(asked.filter((id) => !byIncoming.has(id)));
+    const replace = (list) => {
+      const out = [];
+      list.forEach((rec) => {
+        if (gone.has(rec.id)) return;
+        const next = byIncoming.get(rec.id);
+        out.push(next ? Object.assign(next, { version: rec.version + 1 }) : rec);
+      });
+      return out;
+    };
+    const added = incoming.filter((r) => !this.byId.has(r.id));
+    this.records = replace(this.records).concat(added);
+    this.serverOrder = replace(this.serverOrder).concat(added);
+    this.byId = new Map(this.records.map((r) => [r.id, r]));
+    if (this.clauses && hooks.compare) {
+      this.records = sortRecords(this.records, this.clauses, hooks.compare);
+    } else if (added.length && hooks.compare && this.cfg.defaultOrder) {
+      this.serverOrder = sortRecords(this.serverOrder, this.cfg.defaultOrder, hooks.compare);
+      this.records = this.serverOrder.slice();
+    }
+    this.refilter();
+  }
+
+  /**
+   * Drop tasks from the model at once (a delete needs no round-trip).
+   *
+   * @param {number[]} ids Task ids.
+   */
+  remove(ids) {
+    const drop = new Set(ids.map(Number));
+    this.records = this.records.filter((r) => !drop.has(r.id));
+    this.serverOrder = this.serverOrder.filter((r) => !drop.has(r.id));
+    drop.forEach((id) => this.byId.delete(id));
+    this.refilter();
+  }
+}

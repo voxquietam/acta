@@ -19,6 +19,37 @@ scroll behind the "Everything else" disclosure rather than owning a
 height-bounded scroll region of its own. In flow there is no edge to
 fade against and no box to scroll inside, so both go.
 {% endcomment %}
+{% if vlist %}
+{% comment %}
+JSON list (ADR 0039): the sections and rows are built in the browser from
+the ``?panel=rows`` payload by ``static_src/js/task_list_view.js``, which
+also regroups on an axis switch without a round-trip. Only the rows in
+view are in the DOM.
+{% endcomment %}
+<div data-scroll-wrap data-vlist-root class="relative{% if not list_in_flow %} flex-1 min-h-0{% endif %}">
+{% task_list_config %}
+<div {% if not list_in_flow %}data-scroll-target class="h-full overflow-y-auto scrollbar-none pb-4"{% else %}class="pb-4"{% endif %}>
+  <div class="flex items-center gap-3 mb-3 text-xs">
+    <span class="text-[10px] uppercase tracking-wider text-placeholder-foreground font-medium">{% trans "Group by" %}</span>
+    <nav class="flex items-center gap-1">
+      {% for ax in list_axis_options %}
+      <button type="button" data-vlist-axis="{{ ax.key }}"
+              class="px-2 py-0.5 rounded-md transition {% if ax.active %}bg-muted text-foreground{% else %}text-subtle-foreground hover:text-foreground hover:bg-muted/60{% endif %}">
+        {{ ax.label }}
+      </button>
+      {% endfor %}
+    </nav>
+  </div>
+  <div data-vlist data-list-sections class="space-y-6"></div>
+</div>
+{% if not list_in_flow %}
+<div data-fade-top aria-hidden="true"
+     class="pointer-events-none absolute inset-x-0 top-0 h-6 bg-gradient-to-b from-background to-transparent"></div>
+<div data-fade-bottom aria-hidden="true"
+     class="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-background to-transparent"></div>
+{% endif %}
+</div>
+{% else %}
 <div data-scroll-wrap class="relative{% if not list_in_flow %} flex-1 min-h-0{% endif %}"
      x-data="{
        activeAxis: '{{ list_axis }}',
@@ -91,3 +122,4 @@ fade against and no box to scroll inside, so both go.
      class="pointer-events-none absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-background to-transparent"></div>
 {% endif %}
 </div>
+{% endif %}

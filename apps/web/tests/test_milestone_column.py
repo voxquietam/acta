@@ -171,7 +171,10 @@ class TestTheToggleReachesEverySurface:
 
         assert "data-plan-scope" in body
         assert "is-hide-milestone" in body
-        assert 'data-col="milestone"' in body
+        # The cards, chip included, are drawn from the JSON rows (ADR 0039;
+        # the chip's markup is covered by tasks-board.test.js).
+        rows = client.get(f"/{workspace.slug}/tasks/?view=kanban&panel=rows").json()
+        assert rows["milestones"][str(soon.id)][0] == soon.name
 
     def test_asking_for_it_lifts_the_class(self, client, setup):
         workspace, project, soon, _ = setup

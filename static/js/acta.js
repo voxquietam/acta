@@ -1221,7 +1221,9 @@
     // Kanban column counts reflect visible cards, not the server-side
     // total — match the same logic the drag-and-drop handler uses
     // after a successful drop.
-    document.querySelectorAll(".kanban-column").forEach((c) => {
+    // A JSON board (ADR 0039) counts from its model, not from the cards
+    // it happens to have rendered.
+    document.querySelectorAll(".kanban-column:not([data-vboard-col])").forEach((c) => {
       const visible = c.querySelectorAll("[data-task-id]:not([hidden])").length;
       const counter = c.parentElement?.querySelector("[data-column-count]");
       if (counter) counter.textContent = String(visible);
@@ -1238,7 +1240,9 @@
     });
     // List-view grouped sections (every axis is pre-rendered): recompute
     // each section's header count from visible rows + hide emptied ones.
+    // JSON list sections (ADR 0039) are regrouped by their model instead.
     document.querySelectorAll("[data-list-section]").forEach((sec) => {
+      if (sec.closest("[data-vlist]")) return;
       const visible = sec.querySelectorAll("li:not([hidden])").length;
       const counter = sec.querySelector("[data-list-count]");
       if (counter) counter.textContent = String(visible);
@@ -1487,10 +1491,12 @@
           }
           return;
         }
-        document.querySelectorAll(".kanban-column").forEach((c) => {
+        document.querySelectorAll(".kanban-column:not([data-vboard-col])").forEach((c) => {
           const counter = c.parentElement && c.parentElement.querySelector("[data-column-count]");
           if (counter) counter.textContent = c.querySelectorAll("[data-task-id]").length;
         });
+        // A JSON board (ADR 0039) refetches the card and re-buckets it.
+        if (card.hasAttribute("data-vcard") && window.ActaTaskTable) window.ActaTaskTable.patch([Number(taskId)]);
       })
       .catch(() => {
         rollback();
@@ -1656,7 +1662,7 @@
   // before ``acta:task-created`` in the same trigger batch, so by the time
   // this runs the new card is already in the DOM and the count picks it up.
   function recountKanbanColumns() {
-    document.querySelectorAll(".kanban-column").forEach((c) => {
+    document.querySelectorAll(".kanban-column:not([data-vboard-col])").forEach((c) => {
       const visible = c.querySelectorAll("[data-task-id]:not([hidden])").length;
       const counter = c.parentElement?.querySelector("[data-column-count]");
       if (counter) counter.textContent = String(visible);
@@ -1742,11 +1748,13 @@
     if (!html || !target || !window.htmx) return;
     const dest = document.querySelector(target);
     if (!dest) return;
+    // A JSON board column (ADR 0039) fetches the card itself, below.
+    if (dest.hasAttribute("data-vboard-col")) return;
     window.htmx.swap(dest, html, { swapStyle: detail.position || "beforeend" });
   });
 
-  // The virtual table (ADR 0039) is told which task was created and
-  // fetches its JSON row; there is no row HTML to insert.
+  // The virtual table and the JSON board (ADR 0039) are told which task
+  // was created and fetch its JSON row; there is no row HTML to insert.
   document.body.addEventListener("acta:card-insert", (evt) => {
     const detail = evt.detail || {};
     if (!detail.task_id || !detail.target || !window.ActaTaskTable) return;
@@ -1756,6 +1764,7 @@
 
   document.body.addEventListener("acta:list-insert-row", (evt) => {
     const detail = evt.detail || {};
+    if (detail.task_id && window.ActaTaskTable) window.ActaTaskTable.patch([Number(detail.task_id)]);
     const html = detail.row_html;
     const keys = detail.section_keys || {};
     if (!html) return;
@@ -2621,7 +2630,7 @@
   // applies in ``_build_kanban_columns`` (apps/web/views_list_context.py) but
   // re-runs in pure DOM after every filter pass.
   function recomputeKanbanSubstatus() {
-    document.querySelectorAll(".kanban-column").forEach((body) => {
+    document.querySelectorAll(".kanban-column:not([data-vboard-col])").forEach((body) => {
       const status = body.dataset.status;
       if (!status) return;
       // The substatus row sits in the column header (sibling of the
@@ -3380,7 +3389,9 @@
   // card`` deliberately excludes other ``data-task-id`` carriers — the
   // list-view ``<a data-task-id>`` rows, table ``<tr data-task-id>``,
   // and activity rows (which use ``data-activity-for-task``).
-  const KANBAN_CARD = (id) => `[data-kanban-card][data-task-id="${id}"]`;
+  // ``:not([data-vcard])``: a JSON board's cards (ADR 0039) are rebuilt
+  // from its model, never swapped for server HTML.
+  const KANBAN_CARD = (id) => `[data-kanban-card][data-task-id="${id}"]:not([data-vcard])`;
 
   function applyCardReplace(taskId, cardHtml) {
     if (!cardHtml) return;
@@ -3413,7 +3424,7 @@
         `[data-kanban-lane="${window.CSS && CSS.escape ? CSS.escape(key) : key}"] ` +
           `.kanban-column[data-status="${newStatus}"]`,
       );
-    if (!sliced) return document.querySelector(`.kanban-column[data-status="${newStatus}"]`);
+    if (!sliced) return document.querySelector(`.kanban-column[data-status="${newStatus}"]:not([data-vboard-col])`);
     const lane = staleCard && staleCard.closest("[data-kanban-lane]");
     if (lane) return pick(lane.dataset.kanbanLane);
     // No card on the board to read the lane off — a peer's event for work
@@ -3677,6 +3688,8 @@
       if (listPanelRefetchTimer) clearTimeout(listPanelRefetchTimer);
       listPanelRefetchTimer = setTimeout(() => {
         document.querySelectorAll('[data-panel-slot="list"]').forEach((slot) => {
+          // A JSON list (ADR 0039) patches its own model from the event.
+          if (slot.querySelector("[data-vlist]")) return;
           const url = new URL(window.location.href);
           url.searchParams.set("panel", "list");
           window.htmx.ajax("GET", url.pathname + url.search, {
@@ -4035,7 +4048,7 @@
       // Kanban — append the card to its status column.
       if (data.html_kanban && data.status) {
         const col = document.getElementById("kanban-col-" + data.status);
-        if (col) {
+        if (col && !col.hasAttribute("data-vboard-col")) {
           col.insertAdjacentHTML("beforeend", data.html_kanban);
           const card = col.lastElementChild;
           if (card && window.htmx) window.htmx.process(card);
@@ -5443,6 +5456,10 @@
   }
 
   function sectionIds(section) {
+    // A JSON list (ADR 0039) renders only the rows in view; its model
+    // knows the whole section.
+    const modelIds = window.ActaTaskTable && window.ActaTaskTable.sectionIds(section);
+    if (modelIds) return modelIds;
     const ids = [];
     section.querySelectorAll(".acta-listrow[data-task-id]").forEach((row) => {
       if (!rowFilteredOut(row)) ids.push(rowTaskId(row));

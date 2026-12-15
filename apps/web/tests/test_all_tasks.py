@@ -723,9 +723,11 @@ class TestShowBacklogKanbanPartial:
         # Exactly what the toggle fires: HTMX partial, view=kanban, show_backlog 0+1.
         url = reverse("web:all_tasks") + "?view=kanban&show_backlog=0&show_backlog=1"
         resp = client.get(url, HTTP_HX_REQUEST="true")
-        body = resp.content.decode()
         assert resp.status_code == 200
-        assert "ZZBacklogKanban" in body, "planned task missing from kanban partial"
+        # The board's cards come from the JSON rows of the same URL (ADR 0039).
+        rows = client.get(url + "&panel=rows").json()
+        titles = [row[rows["cols"].index("title")] for row in rows["rows"]]
+        assert "ZZBacklogKanban" in titles, "planned task missing from the board's rows"
         # The Planned column should be present (not hidden) when backlog shown.
         cols = {c["key"] for c in resp.context["columns"]} if resp.context else set()
         assert Task.STATUS_PLANNED in cols

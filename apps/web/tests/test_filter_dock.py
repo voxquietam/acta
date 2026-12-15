@@ -172,10 +172,13 @@ class TestMilestoneRowAttribute:
         committed = TaskFactory(project=project, reporter=user, milestone=milestone)
         client.force_login(user)
 
-        body = client.get("/tasks/?view=list").content.decode()
+        loose = TaskFactory(project=project, reporter=user)
 
-        assert f'data-milestone-id="{milestone.id}"' in body
-        # One attribute, not one per row: a board where nothing is
-        # committed must not pay for the axis at all.
-        assert body.count("data-milestone-id") == 1
-        assert committed.title in body
+        # The list renders from JSON rows (ADR 0039); the client turns the
+        # ``milestone`` column into the record's ``milestoneId`` only when set.
+        payload = client.get("/tasks/?view=list&panel=rows").json()
+        column = payload["cols"].index("milestone")
+        by_id = {row[0]: row[column] for row in payload["rows"]}
+
+        assert by_id[committed.id] == milestone.id
+        assert by_id[loose.id] is None

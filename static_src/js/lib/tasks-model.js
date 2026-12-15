@@ -19,10 +19,11 @@
 /** Payload shape this client understands (``PAYLOAD_VERSION`` on the server). */
 export const PAYLOAD_VERSION = 1;
 
-const FLAG_ARCHIVED = 1;
-const FLAG_RECURRING = 2;
-const FLAG_BLOCKED = 4;
-const FLAG_BLOCKING = 8;
+export const FLAG_ARCHIVED = 1;
+export const FLAG_RECURRING = 2;
+export const FLAG_BLOCKED = 4;
+export const FLAG_BLOCKING = 8;
+export const FLAG_SIZE_AGENT = 16;
 
 /** Workflow rank used by the status sort, as ``status_sort_rank`` on the server. */
 const STATUS_SORT_RANK = {
@@ -237,7 +238,7 @@ export function icon(sprite, name, cls) {
   return `<svg class="${esc(cls)}" viewBox="0 0 24 24" aria-hidden="true"><use href="${esc(sprite)}#lu-${esc(name)}"/></svg>`;
 }
 
-const PRIORITY_ICONS = { 1: "chevrons-up", 2: "chevron-up", 3: "minus", 4: "chevron-down" };
+export const PRIORITY_ICONS = { 1: "chevrons-up", 2: "chevron-up", 3: "minus", 4: "chevron-down" };
 
 /**
  * Render one table row, the twin of ``templates/web/projects/_table_row.html``.

@@ -8,6 +8,11 @@
  * On a 3000-task workspace that is ~100 rows instead of 3000, and the
  * page HTML no longer carries the rows at all.
  *
+ * The same payload feeds the All Tasks list (``task_list_view.js``) and
+ * board (``task_board_view.js``); this entry mounts all three kinds and
+ * exposes them as ``window.ActaTaskTable``. The model half they share is
+ * ``task_surface.js``.
+ *
  * Filter, sort and selection rules stay where they were, in acta.js:
  * acta.js hands them in through ``ActaTaskTable.configure`` and calls
  * back in when the filter form, the sort header or the live stream
@@ -19,37 +24,15 @@
  */
 
 import { computeWindow, sameWindow } from "./lib/virtual.js";
-import { decodePayload, mergeLookups, renderRow, sortRecords } from "./lib/tasks-model.js";
+import { renderRow } from "./lib/tasks-model.js";
+import { TaskSurface, hooks, readConfig, surfaces } from "./task_surface.js";
+import { VirtualList } from "./task_list_view.js";
+import { TaskBoard } from "./task_board_view.js";
 
 /** Rows rendered before the row height is known. */
 const FIRST_PAINT_ROWS = 40;
 /** Viewport assumed while the panel is hidden (zero height). */
 const HIDDEN_VIEWPORT = 1200;
-/** Live-event ids are collected this long, then fetched in one request. */
-const PATCH_DEBOUNCE_MS = 60;
-/** Most ids one patch request asks for; the server caps at 500. */
-const PATCH_MAX_IDS = 400;
-
-const hooks = {
-  matcher: () => null,
-  compare: null,
-  selected: () => new Set(),
-};
-
-const tables = new Set();
-
-/**
- * Build the ``?panel=rows`` URL for the page currently in the address bar.
- *
- * @param {Object<string, string>} [extra] More query parameters.
- * @returns {string} Path and query.
- */
-function rowsUrl(extra) {
-  const url = new URL(window.location.href);
-  url.searchParams.set("panel", "rows");
-  Object.entries(extra || {}).forEach(([k, v]) => url.searchParams.set(k, v));
-  return url.pathname + url.search;
-}
 
 /**
  * Parse a block of ``<tr>`` HTML into row elements.
@@ -64,29 +47,19 @@ function parseRows(html) {
 }
 
 /** One virtualised table body and its model. */
-class VirtualTable {
+class VirtualTable extends TaskSurface {
   /**
    * @param {HTMLTableSectionElement} tbody The ``tbody[data-vtable]``.
    */
   constructor(tbody) {
+    super(tbody, readConfig(tbody, "#task-table-root"));
     this.tbody = tbody;
     this.table = tbody.closest("table");
     this.scroller = tbody.closest("[data-scroll-target]");
-    const root = tbody.closest("#task-table-root");
-    const cfgEl = root && root.querySelector("script[data-vtable-config]");
-    this.cfg = cfgEl ? JSON.parse(cfgEl.textContent) : { strings: {} };
-    this.lookups = {};
-    this.records = [];
-    this.byId = new Map();
-    this.view = [];
-    this.clauses = null;
     this.rendered = new Map();
     this.rowHeight = 0;
     this.win = null;
     this.frame = 0;
-    this.loaded = false;
-    this.pending = new Set();
-    this.patchTimer = null;
     this.onScroll = () => this.schedule();
     if (this.scroller) {
       this.scroller.addEventListener("scroll", this.onScroll, { passive: true });
@@ -98,64 +71,28 @@ class VirtualTable {
     }
   }
 
-  /** Whether the table is still on the page. */
-  get alive() {
-    return this.tbody.isConnected;
-  }
-
-  /** Stop listening; called once the body has left the page. */
-  destroy() {
-    if (this.scroller) this.scroller.removeEventListener("scroll", this.onScroll);
-    if (this.ro) this.ro.disconnect();
-    tables.delete(this);
-  }
-
-  /**
-   * Fetch the rows and paint the first window.
-   *
-   * @returns {Promise<void>}
-   */
-  async load() {
-    const resp = await fetch(rowsUrl(), { credentials: "same-origin", headers: { Accept: "application/json" } });
-    if (!resp.ok) throw new Error(`rows ${resp.status}`);
-    const payload = await resp.json();
-    if (!this.alive) return;
-    this.records = decodePayload(payload, this.lookups, this.tbody);
-    this.byId = new Map(this.records.map((r) => [r.id, r]));
-    this.serverOrder = this.records.slice();
-    this.loaded = true;
-    this.tbody.textContent = "";
-    this.rendered.clear();
-    this.refilter();
-    if (window.performance && performance.mark) performance.mark("acta:rows-painted");
-  }
-
-  /** Re-run the page's matcher over every record and repaint. */
-  refilter() {
-    const match = hooks.matcher();
-    const ordered = this.clauses && hooks.compare ? sortRecords(this.records, this.clauses, hooks.compare) : this.records;
-    this.view = match ? ordered.filter((r) => match(r)) : ordered.slice();
-    if (this.table) this.table.setAttribute("aria-rowcount", String(this.view.length + 1));
+  /** Repaint the rendered rows' selection state. */
+  repaintSelection() {
     this.win = null;
     this.render(true);
   }
 
-  /**
-   * Sort by ``clauses`` (``[{key, dir}]``); an empty list restores server order.
-   *
-   * @param {{key: string, dir: string}[]} clauses Sort keys.
-   */
-  sort(clauses) {
-    if (!hooks.compare) return;
-    this.clauses = clauses && clauses.length ? clauses : null;
-    if (!this.clauses) this.records = this.serverOrder.slice();
-    else this.records = sortRecords(this.records, this.clauses, hooks.compare);
-    this.refilter();
+  /** Remove the scroll and resize listeners. */
+  teardown() {
+    if (this.scroller) this.scroller.removeEventListener("scroll", this.onScroll);
+    if (this.ro) this.ro.disconnect();
   }
 
-  /** Ids of every row the filters let through, in view order. */
-  visibleIds() {
-    return this.view.map((r) => r.id);
+  /**
+   * Draw the filtered rows from scratch.
+   *
+   * @param {boolean} _structural Always a full window pass for the table.
+   */
+  repaint(_structural) {
+    if (this.table) this.table.setAttribute("aria-rowcount", String(this.view.length + 1));
+    if (!this.rendered.size && this.tbody.firstChild) this.tbody.textContent = "";
+    this.win = null;
+    this.render(true);
   }
 
   /** Coalesce scroll ticks into one window pass per frame. */
@@ -314,118 +251,59 @@ class VirtualTable {
     }
     this.rendered = new Map(wanted.map((rec) => [rec.id, keep.get(rec.id)]));
   }
+}
 
-  /**
-   * Queue tasks to be refetched and patched into the model.
-   *
-   * @param {number[]} ids Task ids a live event touched.
-   */
-  queuePatch(ids) {
-    ids.forEach((id) => this.pending.add(Number(id)));
-    if (this.patchTimer) clearTimeout(this.patchTimer);
-    this.patchTimer = setTimeout(() => this.flushPatch(), PATCH_DEBOUNCE_MS);
-  }
+/** Host selector and surface class of every JSON surface kind. */
+const KINDS = [
+  ["tbody[data-vtable]", (el) => new VirtualTable(el)],
+  ["[data-vlist]", (el) => new VirtualList(el)],
+  ["[data-vboard]", (el) => new TaskBoard(el)],
+];
+const HOSTS = KINDS.map((kind) => kind[0]).join(", ");
 
-  /**
-   * Fetch the queued tasks through the page's filters and patch them in.
-   *
-   * A task that comes back is updated or added; one that does not has
-   * left the server-side scope (archived, moved, deleted) and is dropped.
-   *
-   * @returns {Promise<void>}
-   */
-  async flushPatch() {
-    this.patchTimer = null;
-    if (!this.loaded || !this.pending.size) return;
-    const ids = [...this.pending].slice(0, PATCH_MAX_IDS);
-    ids.forEach((id) => this.pending.delete(id));
-    let payload;
-    try {
-      const resp = await fetch(rowsUrl({ ids: ids.join(",") }), { credentials: "same-origin" });
-      if (!resp.ok) return;
-      payload = await resp.json();
-    } catch (_) {
-      return;
-    }
-    if (!this.alive) return;
-    this.apply(payload, ids);
-    if (this.pending.size) this.queuePatch([]);
-  }
+/**
+ * Find the surface a DOM node belongs to: the host itself, its closest
+ * host ancestor, or the first host inside it.
+ *
+ * @param {Element|null} el Any element.
+ * @returns {TaskSurface|null} The surface, or null.
+ */
+function surfaceFor(el) {
+  if (!el || !el.matches) return null;
+  const host = el.matches(HOSTS) ? el : el.closest(HOSTS) || el.querySelector(HOSTS);
+  return host && host.__vsurface ? host.__vsurface : null;
+}
 
-  /**
-   * Apply a partial payload: upsert what came back, drop what did not.
-   *
-   * @param {object} payload Parsed ``?panel=rows&ids=`` JSON.
-   * @param {number[]} asked The ids that were asked for.
-   */
-  apply(payload, asked) {
-    mergeLookups(this.lookups, payload);
-    const incoming = decodePayload(payload, this.lookups, this.tbody);
-    const got = new Set(incoming.map((r) => r.id));
-    const gone = new Set(asked.filter((id) => !got.has(id)));
-    const replace = (list) => {
-      const out = [];
-      list.forEach((rec) => {
-        if (gone.has(rec.id)) return;
-        const next = incoming.find((r) => r.id === rec.id);
-        out.push(next ? Object.assign(next, { version: rec.version + 1 }) : rec);
+/** Drop surfaces whose host has left the page. */
+function prune() {
+  surfaces.forEach((s) => {
+    if (!s.alive) s.destroy();
+  });
+}
+
+/** Mount every unmounted surface host on the page. */
+function mountAll() {
+  prune();
+  KINDS.forEach(([selector, make]) => {
+    document.querySelectorAll(selector).forEach((host) => {
+      if (host.__vsurface) return;
+      const surface = make(host);
+      host.__vsurface = surface;
+      surfaces.add(surface);
+      surface.load().catch(() => {
+        if (window.actaToast) window.actaToast("Could not load the task list. Reload the page to try again.", "error");
       });
-      return out;
-    };
-    const added = incoming.filter((r) => !this.byId.has(r.id));
-    this.records = replace(this.records).concat(added);
-    this.serverOrder = replace(this.serverOrder).concat(added);
-    this.byId = new Map(this.records.map((r) => [r.id, r]));
-    if (this.clauses && hooks.compare) {
-      this.records = sortRecords(this.records, this.clauses, hooks.compare);
-    } else if (added.length && hooks.compare && this.cfg.defaultOrder) {
-      this.serverOrder = sortRecords(this.serverOrder, this.cfg.defaultOrder, hooks.compare);
-      this.records = this.serverOrder.slice();
-    }
-    this.refilter();
-  }
-
-  /**
-   * Drop tasks from the model at once (a delete needs no round-trip).
-   *
-   * @param {number[]} ids Task ids.
-   */
-  remove(ids) {
-    const drop = new Set(ids.map(Number));
-    this.records = this.records.filter((r) => !drop.has(r.id));
-    this.serverOrder = this.serverOrder.filter((r) => !drop.has(r.id));
-    drop.forEach((id) => this.byId.delete(id));
-    this.refilter();
-  }
+    });
+  });
 }
 
 /**
- * Find the table a DOM node belongs to.
+ * Run ``fn`` on every live surface.
  *
- * @param {Element|null} el Any element inside (or the body itself).
- * @returns {VirtualTable|null} The table, or null.
+ * @param {function(TaskSurface): void} fn Callback.
  */
-function tableFor(el) {
-  if (!el) return null;
-  const tbody = el.matches && el.matches("tbody[data-vtable]") ? el : el.querySelector && el.querySelector("tbody[data-vtable]");
-  const host = tbody || (el.closest && el.closest("tbody[data-vtable]"));
-  return host && host.__vtable ? host.__vtable : null;
-}
-
-/** Mount every unmounted ``tbody[data-vtable]`` on the page. */
-function mountAll() {
-  tables.forEach((t) => {
-    if (!t.alive) t.destroy();
-  });
-  document.querySelectorAll("tbody[data-vtable]").forEach((tbody) => {
-    if (tbody.__vtable) return;
-    const table = new VirtualTable(tbody);
-    tbody.__vtable = table;
-    tables.add(table);
-    table.load().catch(() => {
-      if (window.actaToast) window.actaToast("Could not load the task list. Reload the page to try again.", "error");
-    });
-  });
+function each(fn) {
+  surfaces.forEach((s) => (s.alive ? fn(s) : s.destroy()));
 }
 
 const api = {
@@ -440,19 +318,36 @@ const api = {
     Object.assign(hooks, opts);
   },
   mountAll,
-  tableFor,
-  /** Re-filter every table (the filter form changed). */
+  surfaceFor,
+  /** Kept for callers written against the table alone. */
+  tableFor: surfaceFor,
+  /** Re-filter every surface (the filter form changed). */
   refilterAll() {
-    tables.forEach((t) => (t.alive ? t.refilter() : t.destroy()));
+    each((s) => s.refilter());
   },
-  /** Repaint selection on the rendered rows of every table. */
+  /** Repaint selection on the rendered rows of every surface. */
   repaintAll() {
-    tables.forEach((t) => {
-      if (t.alive && t.loaded) {
-        t.win = null;
-        t.render(true);
-      }
+    each((s) => {
+      if (s.loaded) s.repaintSelection();
     });
+  },
+  /**
+   * Ids of the tasks a list section holds, filters applied.
+   *
+   * @param {Element} section A ``[data-list-section]`` of a JSON list.
+   * @returns {number[]|null} The ids, or null for a server-rendered section.
+   */
+  sectionIds(section) {
+    const surface = surfaceFor(section);
+    return surface && surface.sectionIds ? surface.sectionIds(section.dataset.sectionKey) : null;
+  },
+  /**
+   * Refetch tasks on every surface (a create or a drop the page made).
+   *
+   * @param {number[]} ids Task ids.
+   */
+  patch(ids) {
+    each((s) => s.queuePatch(ids));
   },
   /**
    * React to a live task event.
@@ -463,18 +358,15 @@ const api = {
   onTaskEvent(name, data) {
     const id = Number(data && data.target_id);
     if (!id) return;
-    tables.forEach((t) => {
-      if (!t.alive) {
-        t.destroy();
-        return;
-      }
-      if (name === "task.deleted") t.remove([id]);
-      else t.queuePatch([id]);
+    each((s) => {
+      if (name === "task.deleted") s.remove([id]);
+      else s.queuePatch([id]);
     });
   },
-  /** Whether any virtual table is on the page. */
+  /** Whether any JSON surface is on the page. */
   get active() {
-    return tables.size > 0;
+    prune();
+    return surfaces.size > 0;
   },
 };
 

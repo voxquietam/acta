@@ -990,7 +990,15 @@ def _wip_context(workspace):
     return mode, limits, over_by_status
 
 
-def _build_kanban_columns(tasks, today=None, wip_mode=None, wip_limits=None, over_by_status=None, hide_statuses=None):
+def _build_kanban_columns(
+    tasks,
+    today=None,
+    wip_mode=None,
+    wip_limits=None,
+    over_by_status=None,
+    hide_statuses=None,
+    counts=None,
+):
     """Build the kanban column dicts from an already-materialised task
     list — single pass over ``tasks`` bucketing by status and
     accumulating per-column substatus stats (``overdue_count``,
@@ -1020,6 +1028,10 @@ def _build_kanban_columns(tasks, today=None, wip_mode=None, wip_limits=None, ove
         wip_mode: ``"column"`` / ``"personal"`` / ``None``.
         wip_limits: ``{status_key: max}`` for column mode.
         over_by_status: ``{status_key: {user_id: count}}`` for personal mode.
+        hide_statuses: Statuses the workspace retired; they get no column.
+        counts: ``{status_key: count}`` for a board whose cards arrive as
+            JSON (ADR 0039). The columns are then built empty, sized by
+            these counts, and the client fills in cards and header stats.
     """
     wip_limits = wip_limits or {}
     over_by_status = over_by_status or {}
@@ -1072,7 +1084,7 @@ def _build_kanban_columns(tasks, today=None, wip_mode=None, wip_limits=None, ove
     for status in Task.KANBAN_STATUS_VALUES:
         if status in hide_statuses:
             continue
-        count = len(buckets[status])
+        count = counts.get(status, 0) if counts is not None else len(buckets[status])
         limit = _limit_for(status) if is_column else 0
         over_members = over_by_status.get(status, {}) if is_personal else {}
         columns.append(
@@ -1080,6 +1092,7 @@ def _build_kanban_columns(tasks, today=None, wip_mode=None, wip_limits=None, ove
                 "key": status,
                 "label": Task.STATUS_LABELS[status],
                 "tasks": buckets[status],
+                "count": count,
                 "overdue_count": overdue[status],
                 "active_avatars": list(avatars[status].values()),
                 "done_this_week": done_this_week if status == Task.STATUS_DONE else 0,

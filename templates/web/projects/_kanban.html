@@ -48,8 +48,15 @@ which emptied that board completely.
 {% if lanes %}
 {% include "web/projects/_kanban_lanes.html" %}
 {% else %}
-<div data-scroll-wrap class="relative flex-1 min-h-0">
-<div id="kanban" data-scroll-target data-scroll-axis="x" class="flex gap-3 overflow-x-auto pb-3 scrollbar-none h-full">
+<div data-scroll-wrap class="relative flex-1 min-h-0"{% if vboard %} data-vboard-root{% endif %}>
+{% comment %}
+``vboard``: the cards come from the JSON rows (ADR 0039) and are built in
+the browser by ``static_src/js/task_board_view.js``, a screenful per column
+at a time; the column counts and header stats are filled in from the same
+model.
+{% endcomment %}
+{% if vboard %}{% task_board_config %}{% endif %}
+<div id="kanban" data-scroll-target data-scroll-axis="x"{% if vboard %} data-vboard{% endif %} class="flex gap-3 overflow-x-auto pb-3 scrollbar-none h-full">
   {% for col in columns %}
   {% comment %}
   Each column is collapsible: click the header toggles between full
@@ -107,7 +114,7 @@ which emptied that board completely.
         span so the drag handler updates it live without wiping ``/ limit``.
         {% endcomment %}
         <span class="ml-auto shrink-0 font-mono text-[11px] px-1 {% if col.over_limit %}text-rose-300{% else %}text-subtle-foreground{% endif %}">
-          <span data-column-count class="{% if col.over_limit %}text-rose-400 font-semibold{% endif %}">{{ col.tasks|length }}</span>{% if col.limit %}<span class="text-placeholder-foreground"> / {{ col.limit }}</span>{% endif %}
+          <span data-column-count class="{% if col.over_limit %}text-rose-400 font-semibold{% endif %}">{{ col.count }}</span>{% if col.limit %}<span class="text-placeholder-foreground"> / {{ col.limit }}</span>{% endif %}
         </span>
         {# Add new task in this column — pre-fills project + status. #}
         <button type="button"
@@ -216,7 +223,7 @@ which emptied that board completely.
               {% elif col.key == 'in-review' %}shadow-[inset_3px_0_0_0_rgb(245_158_11)]
               {% elif col.key == 'done' %}shadow-[inset_3px_0_0_0_rgb(16_185_129)]{% endif %}">
       <div class="flex flex-col items-center gap-2 py-1">
-        <span class="font-mono text-[13px] font-bold text-foreground" data-column-count>{{ col.tasks|length }}</span>
+        <span class="font-mono text-[13px] font-bold text-foreground" data-column-count>{{ col.count }}</span>
         <span class="font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground whitespace-nowrap"
               style="writing-mode: vertical-rl; transform: rotate(180deg);">
           {{ col.label }}
@@ -233,15 +240,17 @@ which emptied that board completely.
     {% endcomment %}
     <div id="kanban-col-{{ col.key }}"
          class="flex-1 min-h-0 overflow-y-auto p-2 space-y-2 kanban-column scrollbar-none"
-         data-status="{{ col.key }}"
+         data-status="{{ col.key }}"{% if vboard %} data-vboard-col{% endif %}
          x-show="!$store.kanban.isCollapsed('{{ col.key }}')"
          x-cloak>
       <div class="empty-placeholder text-xs text-placeholder-foreground italic px-2 py-3 text-center">
         {% trans "empty" %}
       </div>
+      {% if not vboard %}
       {% for task in col.tasks %}
       {% include "web/projects/_task_card.html" with task=task %}
       {% endfor %}
+      {% endif %}
     </div>
   </div>
   {% endfor %}

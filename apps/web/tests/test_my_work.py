@@ -34,9 +34,22 @@ def setup(db):
     return ws.owner, project
 
 
-def _deadline_sections(resp):
-    """Return the deadline-axis sections list from a My Work response."""
-    return resp.context["list_sections_by_axis"]["deadline"]
+def _deadline_sections(client, **params):
+    """Return the server-grouped deadline sections of My Work.
+
+    The page groups its JSON rows in the browser (ADR 0039); the
+    ``?axis_only=`` fragment still groups server-side with the same
+    ``group_tasks`` the client mirrors, so the bucketing is asserted there.
+    """
+    resp = client.get(reverse("web:my_work"), {"axis_only": "deadline", **params})
+    return resp.context["sections"]
+
+
+def _row_titles(client, **params):
+    """Return the titles in My Work's JSON rows (``?panel=rows``)."""
+    payload = client.get(reverse("web:my_work"), {"panel": "rows", **params}).json()
+    title = payload["cols"].index("title")
+    return [row[title] for row in payload["rows"]]
 
 
 def _section(sections, key):
@@ -73,12 +86,8 @@ class TestMyWorkScope:
         other_user = WorkspaceFactory().owner
         TaskFactory(project=project, reporter=user, assignee=other_user, title="Theirs")
         client.force_login(user)
-        resp = client.get(reverse("web:my_work"))
-        assert resp.status_code == 200
-        body = resp.content.decode()
-        assert "Mine" in body
-        assert "Unassigned" not in body
-        assert "Theirs" not in body
+        assert client.get(reverse("web:my_work")).status_code == 200
+        assert _row_titles(client) == ["Mine"]
 
     def test_scoped_to_active_workspace(self, client, db):
         """My Work shows assigned tasks in the active workspace only;
@@ -219,8 +228,7 @@ class TestMyWorkBucketing:
             status=Task.STATUS_TODO,
         )
         client.force_login(user)
-        resp = client.get(reverse("web:my_work"))
-        ctx = _deadline_sections(resp)
+        ctx = _deadline_sections(client)
         assert overdue in _section(ctx, "overdue")["tasks"]
         assert today_task in _section(ctx, "today")["tasks"]
         assert week_task in _section(ctx, "week")["tasks"]
@@ -248,8 +256,7 @@ class TestMyWorkBucketing:
         Task.objects.filter(pk=old.pk).update(updated_at=now - datetime.timedelta(days=10))
         Task.objects.filter(pk=recent.pk).update(updated_at=now - datetime.timedelta(days=1))
         client.force_login(user)
-        resp = client.get(reverse("web:my_work"))
-        ctx = _deadline_sections(resp)
+        ctx = _deadline_sections(client)
         recently = _section(ctx, "recently_done")["tasks"]
         recent_titles = {t.title for t in recently}
         assert "recent_done" in recent_titles
@@ -276,8 +283,7 @@ class TestMyWorkBucketing:
             status=Task.STATUS_TODO,
         )
         client.force_login(user)
-        resp = client.get(reverse("web:my_work"), {"status": "to-do"})
-        ctx = _deadline_sections(resp)
+        ctx = _deadline_sections(client, status="to-do")
         recently = {t.title for t in _section(ctx, "recently_done")["tasks"]}
         assert "recent_done" not in recently
 
@@ -295,8 +301,7 @@ class TestMyWorkBucketing:
             due_date=today - datetime.timedelta(days=2),
         )
         client.force_login(user)
-        resp = client.get(reverse("web:my_work"))
-        ctx = _deadline_sections(resp)
+        ctx = _deadline_sections(client)
         overdue_titles = {t.title for t in _section_or_empty(ctx, "overdue")["tasks"]}
         assert "done_old_due" not in overdue_titles
         assert done_old_due in _section(ctx, "recently_done")["tasks"]
@@ -376,7 +381,8 @@ class TestEveryOfferedAxisGroups:
         client.force_login(user)
         resp = client.get("/my-work/", {"axis": "epic"})
         assert resp.context["list_axis"] == "epic"
-        sections = resp.context["list_sections_by_axis"]["epic"]
+        assert "epic" in [option["key"] for option in resp.context["list_axis_options"]]
+        sections = client.get("/my-work/", {"axis_only": "epic"}).context["sections"]
         assert [s["label"] for s in sections if s["tasks"]] == ["Billing"]
 
     def test_every_key_the_picker_offers_has_sections(self, client, setup):
@@ -384,5 +390,7 @@ class TestEveryOfferedAxisGroups:
         TaskFactory(project=project, assignee=user)
         client.force_login(user)
         resp = client.get("/my-work/")
-        offered = {option["key"] for option in resp.context["list_axis_options"]}
-        assert offered <= set(resp.context["list_sections_by_axis"])
+        offered = [option["key"] for option in resp.context["list_axis_options"]]
+        for key in offered:
+            sections = client.get("/my-work/", {"axis_only": key}).context["sections"]
+            assert any(section["tasks"] for section in sections), key

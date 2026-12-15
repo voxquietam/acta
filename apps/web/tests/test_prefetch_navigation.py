@@ -9,7 +9,8 @@ that relies on:
   page, so ``select: #app-content`` finds the element to swap.
 * A modal prefetch gets the same modal fragment the click would get.
 * A modal prefetch does not switch the active workspace.
-* All Tasks opts out of hover prefetch with ``data-preload="off"``.
+* Every sidebar page is prefetched, All Tasks included now that it
+  renders from JSON rows (ADR 0039).
 
 See docs/decisions/0024-client-history-navigation.md, "Prefetch on intent".
 """
@@ -80,17 +81,14 @@ class TestPagePrefetch:
         assert 'id="app-content"' in body
         assert "<title>" in body
 
-    def test_all_tasks_link_opts_out(self, client, member):
-        """Only the All Tasks rail link carries ``data-preload="off"``."""
+    def test_no_rail_link_opts_out(self, client, member):
+        """All Tasks renders from JSON (ADR 0039), so it is prefetched too."""
         user, ws, _project, _task = member
         client.force_login(user)
         body = client.get(reverse("web:inbox")).content.decode()
-        all_tasks = f"/{ws.slug}/tasks/"
         links = _sidebar_links(body)
-        opted_out = [tag for tag in links if 'data-preload="off"' in tag]
-        assert len(opted_out) == 1
-        assert f'href="{all_tasks}"' in opted_out[0]
-        assert len(links) > 1
+        assert any(f'href="/{ws.slug}/tasks/"' in tag for tag in links)
+        assert not [tag for tag in links if 'data-preload="off"' in tag]
 
 
 @pytest.mark.django_db

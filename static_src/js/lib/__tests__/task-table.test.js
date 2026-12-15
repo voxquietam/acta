@@ -141,3 +141,61 @@ describe("ActaTaskTable", () => {
     expect(tbody.textContent).toContain("No tasks.");
   });
 });
+
+describe("JSON list and board surfaces", () => {
+  it("groups the list in the browser and switches axis without a request", async () => {
+    document.body.innerHTML = `
+      <div data-vlist-root>
+        <script type="application/json" data-vtable-config>${JSON.stringify({
+          ...CONFIG,
+          axis: "status",
+          statusOrder: ["to-do", "done"],
+          strings: { noDeadline: "No deadline", emptyTitle: "Nothing" },
+        })}</script>
+        <button data-vlist-axis="status"></button><button data-vlist-axis="deadline"></button>
+        <div data-scroll-target><div data-vlist></div></div>
+      </div>`;
+    responses.push(() => payload([row(1, "done"), row(2), row(3)]));
+    api.mountAll();
+    await flush();
+    const host = document.querySelector("[data-vlist]");
+    const list = api.surfaceFor(host);
+    expect([...host.querySelectorAll("[data-list-section]")].map((s) => s.dataset.sectionKey)).toEqual(["to-do", "done"]);
+    expect(list.visibleIds()).toEqual([2, 3, 1]);
+    expect(api.sectionIds(host.querySelector('[data-section-key="done"]'))).toEqual([1]);
+    document.querySelector('[data-vlist-axis="deadline"]').click();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(window.location.search).toContain("axis=deadline");
+    expect([...host.querySelectorAll("[data-list-section]")].map((s) => s.dataset.sectionKey)).toEqual(["no_deadline"]);
+    api.configure({ matcher: () => () => false });
+    api.refilterAll();
+    expect(host.textContent).toContain("Nothing");
+  });
+
+  it("buckets board cards into their columns, a page at a time", async () => {
+    document.body.innerHTML = `
+      <div data-vboard-root>
+        <script type="application/json" data-vtable-config>${JSON.stringify({ ...CONFIG, statusOrder: ["to-do", "done"] })}</script>
+        <div id="kanban" data-vboard>
+          <div data-kanban-column="to-do"><span data-column-count>0</span>
+            <div class="kanban-column" data-vboard-col data-status="to-do"><div class="empty-placeholder"></div></div></div>
+          <div data-kanban-column="done"><span data-column-count>0</span>
+            <div class="kanban-column" data-vboard-col data-status="done"><div class="empty-placeholder"></div></div></div>
+        </div>
+      </div>`;
+    responses.push(() => payload([...Array.from({ length: 45 }, (_, i) => row(i + 1)), row(100, "done")]));
+    api.mountAll();
+    await flush();
+    const todo = document.querySelector('[data-status="to-do"]');
+    expect(todo.querySelectorAll("[data-vcard]").length).toBe(30);
+    expect(document.querySelector('[data-kanban-column="to-do"] [data-column-count]').textContent).toBe("45");
+    expect(document.querySelector('[data-status="done"] [data-vcard]').dataset.taskId).toBe("100");
+    responses.push(() => payload([row(5, "done")]));
+    api.onTaskEvent("task.status_changed", { target_id: 5 });
+    await new Promise((res) => setTimeout(res, 80));
+    await flush();
+    expect(document.querySelector('[data-kanban-column="done"] [data-column-count]').textContent).toBe("2");
+    expect(document.querySelectorAll('[data-task-id="5"]').length).toBe(1);
+    expect(document.querySelector('[data-task-id="5"]').closest(".kanban-column").dataset.status).toBe("done");
+  });
+});

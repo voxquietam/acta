@@ -928,3 +928,33 @@ def task_table_config(context):
     from apps.web.task_rows import table_config_script
 
     return table_config_script(context)
+
+
+@register.simple_tag(takes_context=True)
+def task_list_config(context):
+    """Print the JSON list view's config script (ADR 0039).
+
+    Args:
+        context: Template context of ``_list_panel.html``.
+
+    Returns:
+        Safe ``<script type="application/json" data-vtable-config>`` markup.
+    """
+    from apps.web.task_rows import config_script, list_config
+
+    return config_script(list_config(context))
+
+
+@register.simple_tag(takes_context=True)
+def task_board_config(context):
+    """Print the JSON board's config script (ADR 0039).
+
+    Args:
+        context: Template context of ``_kanban.html``.
+
+    Returns:
+        Safe ``<script type="application/json" data-vtable-config>`` markup.
+    """
+    from apps.web.task_rows import board_config, config_script
+
+    return config_script(board_config(context))
