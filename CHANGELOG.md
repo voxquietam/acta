@@ -9,6 +9,8 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ## [Unreleased]
 
+## [1.0.3] — 2026-12-15
+
 ### Fixed
 
 - **A kanban card can be dragged again after its first move.** The drop
