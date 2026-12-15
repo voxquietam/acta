@@ -350,6 +350,17 @@ const api = {
     each((s) => s.queuePatch(ids));
   },
   /**
+   * Take a change the page made as done until the refetch confirms it.
+   *
+   * @param {number[]} ids Task ids.
+   * @param {object} fields Task fields, e.g. ``{status: "done"}``.
+   */
+  assume(ids, fields) {
+    each((s) => {
+      if (s.loaded) s.assume(ids, fields);
+    });
+  },
+  /**
    * React to a live task event.
    *
    * @param {string} name Event name, e.g. ``task.status_changed``.

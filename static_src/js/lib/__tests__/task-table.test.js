@@ -198,6 +198,33 @@ describe("JSON list and board surfaces", () => {
     expect(document.querySelectorAll('[data-task-id="5"]').length).toBe(1);
     expect(document.querySelector('[data-task-id="5"]').closest(".kanban-column").dataset.status).toBe("done");
   });
+
+  it("keeps a dropped card in its new column while the refetch is in flight", async () => {
+    document.body.innerHTML = `
+      <div data-vboard-root>
+        <script type="application/json" data-vtable-config>${JSON.stringify({ ...CONFIG, statusOrder: ["to-do", "done"] })}</script>
+        <div id="kanban" data-vboard>
+          <div data-kanban-column="to-do"><span data-column-count>0</span>
+            <div class="kanban-column" data-vboard-col data-status="to-do"><div class="empty-placeholder"></div></div></div>
+          <div data-kanban-column="done"><span data-column-count>0</span>
+            <div class="kanban-column" data-vboard-col data-status="done"><div class="empty-placeholder"></div></div></div>
+        </div>
+      </div>`;
+    responses.push(() => payload([row(1), row(2)]));
+    api.mountAll();
+    await flush();
+    const todo = document.querySelector('[data-status="to-do"]');
+    const done = document.querySelector('[data-status="done"]');
+    done.appendChild(todo.querySelector('[data-task-id="1"]'));
+    api.assume([1], { status: "done" });
+    api.refilterAll();
+    expect(done.querySelectorAll('[data-task-id="1"]').length).toBe(1);
+    expect(todo.querySelector('[data-task-id="1"]')).toBeNull();
+    expect(document.querySelector('[data-kanban-column="done"] [data-column-count]').textContent).toBe("1");
+    api.assume([1], { status: "to-do" });
+    expect(todo.querySelectorAll('[data-task-id="1"]').length).toBe(1);
+    expect(done.querySelector('[data-task-id="1"]')).toBeNull();
+  });
 });
 
 describe("rowsUrl", () => {

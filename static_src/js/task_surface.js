@@ -8,7 +8,7 @@
  * ``repaint`` and cleans up its listeners in ``teardown``.
  */
 
-import { decodePayload, mergeLookups, sortRecords } from "./lib/tasks-model.js";
+import { datasetFor, decodePayload, mergeLookups, sortRecords } from "./lib/tasks-model.js";
 
 /** Live-event ids are collected this long, then fetched in one request. */
 const PATCH_DEBOUNCE_MS = 60;
@@ -263,6 +263,30 @@ export class TaskSurface {
       this.records = this.serverOrder.slice();
     }
     this.refilter();
+  }
+
+  /**
+   * Write a change the page made into the model before the server confirms it.
+   *
+   * A kanban drop moves the card in the DOM; until the refetch lands, any
+   * repaint (a filter pass, a live event) would bucket the card by its old
+   * status and flash it back into the column it left. The refetch then
+   * overwrites the record with the server's truth.
+   *
+   * @param {number[]} ids Task ids.
+   * @param {object} fields Task fields to overwrite, e.g. ``{status: "done"}``.
+   */
+  assume(ids, fields) {
+    let changed = false;
+    ids.forEach((id) => {
+      const rec = this.byId.get(Number(id));
+      if (!rec) return;
+      Object.assign(rec.task, fields);
+      rec.dataset = datasetFor(rec.task, this.lookups);
+      rec.version += 1;
+      changed = true;
+    });
+    if (changed) this.refilter();
   }
 
   /**

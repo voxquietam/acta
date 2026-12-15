@@ -1399,7 +1399,16 @@
     const oldStatus = evt.from.dataset.status;
     const taskId = card.dataset.taskId;
     if (!taskId || !newStatus) return;
+    // A JSON board (ADR 0039) buckets cards by its model, not the DOM:
+    // record the new status at once, or the next repaint flashes the card
+    // back into the column it was dragged out of.
+    const vboard = card.hasAttribute("data-vcard") && window.ActaTaskTable;
+    if (vboard) window.ActaTaskTable.assume([Number(taskId)], { status: newStatus });
     const rollback = () => {
+      if (vboard) {
+        window.ActaTaskTable.assume([Number(taskId)], { status: oldStatus });
+        return;
+      }
       evt.from.insertBefore(card, evt.from.children[evt.oldIndex] || null);
       applyKanbanCardStatusStyle(card, oldStatus);
     };
