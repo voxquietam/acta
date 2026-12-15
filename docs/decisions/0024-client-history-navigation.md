@@ -142,9 +142,9 @@ person shows intent.
   of another workspace switches the active workspace on the server — a
   hover must not), the page already shown, new-tab / download / foreign
   links, anything under `data-preload="off"`, and `Save-Data`
-  connections. All Tasks carries `data-preload="off"` until it renders
-  from JSON (S6): its multi-second render is too costly to spend on a
-  hover.
+  connections. All Tasks is prefetched like any other rail link since
+  its table, list and board render from JSON (ADR 0039): the page is a
+  shell of a few kilobytes.
 
 ### How a prefetched response is used
 

@@ -1,8 +1,8 @@
 # ADR 0039: The task table renders from a JSON model
 
-**Status:** accepted · 2026-12-15 (first surfaces: All Tasks table, project
-table). Supersedes ADR 0032 and revisits the "no JS model" stance of
-ADR 0019 for the task table.
+**Status:** accepted · 2026-12-15 (surfaces: All Tasks table, list and
+board, project table, My Work's grouped list). Supersedes ADR 0032 and
+revisits the "no JS model" stance of ADR 0019 for these task surfaces.
 
 ## Context
 
@@ -106,8 +106,52 @@ Measured with the S0 bench on the same machine, before and after (report:
   server's.
 - A rename of a person or a label reaches open tables on the next panel
   load, not live — no task event carries it.
-- The kanban, list and My Work surfaces still render on the server. They
-  are next in the order (list, board with per-column windows, My Work),
-  after which `_table_row.html` and the HTML row paths can go. All Tasks
-  keeps `data-preload="off"` until then, because a person whose last view
-  was the kanban still gets the heavy page.
+- The project board, the project list and the epic board still render on
+  the server, so `_table_row.html`, `_task_row.html`, `_task_card.html`
+  and the HTML paths of the live events stay for them.
+
+## The list, the board and My Work (same day)
+
+The All Tasks list and board and My Work's grouped list read the same
+`?panel=rows` payload; the payload gained what they group and draw by
+(milestone date and state, cycle state, an "agent-sized" flag). The
+surfaces share their model half — fetch, filter, sort, live patches — in
+`static_src/js/task_surface.js`; `task_table.js` mounts every kind and
+stays `window.ActaTaskTable`.
+
+**The list groups in the browser.** `lib/tasks-list.js` `groupRecords` is
+the twin of `apps/web/grouping.py` — the same eight axes, section order,
+keys, tones, the milestone date and "N past" risk — checked section for
+section against `group_tasks` on the 3000-task bench. Switching axis is a
+regroup, not a request. Every section header is rendered; inside each
+section's `<ul>` only the rows in view are, between two spacers sized
+from the measured row pitch, so the page is as tall as the full list.
+The section "select all" box reads its ids from the model.
+
+**The board pages its columns.** Cards vary in height, so a column
+renders 30 cards and appends the next 30 as it is scrolled near its end;
+nobody scrolls a 900-card column to the bottom. The columns arrive empty
+from the server with counts from one grouped query (`counts=` on
+`_build_kanban_columns`); the client writes the counts and the overdue /
+done-this-week / avatar line from the model. Cards carry `data-vcard`, so
+acta.js's server-card handlers (SSE swaps, create inserts) leave them
+alone; a drop or a live event refetches the card and re-buckets it. A
+board sliced into lanes keeps the server-rendered cards: the lanes are a
+server-side regroup.
+
+**My Work** keeps its focus strip on the server and moves only the list
+behind "Everything else" to JSON (`?panel=rows` on `/my-work/`). The
+`?axis_only=` fragments still answer server-grouped sections.
+
+`renderListRow` and `renderCard` are twins of `_task_row.html` and
+`_task_card.html`, checked structurally against the templates on 75 tasks
+including cycles, milestones, agent sizes and archived work. A card's
+relative time is a port of Django's `timesince` with Django's own unit
+strings.
+
+Measured on the same machine before and after: All Tasks list 2.09 s
+server, 5.9 s to rows on screen, 61,000 nodes → 28 ms, 0.2 s, 1,700
+nodes; board 2.01 s, 4.0 s, 60,000 nodes → 31 ms, 0.24 s, 3,900 nodes;
+My Work 398 ms server → 75 ms. With every All Tasks view light, three
+parallel All Tasks loads take ~0.1 s each and the Inbox stays at ~0.1 s
+beside them.
