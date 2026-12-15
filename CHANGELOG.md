@@ -9,6 +9,8 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ## [Unreleased]
 
+## [1.0.1] — 2026-12-15
+
 ### Fixed
 
 - **Deploy failed at collectstatic.** The trimmed PowerSync worker files
