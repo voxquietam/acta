@@ -453,11 +453,10 @@ quietly swap nothing at all.
 {% endif %}
 
 {% if burndown %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-  (function () {
+  window.actaWithChart(function () {
     const canvas = document.getElementById("milestoneBurndown");
-    if (!canvas || !window.Chart) return;
+    if (!canvas) return;
     // Read the palette off the theme rather than hard-coding it. The
     // scope line used to be drawn in the GRID colour at 18% — the same
     // ink the gridlines are made of — so on the dark theme it was a
@@ -656,7 +655,7 @@ quietly swap nothing at all.
       attributes: true,
       attributeFilter: ["class"],
     });
-  })();
+  });
 </script>
 {% endif %}
 {% endblock %}

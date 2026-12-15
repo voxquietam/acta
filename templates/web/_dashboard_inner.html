@@ -516,7 +516,6 @@ the new range's data; Chart.js / Lucide are loaded once by the outer page.
       if (cfdChart) { cfdChart.data = cfg.data; cfdChart.update(); } else { cfdChart = new Chart(ctx, cfg); }
     }
     function bootChart() {
-      if (typeof Chart === "undefined") { setTimeout(bootChart, 40); return; }
       mountCFD("count");
       root.querySelectorAll(".cfd .toggle button").forEach((b) => {
         b.addEventListener("click", () => {
@@ -525,7 +524,7 @@ the new range's data; Chart.js / Lucide are loaded once by the outer page.
         });
       });
     }
-    bootChart();
+    window.actaWithChart(bootChart);
 
     /* Wire HTMX on the JS-injected matrix cell links (boosted nav into
        the task list — keeps the sidebar mounted like every other

@@ -32,7 +32,6 @@ is swapped into place, so switching scope does not reload the library.
   {% include "web/_insights_inner.html" %}
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
   (function () {
     const draw = () => {
@@ -94,7 +93,7 @@ is swapped into place, so switching scope does not reload the library.
       });
       {% endif %}
     };
-    draw();
+    window.actaWithChart(draw);
     // A number and the block that takes it apart sit on the same page,
     // so the card jumps there rather than pretending to be a link out.
     // A plain anchor would do the scrolling, but not the part that
@@ -112,7 +111,7 @@ is swapped into place, so switching scope does not reload the library.
     // The inner block is swapped on scope and window changes, which
     // brings fresh canvases with it.
     document.body.addEventListener("htmx:afterSwap", (event) => {
-      if (event.target && event.target.id === "insights-inner") draw();
+      if (event.target && event.target.id === "insights-inner") window.actaWithChart(draw);
     });
     document.addEventListener("acta:theme", draw);
   })();

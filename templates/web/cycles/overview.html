@@ -119,10 +119,8 @@ same no-build approach as the project Insights page). Expects
 </div>
 
 {% if cycle_enabled %}
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-  (function () {
-    if (!window.Chart) return;
+  window.actaWithChart(function () {
     const brand = "rgb(66 90 245)";
     const brandSoft = "rgb(66 90 245 / 0.55)";
     const emerald = "rgb(16 185 129)";
@@ -192,7 +190,7 @@ same no-build approach as the project Insights page). Expects
         },
       });
     }
-  })();
+  });
 </script>
 {% endif %}
 {% endblock %}

@@ -209,6 +209,36 @@
   {# comment). 0.7.x is the htmx-2-compatible line.                  #}
   <script src="{% static 'vendor/idiomorph-ext.min.js' %}"></script>
   <script defer src="{% static 'vendor/alpine.min.js' %}"></script>
+  {% comment %}
+  Chart.js loader. Chart pages ship a CDN ``<script src>`` next to an
+  inline script that draws. On a boosted nav htmx runs the inline script
+  before the external one has loaded, so ``window.Chart`` is missing and
+  the charts stay blank until a reload. ``actaWithChart(fn)`` runs ``fn``
+  once Chart.js is there, injecting the script itself when needed.
+  {% endcomment %}
+  <script>
+    (function () {
+      var SRC = "https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js";
+      var waiting = [];
+      var injected = false;
+      function flush() {
+        var queue = waiting;
+        waiting = [];
+        queue.forEach(function (fn) { fn(); });
+      }
+      window.actaWithChart = function (fn) {
+        if (window.Chart) { fn(); return; }
+        waiting.push(fn);
+        if (injected) return;
+        injected = true;
+        var s = document.createElement("script");
+        s.src = SRC;
+        s.onload = flush;
+        s.onerror = function () { injected = false; };
+        document.head.appendChild(s);
+      };
+    })();
+  </script>
 </head>
 <body class="bg-background text-foreground min-h-screen [overflow-x:clip]">
   {% comment %}
