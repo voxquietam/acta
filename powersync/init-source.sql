@@ -20,11 +20,14 @@ GRANT SELECT ON
     tasks_task_labels,
     labels_label,
     milestones_milestone,
-    cycles_cycle
+    cycles_cycle,
+    accounts_publicprofile
 TO powersync_role;
 
 -- accounts_user is left out on purpose: PowerSync copies whole source rows
 -- into its storage, password hashes included, whatever the streams select.
+-- People are published through accounts_publicprofile, which holds nothing
+-- secret.
 --
 -- Only the tables the client reads. Listing them (instead of FOR ALL
 -- TABLES) keeps the activity log, the event stream and django-q, which are
@@ -37,9 +40,14 @@ CREATE PUBLICATION powersync FOR TABLE
     tasks_task_labels,
     labels_label,
     milestones_milestone,
-    cycles_cycle;
+    cycles_cycle,
+    accounts_publicprofile;
 
 -- Bucket storage lives in its own database on the same server (Postgres
 -- 14+ allows that). PowerSync creates its schema there on first start.
 CREATE ROLE powersync_storage_user WITH LOGIN PASSWORD :storage_password;
 CREATE DATABASE powersync_storage OWNER powersync_storage_user;
+
+-- Databases set up before the people table existed (S7) only need:
+--   GRANT SELECT ON accounts_publicprofile TO powersync_role;
+--   ALTER PUBLICATION powersync ADD TABLE accounts_publicprofile;

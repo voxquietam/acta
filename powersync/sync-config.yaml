@@ -4,12 +4,15 @@
 # ``auth.user_id()`` is the ``sub`` of the token Django signs (apps/sync).
 #
 # Columns are listed instead of ``*`` where the client does not need them
-# for lists (task descriptions are loaded on demand when a task opens).
+# for lists. Task descriptions are loaded on demand when a task opens; the
+# list only gets ``search_text``, the lower-cased first 160 characters the
+# server table's search box matches too (apps/web/task_rows.py).
 #
 # accounts_user is deliberately NOT replicated: PowerSync snapshots whole
 # rows (SELECT *) and keeps them in its storage database, so the password
-# hash would land there even if no stream selects it. People need a
-# projection table without secrets first; see ADR 0040.
+# hash would land there even if no stream selects it. People come from
+# accounts_publicprofile instead, a projection without secrets that
+# Django keeps current (apps/accounts/signals.py); see ADR 0040.
 
 config:
   edition: 3
@@ -44,7 +47,8 @@ streams:
         SELECT id, project_id, number, kind, title, status, priority, size,
         start_date, end_date, due_date, assignee_id, reporter_id, parent_id,
         epic_id, cycle_id, milestone_id, archived_at, created_at, updated_at,
-        completed_at
+        completed_at, recurrence_id,
+        lower(substring(description, 1, 160)) AS search_text
         FROM tasks_task WHERE project_id IN my_projects
 
   # Keyed by label, not by task: a stream makes one bucket per distinct
@@ -59,3 +63,19 @@ streams:
       INNER JOIN labels_label AS l ON tasks_task_labels.label_id = l.id
       INNER JOIN workspaces_workspacemember AS m ON l.workspace_id = m.workspace_id
       WHERE m.user_id = CAST(auth.user_id() AS INTEGER)
+
+  # One bucket per colleague (the partition key is the profile's own
+  # user_id, the only per-row column it has). Colleagues are shared
+  # between users, so the buckets are too; a workspace of 30 people adds
+  # 30 to the 1000-bucket budget per user. PowerSync wants an ``id``
+  # column, which the profile spells ``user_id``.
+  people:
+    auto_subscribe: true
+    query: >-
+      SELECT accounts_publicprofile.user_id AS id, accounts_publicprofile.display_name,
+      accounts_publicprofile.username, accounts_publicprofile.avatar_color,
+      accounts_publicprofile.avatar_version, accounts_publicprofile.is_active
+      FROM accounts_publicprofile
+      INNER JOIN workspaces_workspacemember AS colleague ON accounts_publicprofile.user_id = colleague.user_id
+      INNER JOIN workspaces_workspacemember AS me ON colleague.workspace_id = me.workspace_id
+      WHERE me.user_id = CAST(auth.user_id() AS INTEGER)
