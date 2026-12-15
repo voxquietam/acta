@@ -26,3 +26,6 @@ django-q2>=1.7
 # Similarity search: one dot product per workspace matrix. Pure Python
 # costs ~0.2 s per query on a thousand tasks, numpy ~0.2 ms.
 numpy>=2.0
+# Signs the short-lived tokens the local-first sync service accepts
+# (apps/sync). Also pulled in by ``mcp``; listed because we import it.
+PyJWT[crypto]>=2.8

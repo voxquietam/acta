@@ -8,7 +8,14 @@ DEBUG = True
 
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insecure-change-me")
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "0.0.0.0"]
+# ``web`` is the compose service name: the PowerSync container of the
+# local-first spike fetches the JWKS from ``http://web:8000`` (ADR 0040).
+ALLOWED_HOSTS = [
+    "localhost",
+    "127.0.0.1",
+    "0.0.0.0",
+    "web",
+]
 
 DATABASES = {
     "default": {

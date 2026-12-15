@@ -150,6 +150,7 @@ LOCAL_APPS = [
     "apps.telegram",
     "apps.web",
     "apps.mcp",
+    "apps.sync",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -440,6 +441,17 @@ ACTA_EMBEDDING_MODEL = os.environ.get("ACTA_EMBEDDING_MODEL") or "bge-m3"
 # the backfill command and may wait.
 ACTA_EMBEDDING_TIMEOUT = float(os.environ.get("ACTA_EMBEDDING_TIMEOUT") or 5)
 ACTA_EMBEDDING_BATCH_TIMEOUT = float(os.environ.get("ACTA_EMBEDDING_BATCH_TIMEOUT") or 120)
+
+# Local-first sync spike (PowerSync), docs/decisions/0040-local-first-sync.md.
+# Off while the key is empty: the token and JWKS endpoints answer 404.
+# ``manage.py powersync_keygen`` prints a key. ``POWERSYNC_URL`` is the
+# public URL of the PowerSync service that browsers connect to.
+POWERSYNC_URL = os.environ.get("POWERSYNC_URL") or ""
+POWERSYNC_JWT_PRIVATE_KEY = os.environ.get("POWERSYNC_JWT_PRIVATE_KEY") or ""
+POWERSYNC_JWT_AUDIENCE = os.environ.get("POWERSYNC_JWT_AUDIENCE") or "powersync"
+# Seconds. Short on purpose: the client SDK refetches a token before expiry,
+# and a leaked token is only good for this long.
+POWERSYNC_JWT_TTL = int(os.environ.get("POWERSYNC_JWT_TTL") or 300)
 
 # Public changelog link (sidebar version kicker). Override for forks.
 CHANGELOG_URL = os.environ.get("ACTA_CHANGELOG_URL") or "https://github.com/voxquietam/acta/blob/master/CHANGELOG.md"
