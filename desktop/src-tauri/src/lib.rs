@@ -411,6 +411,13 @@ mod tests {
     }
 
     #[test]
+    fn deep_link_without_a_host_opens_the_path() {
+        let server = Url::parse("https://actaspace.com/").unwrap();
+        let target = deep_link_target(&server, &Url::parse("acta:///inbox/").unwrap()).unwrap();
+        assert_eq!(target.as_str(), "https://actaspace.com/inbox/");
+    }
+
+    #[test]
     fn deep_link_ignores_other_schemes() {
         let server = Url::parse("https://actaspace.com/").unwrap();
         assert!(deep_link_target(&server, &Url::parse("https://evil.example/x").unwrap()).is_none());
