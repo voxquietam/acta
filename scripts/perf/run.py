@@ -394,7 +394,13 @@ def main():
             proc = start_server(args.port, args.workers, env)
         if not args.skip_load:
             print("· concurrency bench", file=sys.stderr)
-            load = bench_load.run(base_url, cookie, args.workspace, 3)
+            load = bench_load.run(
+                base_url,
+                cookie,
+                args.workspace,
+                3,
+                count_backends=bench_sse.count_backends,
+            )
         if not args.skip_sse:
             print("· SSE bench", file=sys.stderr)
             sse = bench_sse.run(base_url, cookie, args.workspace, args.user, args.sse_tabs, 3.0)

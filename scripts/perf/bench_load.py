@@ -45,7 +45,7 @@ def fetch(url, cookie):
     return (time.perf_counter() - start) * 1000
 
 
-def run(base_url, cookie, workspace, heavy_clients, probe_gap=0.5):
+def run(base_url, cookie, workspace, heavy_clients, probe_gap=0.5, count_backends=None):
     """Measure Inbox idle and under ``heavy_clients`` concurrent All Tasks loads.
 
     Args:
@@ -55,10 +55,14 @@ def run(base_url, cookie, workspace, heavy_clients, probe_gap=0.5):
         heavy_clients: How many All Tasks requests start at once.
         probe_gap: Seconds between Inbox probes. Back-to-back probes would
             themselves load the server and inflate the heavy timings.
+        count_backends: Optional callable returning the number of Postgres
+            client backends. When given, it is sampled before and during the
+            load, so the report shows whether connections stay bounded.
 
     Returns:
-        A dict with idle Inbox latency, Inbox latencies under load and the
-        per-client All Tasks times.
+        A dict with idle Inbox latency, Inbox latencies under load, the
+        per-client All Tasks times and, with ``count_backends``, the
+        Postgres backends before and at peak under load.
     """
     paths = {key: path for key, _label, path in perf_common.pages(workspace)}
     inbox = base_url + paths["inbox"]
@@ -67,6 +71,7 @@ def run(base_url, cookie, workspace, heavy_clients, probe_gap=0.5):
     fetch(inbox, cookie)
     fetch(heavy, cookie)
     idle = [fetch(inbox, cookie) for _ in range(5)]
+    backends_before = count_backends() if count_backends else None
 
     heavy_times = []
     lock = threading.Lock()
@@ -85,8 +90,11 @@ def run(base_url, cookie, workspace, heavy_clients, probe_gap=0.5):
     barrier.wait()
     time.sleep(0.05)
     loaded = []
+    backends_peak = backends_before
     while any(t.is_alive() for t in threads):
         loaded.append(fetch(inbox, cookie))
+        if count_backends:
+            backends_peak = max(backends_peak, count_backends())
         time.sleep(probe_gap)
     for thread in threads:
         thread.join()
@@ -98,6 +106,8 @@ def run(base_url, cookie, workspace, heavy_clients, probe_gap=0.5):
         "inbox_under_load_median_ms": perf_common.median(loaded),
         "inbox_under_load_max_ms": max(loaded) if loaded else None,
         "all_tasks_concurrent_ms": sorted(heavy_times),
+        "backends_before": backends_before,
+        "backends_peak": backends_peak,
     }
 
 
@@ -111,25 +121,33 @@ def print_report(data):
     heavy = data["all_tasks_concurrent_ms"]
     fastest = perf_common.fmt_ms(min(loaded) if loaded else None)
     slowest = perf_common.fmt_ms(max(loaded) if loaded else None)
+    rows = [
+        [
+            "Inbox, idle (median)",
+            perf_common.fmt_ms(data["inbox_idle_ms"]),
+        ],
+        [
+            f"Inbox while {data['heavy_clients']}× All Tasks (min–max, n={len(loaded)})",
+            f"{fastest} – {slowest}",
+        ],
+        [
+            f"{data['heavy_clients']}× All Tasks in parallel (each)",
+            ", ".join(perf_common.fmt_ms(v) for v in heavy),
+        ],
+    ]
+    if data.get("backends_before") is not None:
+        rows.append(
+            [
+                "Postgres backends: idle / peak under load",
+                f"{data['backends_before']} / {data['backends_peak']}",
+            ],
+        )
     perf_common.print_table(
         [
             "Measurement",
             "Value",
         ],
-        [
-            [
-                "Inbox, idle (median)",
-                perf_common.fmt_ms(data["inbox_idle_ms"]),
-            ],
-            [
-                f"Inbox while {data['heavy_clients']}× All Tasks (min–max, n={len(loaded)})",
-                f"{fastest} – {slowest}",
-            ],
-            [
-                f"{data['heavy_clients']}× All Tasks in parallel (each)",
-                ", ".join(perf_common.fmt_ms(v) for v in heavy),
-            ],
-        ],
+        rows,
     )
 
 
