@@ -1,0 +1,15 @@
+{
+  "name": "acta-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ACTA desktop app: a Tauri 2 shell around the hosted web app. See docs/decisions/0041-desktop-app.md.",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icons": "tauri icon ../static/img/brand/logo-mark.svg -o src-tauri/icons"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

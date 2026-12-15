@@ -1,0 +1,184 @@
+# Builds the desktop app (Tauri 2, ADR 0041) for macOS, Windows and Linux.
+#
+# Pushes that touch desktop/ only build and keep the installers as workflow
+# artifacts. A ``desktop-v<version>`` tag also publishes them as a GitHub
+# release and refreshes ``latest.json`` on the fixed ``desktop-updater``
+# release, which installed apps poll for updates.
+#
+# Self-update needs a key pair from ``npx tauri signer generate`` (see
+# desktop/README.md): the private key in the TAURI_SIGNING_PRIVATE_KEY secret
+# (+ TAURI_SIGNING_PRIVATE_KEY_PASSWORD if it has one) and the public key in
+# the TAURI_UPDATER_PUBKEY repository variable, which is compiled into the
+# app. Without them the build still produces installers that simply never
+# update themselves. OS code signing (Apple, Windows) is not set up yet.
+name: Desktop
+
+on:
+  push:
+    branches:
+      - master
+      - dev
+      - "perf/**"
+    paths:
+      - "desktop/**"
+      - "scripts/desktop/**"
+      - ".github/workflows/desktop.yml"
+    tags:
+      - "desktop-v*"
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Rust tests
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+      - name: System libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
+      - name: Format
+        working-directory: desktop/src-tauri
+        run: cargo fmt --check
+      - name: Clippy
+        working-directory: desktop/src-tauri
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Tests
+        working-directory: desktop/src-tauri
+        run: cargo test
+
+  build:
+    name: Build (${{ matrix.name }})
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS universal
+            os: macos-latest
+            args: --target universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - name: Windows x64
+            os: windows-latest
+            args: ""
+            rust_targets: ""
+          # 22.04 keeps the AppImage/deb on an older glibc, so they run on
+          # more distributions than a 24.04 build would.
+          - name: Linux x64
+            os: ubuntu-22.04
+            args: ""
+            rust_targets: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri -> target
+          key: ${{ matrix.os }}
+      - name: System libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev patchelf
+      - name: Install Tauri CLI
+        working-directory: desktop
+        run: npm ci
+      - name: Build installers
+        working-directory: desktop
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          UPDATER_PUBKEY: ${{ vars.TAURI_UPDATER_PUBKEY }}
+        run: |
+          if [ -n "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -n "$UPDATER_PUBKEY" ]; then
+            config=$(jq -nc --arg k "$UPDATER_PUBKEY" '{plugins: {updater: {pubkey: $k}}}')
+          else
+            echo "::warning::updater key not configured, building without self-update bundles"
+            config='{"bundle":{"createUpdaterArtifacts":false}}'
+          fi
+          extra=(--config "$config")
+          npx tauri build ${{ matrix.args }} "${extra[@]}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: acta-desktop-${{ runner.os }}
+          if-no-files-found: error
+          path: |
+            desktop/src-tauri/target/**/release/bundle/dmg/*.dmg
+            desktop/src-tauri/target/**/release/bundle/macos/*.app.tar.gz*
+            desktop/src-tauri/target/**/release/bundle/nsis/*.exe*
+            desktop/src-tauri/target/**/release/bundle/msi/*.msi
+            desktop/src-tauri/target/**/release/bundle/appimage/*.AppImage*
+            desktop/src-tauri/target/**/release/bundle/deb/*.deb
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: Check tag matches app version
+        run: |
+          app_version=$(python3 -c "import json; print(json.load(open('desktop/src-tauri/tauri.conf.json'))['version'])")
+          if [ "${TAG#desktop-v}" != "$app_version" ]; then
+            echo "::error::tag $TAG does not match tauri.conf.json version $app_version"
+            exit 1
+          fi
+          echo "VERSION=$app_version" >> "$GITHUB_ENV"
+      - name: Flatten bundles
+        run: |
+          mkdir -p bundles
+          find artifacts -type f -exec cp {} bundles/ \;
+          ls -la bundles
+      - name: Create versioned release
+        run: |
+          gh release create "$TAG" bundles/* \
+            --title "ACTA desktop $VERSION" \
+            --notes "Installers for ACTA desktop $VERSION. Builds are not code-signed yet: macOS asks to confirm the first launch (right-click, Open), Windows SmartScreen asks to confirm via More info, Run anyway." \
+            --latest=false
+      - name: Publish updater manifest
+        run: |
+          if ! ls bundles/*.sig >/dev/null 2>&1; then
+            echo "::warning::no signed updater bundles, latest.json not published"
+            exit 0
+          fi
+          python3 scripts/desktop/updater_manifest.py bundles "$VERSION" "$TAG" "$GITHUB_REPOSITORY" > latest.json
+          cat latest.json
+          gh release view desktop-updater >/dev/null 2>&1 || \
+            gh release create desktop-updater --prerelease --latest=false \
+              --title "ACTA desktop updater feed" \
+              --notes "Holds latest.json, which installed ACTA desktop apps poll for updates. Do not delete."
+          gh release upload desktop-updater latest.json --clobber

@@ -9,6 +9,15 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ## [Unreleased]
 
+### Added
+
+- **Desktop app.** `desktop/` holds a Tauri 2 app for macOS, Windows and
+  Linux that opens ACTA in its own window and adds a tray icon with the
+  unread count, native notifications, a global `Ctrl+Alt+N` /
+  `Cmd+Option+N` hotkey for a new task, launch at login, `acta://` links
+  and self-updates. Installers are built by the new Desktop workflow and
+  published on `desktop-v*` tags. See ADR 0041 and `desktop/README.md`.
+
 ### Changed
 
 - **Inline edits show at once.** Changing a task's status, priority,

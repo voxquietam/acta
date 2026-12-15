@@ -109,3 +109,8 @@ kaneo_dump/
 
 # ---- Performance bench ----
 /.perf-uvicorn.log
+
+# ---- Desktop app (Tauri, ADR 0041) ----
+/desktop/node_modules/
+/desktop/src-tauri/target/
+/desktop/src-tauri/gen/
