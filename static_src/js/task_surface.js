@@ -273,6 +273,10 @@ export class TaskSurface {
    * status and flash it back into the column it left. The refetch then
    * overwrites the record with the server's truth.
    *
+   * The version is left alone on purpose: the card element is the one the
+   * drag library is still holding, so it must be moved, not replaced, or
+   * the library loses it and the card can no longer be dragged.
+   *
    * @param {number[]} ids Task ids.
    * @param {object} fields Task fields to overwrite, e.g. ``{status: "done"}``.
    */
@@ -283,7 +287,6 @@ export class TaskSurface {
       if (!rec) return;
       Object.assign(rec.task, fields);
       rec.dataset = datasetFor(rec.task, this.lookups);
-      rec.version += 1;
       changed = true;
     });
     if (changed) this.refilter();

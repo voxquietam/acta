@@ -215,12 +215,14 @@ describe("JSON list and board surfaces", () => {
     await flush();
     const todo = document.querySelector('[data-status="to-do"]');
     const done = document.querySelector('[data-status="done"]');
-    done.appendChild(todo.querySelector('[data-task-id="1"]'));
+    const dragged = todo.querySelector('[data-task-id="1"]');
+    done.appendChild(dragged);
     api.assume([1], { status: "done" });
     api.refilterAll();
     expect(done.querySelectorAll('[data-task-id="1"]').length).toBe(1);
     expect(todo.querySelector('[data-task-id="1"]')).toBeNull();
     expect(document.querySelector('[data-kanban-column="done"] [data-column-count]').textContent).toBe("1");
+    expect(done.querySelector('[data-task-id="1"]')).toBe(dragged);
     api.assume([1], { status: "to-do" });
     expect(todo.querySelectorAll('[data-task-id="1"]').length).toBe(1);
     expect(done.querySelector('[data-task-id="1"]')).toBeNull();
