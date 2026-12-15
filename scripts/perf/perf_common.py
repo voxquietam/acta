@@ -50,6 +50,11 @@ def pages(workspace=DEFAULT_WORKSPACE):
             f"{project}/?view=kanban",
         ),
         (
+            "project_list",
+            "Project list (600)",
+            f"{project}/?view=list",
+        ),
+        (
             "project_table",
             "Project table (600)",
             f"{project}/?view=table",
