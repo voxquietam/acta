@@ -11,6 +11,27 @@ This is the **operator's** runbook; the underlying mechanics live in
 `docs/deployment.md` (deploy target shape) and `docs/operations.md`
 (env vars, recurring jobs, backups layout).
 
+## The short way
+
+Steps 0-2 are one command from a clean, pushed `dev`:
+
+```bash
+make release-patch          # 1.0.0 -> 1.0.1, fixes only
+make release-minor          # 1.0.1 -> 1.1.0, features / migrations
+make release-major          # 1.1.0 -> 2.0.0, breaking changes
+make release V=1.2.3        # an exact version
+```
+
+`scripts/release.sh` refuses unless dev is clean, equal to
+`origin/dev` and fast-forwardable onto master, the tag is new and the
+CHANGELOG's `## [Unreleased]` has entries. It runs `make ci-check`
+(`SKIP_CHECKS=1` when CI is already green on the commit), bumps
+`pyproject.toml`, turns `## [Unreleased]` into `## [X.Y.Z] — <today>`,
+commits `chore(release): vX.Y.Z`, tags, pushes dev, fast-forwards
+master and pushes the tag. The Release workflow publishes the GitHub
+release from that CHANGELOG section. Write the CHANGELOG entries
+before running it. Then go on with Step 5 (deploy).
+
 ## Step 0 — Pre-release sanity
 
 On the laptop, on the branch you're shipping (`dev` by default):

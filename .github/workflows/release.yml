@@ -1,0 +1,39 @@
+# Publishes a GitHub release for every ``vX.Y.Z`` tag that
+# ``make release`` (scripts/release.sh) pushes. The notes are that
+# version's section of CHANGELOG.md. Nothing is built or deployed here:
+# the deploy stays manual (deploy.yml). Desktop tags (``desktop-v*``)
+# do not match and are published by desktop.yml.
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    name: GitHub release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Notes from CHANGELOG.md
+        run: |
+          python3 - "${GITHUB_REF_NAME#v}" <<'PY'
+          import re
+          import sys
+
+          version = re.escape(sys.argv[1])
+          text = open("CHANGELOG.md", encoding="utf-8").read()
+          match = re.search(rf"^## \[{version}\][^\n]*\n(.*?)(?=^## \[|^\[[^\]]+\]: |\Z)", text, re.S | re.M)
+          if not match:
+              raise SystemExit(f"CHANGELOG.md has no section for {sys.argv[1]}")
+          open("notes.md", "w", encoding="utf-8").write(match.group(1).strip() + "\n")
+          PY
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --title "Acta $GITHUB_REF_NAME" --notes-file notes.md --verify-tag --latest

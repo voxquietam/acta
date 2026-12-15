@@ -20,7 +20,8 @@ WAIT          ?= 2
 .PHONY: help up down restart logs build rebuild ps shell dbshell migrate \
 	makemigrations createsuperuser test test-fast format lint pre-commit \
 	i18n-extract i18n-compile build-js watch-js install-js ci-check deploy \
-	backup-prerelease backup-daily restore show-pending-migrations bench
+	backup-prerelease backup-daily restore show-pending-migrations bench \
+	release release-patch release-minor release-major
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -183,6 +184,25 @@ deploy: ## (on prod VM) backup, fetch + reset to BRANCH (default master), rebuil
 	$(COMPOSE) exec -T web python manage.py setup_scheduled_jobs
 	$(COMPOSE) exec -T web python manage.py telegram_set_webhook || true
 	$(COMPOSE) ps
+
+# ---- Releases ------------------------------------------------------
+# Cut from dev: checks, bump pyproject + CHANGELOG, tag vX.Y.Z, push dev,
+# fast-forward master, push the tag. No deploy. See scripts/release.sh
+# and docs/release-playbook.md. SKIP_CHECKS=1 skips ``ci-check`` when CI
+# is already green on the commit; YES=1 skips the prompt.
+
+release: ## release an exact version: ``make release V=1.2.3``
+	@test -n "$(V)" || { echo "usage: make release V=X.Y.Z  (or release-patch / release-minor / release-major)"; exit 2; }
+	bash scripts/release.sh "$(V)"
+
+release-patch: ## release X.Y.Z+1 (fixes only)
+	bash scripts/release.sh patch
+
+release-minor: ## release X.Y+1.0 (features, migrations)
+	bash scripts/release.sh minor
+
+release-major: ## release X+1.0.0 (breaking changes)
+	bash scripts/release.sh major
 
 # ---- Backups -------------------------------------------------------
 # Pre-deploy snapshots live under ``$$ACTA_BACKUP_DIR`` (default
