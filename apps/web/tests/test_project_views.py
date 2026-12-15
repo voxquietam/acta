@@ -470,10 +470,9 @@ class TestBacklogTab:
         assert "Groomed" in body
         assert "Active" not in body
         assert "Shipped" not in body
-        # Promote affordances present (inline row promote via window.acta).
-        assert "promoteTask" in body
-        assert "'ready'" in body  # planned → ready
-        assert "'to-do'" in body  # ready → to-do
+        # Promote affordances present (delegated handler in acta.js reads them).
+        assert 'data-promote-status="ready"' in body  # planned → ready
+        assert 'data-promote-status="to-do"' in body  # ready → to-do
 
     def test_tab_present_on_project_detail(self, client, member_user):
         user, ws, project = member_user

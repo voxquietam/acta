@@ -3993,12 +3993,12 @@
       settleBoard();
     });
 
-    // Stuck-popover guard (UI-20). The table's hover label popovers
-    // (``labelsCluster``) close only on ``mouseleave``, which the browser
+    // Stuck-popover guard (UI-20). The table's hover labels popover
+    // (``labelsPopover``) closes only on pointer moves, which the browser
     // does NOT fire reliably when rows shift under a stationary cursor (a
     // burst of SSE inserts from a peer / MCP bulk-create) or when the list
-    // scrolls. Broadcast ``acta:dismiss-popovers`` on those moments — each
-    // cluster listens via ``@acta:dismiss-popovers.window`` and closes.
+    // scrolls. Broadcast ``acta:dismiss-popovers`` on those moments — the
+    // shared popover listens on ``window`` and closes.
     // rAF-throttled so a scroll storm collapses into one dispatch per frame.
     let _dismissScheduled = false;
     function dismissPopovers() {
@@ -4736,6 +4736,355 @@
     if (message) window.actaToast(message, level);
   });
 
+  // ---- Task selection without per-row reactivity (S3) -------------------
+  //
+  // Rows used to bind ``:checked`` / ``:data-selected`` / ``:class`` to
+  // ``$store.selection``, and the list rows sat inside a per-section
+  // Alpine component. Every checkbox click then re-evaluated thousands of
+  // expressions: 100-130 ms on 3000 tasks. Now rows are plain HTML. The
+  // store paints only the rows whose state changed (``data-selected`` on
+  // the row, ``checked`` on its box), ``<html>.acta-selmode`` mirrors
+  // ``size > 0`` for the reveal-on-selection CSS, and one delegated click
+  // handler serves every row and section checkbox.
+  //
+  // The pure helpers are mirrored from static_src/js/lib/selection.js
+  // (tests in its ``__tests__``) — change one, change the other.
+  function selectionDiff(prev, next) {
+    const changed = [];
+    prev.forEach((id) => {
+      if (!next.has(id)) changed.push(id);
+    });
+    next.forEach((id) => {
+      if (!prev.has(id)) changed.push(id);
+    });
+    return changed;
+  }
+
+  function rangeIds(orderedIds, anchorId, targetId) {
+    const to = orderedIds.indexOf(targetId);
+    const from = anchorId == null ? -1 : orderedIds.indexOf(anchorId);
+    if (to === -1 || from === -1) return [targetId];
+    const lo = Math.min(from, to);
+    const hi = Math.max(from, to);
+    return orderedIds.slice(lo, hi + 1);
+  }
+
+  function groupState(ids, selected) {
+    let on = 0;
+    for (let i = 0; i < ids.length; i++) {
+      if (selected.has(ids[i])) on += 1;
+    }
+    if (on === 0) return "none";
+    return on === ids.length ? "all" : "some";
+  }
+
+  function withIds(selected, ids, on) {
+    const next = new Set(selected);
+    ids.forEach((id) => {
+      if (on) next.add(id);
+      else next.delete(id);
+    });
+    return next;
+  }
+
+  const SELECTABLE_ROW = ".acta-row[data-task-id], .acta-listrow[data-task-id]";
+  const ROW_CHECKBOX = ".acta-row-check, .acta-rowsel-check";
+
+  function rowTaskId(row) {
+    return Number(row.dataset.taskId);
+  }
+
+  // A filter hides the ``<li>`` around a list row, or the ``<tr>`` itself.
+  // Rows parked by the table virtualiser (``data-vrow-hidden``) still count.
+  function rowFilteredOut(row) {
+    return (row.closest("li") || row).hasAttribute("hidden");
+  }
+
+  function paintRow(row, on) {
+    if (on) row.setAttribute("data-selected", "true");
+    else row.removeAttribute("data-selected");
+    const box = row.querySelector(ROW_CHECKBOX);
+    if (box) box.checked = on;
+  }
+
+  function sectionIds(section) {
+    const ids = [];
+    section.querySelectorAll(".acta-listrow[data-task-id]").forEach((row) => {
+      if (!rowFilteredOut(row)) ids.push(rowTaskId(row));
+    });
+    return ids;
+  }
+
+  function paintSection(section, selected) {
+    const box = section.querySelector(".acta-section-check");
+    if (!box) return;
+    const state = groupState(sectionIds(section), selected);
+    box.classList.toggle("is-on", state === "all");
+    box.classList.toggle("is-indet", state === "some");
+    box.checked = state === "all";
+  }
+
+  // Selectable rows, as live collections. Walking them and reading one
+  // attribute is ~1-6 ms on 3000 rows (the collections re-walk the 84k-node
+  // page after any DOM change), so a click looks its row up in ``rowIndex``
+  // instead: id -> rows, built on first use and dropped when rows are
+  // added (see ``watchSelectionRows``) or when an entry has gone stale.
+  const tableRows = document.getElementsByClassName("acta-row");
+  const listRows = document.getElementsByClassName("acta-listrow");
+  const ROW_INDEX_LIMIT = 64;
+  let rowIndex = null;
+
+  function buildRowIndex() {
+    const index = new Map();
+    [tableRows, listRows].forEach((rows) => {
+      for (let i = 0; i < rows.length; i++) {
+        const id = rows[i].getAttribute("data-task-id");
+        if (id === null) continue;
+        const list = index.get(id);
+        if (list) list.push(rows[i]);
+        else index.set(id, [rows[i]]);
+      }
+    });
+    return index;
+  }
+
+  // Build the index while the page is idle, so the first click after a
+  // load or a panel swap doesn't pay for it.
+  let rowIndexWarmScheduled = false;
+  function warmRowIndex() {
+    if (rowIndexWarmScheduled) return;
+    rowIndexWarmScheduled = true;
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 200));
+    idle(() => {
+      rowIndexWarmScheduled = false;
+      if (!rowIndex) rowIndex = buildRowIndex();
+    });
+  }
+
+  function indexedRows(id) {
+    if (!rowIndex) rowIndex = buildRowIndex();
+    const rows = rowIndex.get(id);
+    if (rows && rows.every((row) => row.isConnected && row.getAttribute("data-task-id") === id)) return rows;
+    rowIndex = buildRowIndex();
+    return rowIndex.get(id) || [];
+  }
+
+  function paintOne(row, selected, sections) {
+    const on = selected.has(rowTaskId(row));
+    if (on === row.hasAttribute("data-selected")) return;
+    paintRow(row, on);
+    const section = row.closest("[data-list-section]");
+    if (section) sections.add(section);
+  }
+
+  // Paint the rows for ``changed`` ids, or every row when ``changed`` is
+  // null, then the section checkboxes above the rows that changed.
+  function paintSelection(selected, changed) {
+    document.documentElement.classList.toggle("acta-selmode", selected.size > 0);
+    const sections = new Set();
+    if (changed && changed.length <= ROW_INDEX_LIMIT) {
+      changed.forEach((id) => indexedRows(String(id)).forEach((row) => paintOne(row, selected, sections)));
+    } else {
+      [tableRows, listRows].forEach((rows) => {
+        for (let i = 0; i < rows.length; i++) {
+          if (rows[i].hasAttribute("data-task-id")) paintOne(rows[i], selected, sections);
+        }
+      });
+    }
+    sections.forEach((section) => paintSection(section, selected));
+  }
+
+  function selectionStore() {
+    return window.Alpine && window.Alpine.store("selection");
+  }
+
+  // Ids of the selectable rows a Shift+click ranges over: the visible rows
+  // of the same table body, or of every section of the same list.
+  function rangeScopeIds(row) {
+    const scope = row.closest("tbody, [data-list-sections], ul");
+    if (!scope) return [rowTaskId(row)];
+    const ids = [];
+    scope.querySelectorAll(SELECTABLE_ROW).forEach((r) => {
+      if (!rowFilteredOut(r)) ids.push(rowTaskId(r));
+    });
+    return ids;
+  }
+
+  // Capture phase on ``document`` so the click never reaches the row: the
+  // list row is an ``<a>`` with HTMX modal attributes, the table row has
+  // delegated filter-chip handlers. The list boxes also prevent the default
+  // (navigation); Chromium then reverts their native ``checked``, which is
+  // why the list box's look keys on the row's ``data-selected`` in CSS.
+  document.addEventListener(
+    "click",
+    (e) => {
+      const box = e.target.closest && e.target.closest(".acta-row-check, .acta-rowsel-check, .acta-section-check");
+      if (!box) return;
+      const store = selectionStore();
+      if (!store) return;
+      e.stopPropagation();
+      if (!box.classList.contains("acta-row-check")) e.preventDefault();
+      if (box.classList.contains("acta-section-check")) {
+        const section = box.closest("[data-list-section]");
+        if (!section) return;
+        const ids = sectionIds(section);
+        store.setMany(ids, groupState(ids, store.ids) !== "all");
+        return;
+      }
+      const row = box.closest(SELECTABLE_ROW);
+      if (!row) return;
+      const id = rowTaskId(row);
+      if (e.shiftKey && store.anchor != null) {
+        store.setMany(rangeIds(rangeScopeIds(row), store.anchor, id), !store.has(id));
+      } else {
+        store.toggle(id);
+      }
+      store.anchor = id;
+    },
+    true,
+  );
+
+  // Rows that arrive after the fact (HTMX panel swaps, SSE inserts) render
+  // unselected, and an SSE idiomorph of a row drops ``data-selected``
+  // because the server HTML has none. Re-paint both from the store.
+  function watchSelectionRows() {
+    const holdsRows = (node) =>
+      node.nodeType === 1 &&
+      (node.matches(SELECTABLE_ROW) ||
+        node.getElementsByClassName("acta-row").length > 0 ||
+        node.getElementsByClassName("acta-listrow").length > 0);
+    const observer = new MutationObserver((records) => {
+      if (rowIndex && records.some((rec) => Array.prototype.some.call(rec.addedNodes, holdsRows))) {
+        rowIndex = null;
+        warmRowIndex();
+      }
+      const store = selectionStore();
+      if (!store || store.size === 0) return;
+      const selected = store.ids;
+      const sections = new Set();
+      const repaint = (row) => {
+        const on = selected.has(rowTaskId(row));
+        if (on !== row.hasAttribute("data-selected")) paintRow(row, on);
+        const section = row.closest("[data-list-section]");
+        if (section) sections.add(section);
+      };
+      records.forEach((rec) => {
+        if (rec.type === "attributes") {
+          if (rec.target.matches && rec.target.matches(SELECTABLE_ROW)) repaint(rec.target);
+          return;
+        }
+        rec.addedNodes.forEach((node) => {
+          if (node.nodeType !== 1) return;
+          if (node.matches(SELECTABLE_ROW)) repaint(node);
+          else node.querySelectorAll(SELECTABLE_ROW).forEach(repaint);
+        });
+      });
+      sections.forEach((section) => paintSection(section, selected));
+    });
+    observer.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-selected"],
+    });
+  }
+  watchSelectionRows();
+  warmRowIndex();
+
+  // Promote chip on list rows (planned → ready → to-do …). Delegated for
+  // the same reason as the checkboxes: no Alpine directive per row.
+  document.addEventListener(
+    "click",
+    (e) => {
+      const chip = e.target.closest && e.target.closest("[data-promote-status]");
+      if (!chip) return;
+      e.preventDefault();
+      e.stopPropagation();
+      window.acta.promoteTask(
+        chip.dataset.promotePrefix,
+        Number(chip.dataset.promoteNumber),
+        chip.dataset.promoteStatus,
+        Number(chip.dataset.promoteTask),
+      );
+    },
+    true,
+  );
+
+  // One labels popover per page for the table's label-dot clusters. Each
+  // cluster used to be its own Alpine component with its own hidden
+  // popover; now a delegated ``mouseover`` fills and places this one
+  // element from the hovered cluster's ``data-labels``. Pills are built
+  // with DOM APIs, not innerHTML: a label name is whatever a person typed.
+  const labelsPopover = (() => {
+    let pop = null;
+    let current = null;
+
+    function element() {
+      if (pop && pop.isConnected) return pop;
+      pop = document.createElement("div");
+      pop.className =
+        "fixed z-50 max-w-xs flex flex-wrap gap-1 p-2 bg-card border border-border rounded-lg shadow-lg pointer-events-none";
+      pop.hidden = true;
+      document.body.appendChild(pop);
+      return pop;
+    }
+
+    function fill(target, cluster) {
+      let rows = [];
+      try {
+        rows = JSON.parse(cluster.dataset.labels || "[]");
+      } catch (_) {
+        rows = [];
+      }
+      const frag = document.createDocumentFragment();
+      rows.forEach((label) => {
+        const pill = document.createElement("span");
+        pill.className = "acta-label-pill";
+        pill.style.setProperty("--label-color", label.c);
+        const dot = document.createElement("span");
+        dot.className = "acta-label-pill-dot";
+        dot.style.backgroundColor = label.c;
+        const name = document.createElement("span");
+        name.textContent = label.n;
+        pill.append(dot, name);
+        frag.append(pill);
+      });
+      target.replaceChildren(frag);
+    }
+
+    function show(cluster) {
+      const el = element();
+      fill(el, cluster);
+      // Placement flips BELOW near the viewport top so the first rows'
+      // popover doesn't clip past the sticky table header.
+      const r = cluster.getBoundingClientRect();
+      const above = r.top > 120;
+      el.style.top = `${above ? r.top - 8 : r.bottom + 8}px`;
+      el.style.left = `${r.left + r.width / 2}px`;
+      el.style.transform = `translate(-50%, ${above ? "-100%" : "0"})`;
+      el.hidden = false;
+      current = cluster;
+    }
+
+    function hide() {
+      if (pop) pop.hidden = true;
+      current = null;
+    }
+
+    document.addEventListener("mouseover", (e) => {
+      const cluster = e.target.closest && e.target.closest("[data-labels-cluster]");
+      if (cluster === current) return;
+      if (cluster) show(cluster);
+      else hide();
+    });
+    document.addEventListener("mouseout", (e) => {
+      if (current && !e.relatedTarget) hide();
+    });
+    window.addEventListener("acta:dismiss-popovers", hide);
+    return { hide };
+  })();
+  window.acta.hideLabelsPopover = labelsPopover.hide;
+
   document.addEventListener("alpine:init", () => {
     window.Alpine.store("toasts", {
       items: [],
@@ -4943,47 +5292,58 @@
     });
 
     // Cross-page task selection for bulk operations. Holds task ids
-    // currently selected via the row checkboxes in the table view.
-    // Reset on every full-page navigation (Alpine boots fresh) — this
-    // is deliberate: the selection is a transient editing intent, not
-    // a persisted preference. The action bar renders when ``size > 0``.
+    // currently selected via the row checkboxes. Reset on every full-page
+    // navigation (Alpine boots fresh) — this is deliberate: the selection
+    // is a transient editing intent, not a persisted preference. The
+    // action bar renders when ``size > 0``.
+    //
+    // Only page-level widgets (bulk bar, bulk menu, the table's master
+    // checkbox) bind to this store. Rows don't: every change goes through
+    // ``_commit``, which paints just the rows that changed (see
+    // ``paintSelection`` above). Sets are not reactive in Alpine 3, so
+    // ``_commit`` also swaps the reference for the ``size`` bindings.
     window.Alpine.store("selection", {
       ids: new Set(),
+      anchor: null,
       has(id) {
         return this.ids.has(id);
       },
       toggle(id) {
-        if (this.ids.has(id)) this.ids.delete(id);
-        else this.ids.add(id);
-        this._tick();
+        this.setMany([id], !this.ids.has(id));
       },
       add(id) {
-        this.ids.add(id);
-        this._tick();
+        this.setMany([id], true);
+      },
+      setMany(ids, on) {
+        this._commit(withIds(window.Alpine.raw(this.ids), ids, on));
       },
       clear() {
-        this.ids.clear();
-        this._tick();
+        this.anchor = null;
+        this._commit(new Set());
       },
       get size() {
         return this.ids.size;
       },
-      // Toggle every id under ``container``. If all are already selected,
-      // clear them; otherwise add the missing ones. ``data-task-id``
-      // attributes on rows drive the lookup.
+      // Toggle every row under ``container``. If all are already selected,
+      // clear them; otherwise add the missing ones.
       toggleAll(container) {
         const rows = container ? container.querySelectorAll("[data-task-id]") : [];
         if (!rows.length) return;
         const ids = [...rows].map((r) => Number(r.dataset.taskId)).filter(Number.isFinite);
-        const allOn = ids.every((id) => this.ids.has(id));
-        if (allOn) ids.forEach((id) => this.ids.delete(id));
-        else ids.forEach((id) => this.ids.add(id));
-        this._tick();
+        this.setMany(ids, groupState(ids, window.Alpine.raw(this.ids)) !== "all");
       },
+      // Kept for callers that mutate ``ids`` in place: repaint every row.
       _tick() {
-        // Force Alpine to re-evaluate ``size`` getters bound in views —
-        // Sets are not reactive in Alpine 3, so we swap the reference.
-        this.ids = new Set(this.ids);
+        const next = new Set(window.Alpine.raw(this.ids));
+        this.ids = next;
+        paintSelection(next, null);
+      },
+      _commit(next) {
+        const prev = window.Alpine.raw(this.ids);
+        const changed = selectionDiff(prev, next);
+        if (!changed.length) return;
+        this.ids = next;
+        paintSelection(next, changed);
       },
     });
 
@@ -5041,7 +5401,7 @@
     // Alpine 3's reactivity tracks plain-property reads + writes through
     // its Proxy reliably; ``Set`` methods (``.has`` / ``.add`` / ``.delete``)
     // are NOT reliably reactive — the same gotcha the ``selection`` store
-    // works around via ``_tick`` reference-swap below. With a Set, the
+    // works around by swapping the reference in ``_commit``. With a Set, the
     // column body's ``x-show="!$store.kanban.isCollapsed(...)"`` re-
     // evaluated transiently with stale state after card SSE swaps,
     // unhiding collapsed columns until the next event corrected it.
@@ -5066,100 +5426,6 @@
         }
       },
     });
-
-    // Single-source labels-cluster hover popover, declared once and
-    // reused by every table row that renders a label dot cluster
-    // (``_table_row.html``). Wave 4 §F4 — replaces the 19-line inline
-    // ``x-data="{...}"`` that ballooned ``?panel=table`` by ~110 KB
-    // raw on a 260-task workspace. The popover uses ``position: fixed``
-    // so cell overflow clipping isn't a concern; placement flips
-    // BELOW when the cluster sits near the viewport top (first rows of
-    // the table) so the popover doesn't clip past the sticky header.
-    window.Alpine.data("labelsCluster", () => ({
-      open: false,
-      built: false,
-      coords: { top: 0, left: 0, placement: "above" },
-      // The pills live here rather than in the row. Rendering one per
-      // label into every row put 5.4 MB of HTML on All Tasks at 777 rows
-      // — a third of the page — for markup only the hovered row shows.
-      // The row carries names + colours in ``data-labels``; this builds
-      // the pills once, on first hover. Built with DOM APIs, not
-      // innerHTML: a label name is whatever a person typed.
-      build() {
-        if (this.built) return;
-        this.built = true;
-        let rows = [];
-        try {
-          rows = JSON.parse(this.$el.dataset.labels || "[]");
-        } catch (e) {
-          rows = [];
-        }
-        const frag = document.createDocumentFragment();
-        rows.forEach((label) => {
-          const pill = document.createElement("span");
-          pill.className = "acta-label-pill";
-          pill.style.setProperty("--label-color", label.c);
-          const dot = document.createElement("span");
-          dot.className = "acta-label-pill-dot";
-          dot.style.backgroundColor = label.c;
-          const name = document.createElement("span");
-          name.textContent = label.n;
-          pill.append(dot, name);
-          frag.append(pill);
-        });
-        this.$refs.pop.replaceChildren(frag);
-      },
-      show() {
-        this.build();
-        const r = this.$refs.cluster.getBoundingClientRect();
-        const above = r.top > 120;
-        this.coords = {
-          top: above ? r.top - 8 : r.bottom + 8,
-          left: r.left + r.width / 2,
-          placement: above ? "above" : "below",
-        };
-        this.open = true;
-      },
-      hide() {
-        this.open = false;
-      },
-    }));
-
-    // Section-level "select all" for the list view. Mounted on each
-    // ``<section data-list-section>``; reads the task ids of its own
-    // (filter-visible) rows and reflects / drives ``$store.selection``
-    // for the whole group. The getters touch ``$store.selection.has``
-    // so Alpine tracks the store and re-evaluates the header checkbox
-    // (checked / indeterminate) whenever the selection changes.
-    window.Alpine.data("listSectionSelect", () => ({
-      _ids() {
-        // ``$root`` (the ``<section>`` the x-data is mounted on), NOT
-        // ``$el`` — inside a method fired from the header checkbox's
-        // ``@click`` the current element is that checkbox, which holds no
-        // task rows; ``$root`` is the section that actually contains them.
-        return [...this.$root.querySelectorAll("[data-task-id]:not([hidden])")]
-          .map((r) => Number(r.dataset.taskId))
-          .filter(Number.isFinite);
-      },
-      get allSelected() {
-        const ids = this._ids();
-        if (!ids.length) return false;
-        const sel = this.$store.selection;
-        return ids.every((id) => sel.has(id));
-      },
-      get someSelected() {
-        const sel = this.$store.selection;
-        return this._ids().some((id) => sel.has(id));
-      },
-      toggle() {
-        const sel = this.$store.selection;
-        const ids = this._ids();
-        const allOn = ids.length > 0 && ids.every((id) => sel.has(id));
-        if (allOn) ids.forEach((id) => sel.ids.delete(id));
-        else ids.forEach((id) => sel.ids.add(id));
-        sel._tick();
-      },
-    }));
   });
 })();
 

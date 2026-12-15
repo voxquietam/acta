@@ -772,8 +772,8 @@ def labels_payload(labels) -> str:
     that stays hidden until the row is hovered. Across the whole All
     Tasks page that markup was a third of the HTML — 5.4 MB at 777 rows
     — for something only one row ever shows. The row now ships names and
-    colours and ``labelsCluster`` in ``acta.js`` builds the pills on
-    first hover.
+    colours and the page's one shared popover (``labelsPopover`` in
+    ``acta.js``) builds the pills on hover.
 
     Django escapes the quotes when this lands in an attribute and the
     browser decodes them again, so the result must NOT be marked safe.

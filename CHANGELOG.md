@@ -11,6 +11,17 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ### Changed
 
+- **Selecting tasks no longer re-renders every row.** Task rows in the
+  table and the list carry no Alpine bindings any more: the selection
+  store marks only the rows that changed, one delegated handler takes
+  every row and section checkbox, and the table's label dots share one
+  hover popover per page. Shift+click now selects a range. On 3000 tasks
+  a row-checkbox click in the table went from 104 ms to 32 ms
+  input-to-paint, and entering selection mode in the list from about
+  850 ms to about 150 ms. Part of that came from the typography
+  stylesheet: its `not-prose` guard made any class change anywhere on
+  the page restyle the whole page, so the build now strips it.
+
 - **Milestone forecasts replay the work arriving, not only the work
   closing.** The chart already drew the scope line so that work turning
   up late read as work turning up late, and the caption already counted

@@ -18,29 +18,23 @@ status dot · slug + priority chevron · title (flex-1) · size · labels
    data-task-title="{{ task.title }}"
    {% open_task_modal_attrs task %}
    {% task_filter_attrs task %}
-   class="group acta-listrow flex items-center gap-2.5 px-3.5 py-2 text-[13px]{% if task.archived_at %} opacity-70{% endif %}"
-   :class="{
-     'is-selmode': $store.selection.size > 0,
-     'bg-brand-500/[0.07] shadow-[inset_3px_0_0_0_rgba(66,90,245,0.5)]': $store.selection.has({{ task.id }}),
-     'hover:bg-muted/55': !$store.selection.has({{ task.id }}),
-   }">
+   class="group acta-listrow flex items-center gap-2.5 px-3.5 py-2 text-[13px]{% if task.archived_at %} opacity-70{% endif %}">
 
   {# Status dot doubles as a selection slot: the dot fades out and a       #}
   {# checkbox fades in on row hover, when the row is selected, or while    #}
-  {# any selection is active (``.is-selmode`` mirrors the store size).     #}
+  {# any selection is active (``html.acta-selmode``). No Alpine on the     #}
+  {# row: the selection store paints ``data-selected`` on rows that change #}
+  {# and main.css derives the highlight and the ticked box from it.        #}
   <span class="relative shrink-0 grid place-items-center w-3.5 h-3.5">
     <span class="acta-rowsel-dot w-[7px] h-[7px] rounded-full acta-filter-dot {{ task.status|status_dot_classes }}"
       title="{% trans 'Filter by status' %}: {{ status_labels|get_item:task.status|default:task.status }}"
       data-filter-name="status" data-filter-value="{{ task.status }}"></span>
-    {# Visual "checked" rides a reactive class (``is-on``), not the native #}
-    {# ``checked`` property: the row is an ``<a>`` so the click must        #}
-    {# ``preventDefault`` to stop navigation, and Chromium reverts a        #}
-    {# checkbox's ``checked`` on a prevented click. ``:class`` is immune.   #}
+    {# Visual "checked" keys on the row's ``data-selected``, not the native #}
+    {# ``checked`` property: the row is an ``<a>`` so the click must         #}
+    {# ``preventDefault`` to stop navigation, and Chromium reverts a         #}
+    {# checkbox's ``checked`` on a prevented click.                          #}
     <input type="checkbox"
       class="acta-checkbox acta-rowsel-check absolute inset-0 m-auto"
-      :class="$store.selection.has({{ task.id }}) ? 'is-on' : ''"
-      :checked="$store.selection.has({{ task.id }})"
-      @click.prevent.stop="$store.selection.toggle({{ task.id }})"
       aria-label="{% trans 'Select task' %}">
   </span>
 
@@ -75,11 +69,15 @@ status dot · slug + priority chevron · title (flex-1) · size · labels
     in-review → done). Always shown for the backlog statuses (planned /
     ready) since that's the grooming surface; otherwise shown only when
     the list view groups by status (``axis_key == 'status'``) — on other
-    axes "forward" doesn't have a single right target. ``@click.stop``
-    keeps the row's open-task navigation from firing.{% endcomment %}
+    axes "forward" doesn't have a single right target. A delegated
+    handler in acta.js reads the ``data-promote-*`` attributes and keeps
+    the row's open-task navigation from firing.{% endcomment %}
     {% with next=task.status|next_status %}
     {% if next and task.status == 'planned' or next and task.status == 'ready' or next and axis_key == 'status' %}
-    <span @click.prevent.stop="window.acta.promoteTask('{{ task.project.slug_prefix }}', {{ task.number }}, '{{ next }}', {{ task.id }})"
+    <span data-promote-status="{{ next }}"
+          data-promote-prefix="{{ task.project.slug_prefix }}"
+          data-promote-number="{{ task.number }}"
+          data-promote-task="{{ task.id }}"
           class="hidden md:inline-flex opacity-0 group-hover:opacity-100 cursor-pointer items-center gap-1 px-1.5 py-0.5 rounded-md border border-border text-[11px] text-subtle-foreground hover:bg-muted hover:text-foreground transition"
           title="{% blocktrans with label=status_labels|get_item:next %}Promote to {{ label }}{% endblocktrans %}">
       {% lucide "arrow-right" "w-3 h-3" %}{{ status_labels|get_item:next }}

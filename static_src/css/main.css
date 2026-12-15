@@ -1515,13 +1515,16 @@ html.dark .acta-checkbox {
    selected box keeps the muted bg in dark mode. */
 .acta-checkbox:checked,
 .acta-checkbox.is-on,
+.acta-listrow[data-selected="true"] .acta-rowsel-check,
 html.dark .acta-checkbox:checked,
-html.dark .acta-checkbox.is-on {
+html.dark .acta-checkbox.is-on,
+html.dark .acta-listrow[data-selected="true"] .acta-rowsel-check {
   background-color: #2e44d6;       /* brand-600 */
   border-color: #425af5;            /* brand-500 */
 }
 .acta-checkbox:checked::after,
-.acta-checkbox.is-on::after {
+.acta-checkbox.is-on::after,
+.acta-listrow[data-selected="true"] .acta-rowsel-check::after {
   content: "";
   width: 0.55rem;
   height: 0.55rem;
@@ -2121,7 +2124,7 @@ select:-webkit-autofill {
 
    Per-row checkbox in the task table: hidden by default; shown on row
    hover (``.acta-row:hover``) OR when any selection exists
-   (``.acta-table.has-selection``) OR when this row is selected
+   (``html.acta-selmode``) OR when this row is selected
    (``.acta-row[data-selected="true"]``). The header master checkbox
    uses ``.acta-checkbox`` directly without the ``.acta-row-check``
    gate — it's always visible. */
@@ -2129,7 +2132,7 @@ select:-webkit-autofill {
   visibility: hidden;
 }
 .acta-row:hover .acta-row-check,
-.acta-table.has-selection .acta-row-check,
+.acta-selmode .acta-row-check,
 .acta-row[data-selected="true"] .acta-row-check {
   visibility: visible;
 }
@@ -2137,21 +2140,33 @@ select:-webkit-autofill {
 /* List-view multi-select (My Work / All Tasks / project detail). The
    list row is a whole-row ``<a>`` whose leftmost status dot doubles as
    a selection slot: the dot gives way to a checkbox on row hover, when
-   the row is selected, or while any selection is active (``.is-selmode``
-   mirrors ``$store.selection.size > 0``, set by Alpine). The checkbox is
-   ``absolute inset-0`` over the dot, so the swap costs no layout.
-   Mirrors the table's ``.acta-row-check`` reveal — same ``visibility``
-   rule, same reason (see above). */
+   the row is selected, or while any selection is active
+   (``html.acta-selmode`` mirrors ``$store.selection.size > 0``, set by
+   ``paintSelection`` in acta.js). The checkbox is ``absolute inset-0``
+   over the dot, so the swap costs no layout. Mirrors the table's
+   ``.acta-row-check`` reveal — same ``visibility`` rule, same reason
+   (see above).
+
+   The selected highlight keys on ``data-selected`` too: rows carry no
+   Alpine bindings (S3), the store paints the attribute on the rows that
+   change. The doubled selector outranks the hover background. */
 .acta-rowsel-check {
   visibility: hidden;
 }
 .acta-listrow:hover .acta-rowsel-check,
-.acta-listrow.is-selmode .acta-rowsel-check {
+.acta-selmode .acta-listrow .acta-rowsel-check {
   visibility: visible;
 }
 .acta-listrow:hover .acta-rowsel-dot,
-.acta-listrow.is-selmode .acta-rowsel-dot {
+.acta-selmode .acta-listrow .acta-rowsel-dot {
   visibility: hidden;
+}
+.acta-listrow:hover {
+  @apply bg-muted/55;
+}
+.acta-listrow[data-selected="true"],
+.acta-listrow[data-selected="true"]:hover {
+  @apply bg-brand-500/[0.07] shadow-[inset_3px_0_0_0_rgba(66,90,245,0.5)];
 }
 
 /* Section-header "select all" checkbox: hidden until the section is
@@ -2160,7 +2175,7 @@ select:-webkit-autofill {
   visibility: hidden;
 }
 .acta-section-head:hover .acta-section-check,
-.acta-section-head.is-selmode .acta-section-check {
+.acta-selmode .acta-section-head .acta-section-check {
   visibility: visible;
 }
 
