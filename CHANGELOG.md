@@ -9,6 +9,8 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-15
+
 ### Added
 
 - **Desktop app.** `desktop/` holds a Tauri 2 app for macOS, Windows and
