@@ -1,6 +1,6 @@
 """Forgiving typeahead search over tasks.
 
-Shared by the task-detail link picker (:func:`apps.web.views.task_link_search`)
+Shared by the task-detail link picker (:func:`apps.web.views_task_links.task_link_search`)
 and the meeting editor's task picker
 (:func:`apps.web.views_meetings.meeting_task_search`), which previously carried
 two copies of this logic and drifted apart.

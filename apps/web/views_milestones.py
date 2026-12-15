@@ -33,7 +33,7 @@ from apps.milestones.models import Milestone
 from apps.tasks.bulk import _run_bulk_update
 from apps.tasks.models import Task, counted_q
 from apps.web.nav import resolve_active_workspace
-from apps.web.views import _user_accessible_projects, _user_is_workspace_admin
+from apps.web.views_common import _user_accessible_projects, _user_is_workspace_admin
 
 
 def _workspace_milestones(workspace):
@@ -831,7 +831,7 @@ def epic_set_milestone(request, slug_prefix, number):
         ``204`` carrying the board refresh and a toast, or ``400`` when
         the milestone is not in this workspace.
     """
-    from apps.web.views import _get_user_task_or_404
+    from apps.web.views_common import _get_user_task_or_404
 
     epic = _get_user_task_or_404(request.user, slug_prefix, number)
     if epic.kind != Task.KIND_EPIC:

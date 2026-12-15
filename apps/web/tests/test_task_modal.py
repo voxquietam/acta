@@ -29,7 +29,7 @@ from apps.comments.models import Comment
 from apps.comments.tests.factories import CommentFactory
 from apps.projects.tests.factories import ProjectFactory
 from apps.tasks.tests.factories import TaskFactory
-from apps.web.views import _build_timeline, _task_activity
+from apps.web.views_task_detail import _build_timeline, _task_activity
 from apps.workspaces.tests.factories import WorkspaceFactory
 
 

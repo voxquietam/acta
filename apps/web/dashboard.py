@@ -1,6 +1,6 @@
 """Workspace dashboard context builder.
 
-One module so :class:`apps.web.views.DashboardView` stays thin. Every
+One module so :class:`apps.web.views_dashboard.DashboardView` stays thin. Every
 aggregate is keyed off the active workspace's task set and respects the
 ``range`` window (7d / 14d / 30d / 90d). Queries are written to stay
 O(1) in count regardless of task volume: a handful of ``aggregate`` /

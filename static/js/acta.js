@@ -2366,7 +2366,7 @@
   // and refresh the substatus row (overdue count / "++ N this week" /
   // avatar stack) so the header doesn't carry stale numbers after a
   // client-side filter hides cards. Matches the logic the server
-  // applies in ``_build_kanban_columns`` (apps/web/views.py) but
+  // applies in ``_build_kanban_columns`` (apps/web/views_list_context.py) but
   // re-runs in pure DOM after every filter pass.
   function recomputeKanbanSubstatus() {
     document.querySelectorAll(".kanban-column").forEach((body) => {

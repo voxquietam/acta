@@ -24,13 +24,9 @@ from apps.recurring import services
 from apps.recurring.models import RecurringTask
 from apps.tasks.models import Task
 from apps.web.nav import resolve_active_workspace
-from apps.web.views import (
-    _is_htmx_partial,
-    _project_labels_qs,
-    _project_members_qs,
-    _resolve_link_target,
-    _user_accessible_projects,
-)
+from apps.web.views_common import _is_htmx_partial, _user_accessible_projects
+from apps.web.views_task_create import _project_labels_qs, _project_members_qs
+from apps.web.views_task_links import _resolve_link_target
 
 _SIZE_VALUES = {1, 2, 3, 5, 8, 13}
 

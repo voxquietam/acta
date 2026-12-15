@@ -42,7 +42,7 @@ with ``forceFallback`` on the Sortable instance in acta.js.
   ``_build_kanban_columns``); absent elsewhere = no bar.
 
   **Project-scoped only.** ``ProjectDetailView`` annotates ``status_since``
-  on its queryset (see ``apps/web/views.py:_build_kanban_columns``); the
+  on its queryset (see ``apps/web/views_list_context.py:_build_kanban_columns``); the
   cross-project ``_user_task_qs`` base does **not**, so the aging bar
   is silently absent on All Tasks. Intentional — "5 days in to-do" is
   meaningful inside a project's cadence but noise across 18 projects

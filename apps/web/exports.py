@@ -7,7 +7,7 @@ API's request/HTML-rendering machinery.
 
 The functions assume their inputs were loaded with the right
 ``select_related`` / ``prefetch_related`` so serialization adds no
-queries — see the export views in :mod:`apps.web.views` for the querysets
+queries — see the export views in :mod:`apps.web.views_exports` for the querysets
 and :func:`apps.reactions.services.summarize_reactions` for the one-query
 reaction aggregation reused here.
 """

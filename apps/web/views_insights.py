@@ -26,7 +26,8 @@ from apps.tasks.metrics import compute_cfd, compute_flow_metrics
 from apps.tasks.models import Task
 from apps.web import flow
 from apps.web.nav import resolve_active_workspace
-from apps.web.views import _cycle_histogram, _get_user_project_or_404, _is_htmx_partial
+from apps.web.views_common import _get_user_project_or_404, _is_htmx_partial
+from apps.web.views_projects import _cycle_histogram
 
 #: Tasks that must have closed before a median is a median. Below this
 #: the page shows the dash rather than a number built from three samples.

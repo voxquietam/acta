@@ -170,7 +170,7 @@ def _unread_count(recipient_id: int) -> int:
 
     Scoped to the recipient's ``active_workspace`` and excludes
     ``PROJECT_UPDATE`` — matching the Notifications tab and the sidebar
-    badge (see ``apps.web.views._inbox_base_qs`` /
+    badge (see ``apps.web.views_inbox._inbox_base_qs`` /
     ``apps.web.context.workspace_nav``) so the live SSE badge stays
     consistent with a page reload. A notification for a workspace the
     recipient isn't currently in won't bump their badge.

@@ -1,4 +1,4 @@
-"""Tests for the ``My Work`` page (:class:`apps.web.views.MyWorkView`).
+"""Tests for the ``My Work`` page (:class:`apps.web.views_task_lists.MyWorkView`).
 
 Covers:
 * Scope — user sees only their own tasks, even across multiple

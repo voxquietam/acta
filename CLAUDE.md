@@ -481,3 +481,15 @@ A few high-impact rules to remember in every session:
 ## Open Conventions
 
 Add new rules below as they come up.
+
+### Web views live in `apps/web/views_*.py`
+
+There is no `apps/web/views.py`. Page views and HTMX endpoints are split
+by area (`views_task_lists`, `views_task_detail`, `views_task_edits`,
+`views_projects`, `views_workspaces`, `views_inbox`, ...). Shared helpers
+sit in two base modules that import no other `views_*` module:
+`views_common` (scoped lookups, access checks, `_is_htmx_partial`) and
+`views_list_context` (view-mode / kanban / timeline / graph context used
+by All Tasks, My Work and Project detail). Keep the import graph acyclic:
+an area module may import from the base modules or from a lower area
+module, never the other way round.

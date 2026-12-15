@@ -15,7 +15,7 @@ from apps.projects.tests.factories import ProjectFactory
 from apps.tasks.models import Task
 from apps.tasks.tests.factories import TaskFactory
 from apps.web.url_scoping import project_path
-from apps.web.views import _graph_context
+from apps.web.views_list_context import _graph_context
 from apps.workspaces.models import WorkspaceMember
 from apps.workspaces.tests.factories import WorkspaceFactory, WorkspaceMemberFactory
 
@@ -187,7 +187,7 @@ class TestGraphScope:
 
     def test_big_scope_sends_only_connected_tasks(self, setup, monkeypatch):
         _, project, user = setup
-        monkeypatch.setattr("apps.web.views.GRAPH_FULL_PAYLOAD_LIMIT", 2)
+        monkeypatch.setattr("apps.web.views_list_context.GRAPH_FULL_PAYLOAD_LIMIT", 2)
         a = TaskFactory(project=project)
         b = TaskFactory(project=project)
         TaskFactory(project=project)  # isolated — the one that should be left out
@@ -198,7 +198,7 @@ class TestGraphScope:
 
     def test_the_client_can_ask_for_everything(self, setup, monkeypatch):
         _, project, user = setup
-        monkeypatch.setattr("apps.web.views.GRAPH_FULL_PAYLOAD_LIMIT", 2)
+        monkeypatch.setattr("apps.web.views_list_context.GRAPH_FULL_PAYLOAD_LIMIT", 2)
         a = TaskFactory(project=project)
         b = TaskFactory(project=project)
         lonely = TaskFactory(project=project)
