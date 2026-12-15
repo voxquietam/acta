@@ -9,6 +9,22 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ## [Unreleased]
 
+### Fixed
+
+- **A kanban card can be dragged again after its first move.** The drop
+  updates the board's model without replacing the dragged element.
+- **Charts draw after in-app navigation.** Cycles, Insights, the
+  dashboard and milestone pages load Chart.js through one shared loader,
+  so the burndown and velocity charts no longer stay blank until a reload.
+
+### Performance
+
+- **Returning to a task board paints at once** from the state it was left
+  in, then swaps in the fresh rows. Hovering the link of the page already
+  open no longer renders it a second time.
+- **Panning the Graph tab does less work per frame**: epic labels are only
+  re-placed when the zoom changes.
+
 ## [1.0.2] — 2026-12-15
 
 ### Fixed
