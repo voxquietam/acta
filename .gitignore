@@ -106,3 +106,6 @@ locale/*/LC_MESSAGES/*.mo
 *.bak
 *.tmp
 kaneo_dump/
+
+# ---- Performance bench ----
+/.perf-uvicorn.log

@@ -454,3 +454,65 @@ For each deploy:
   sync workers fail this check.
 - **DB**: standard Postgres health (managed-service dashboard or
   `pg_isready` on a sibling container).
+
+## Performance bench
+
+A reproducible bench for the UI speed-up work. Every change that claims
+to make Acta faster attaches its before/after report from this bench.
+It never runs against production: `seed_perf` refuses the prod settings
+module, and the bench settings (`acta/settings/bench.py`) must never be
+deployed.
+
+### What it measures
+
+| Script | Measures |
+|---|---|
+| `manage.py seed_perf` | Seeds workspace `perf`: 5 projects × 600 tasks, 8 members (`perf-1` … `perf-8`, password `perf`), 12 labels, comments, activity log, 200 inbox notifications. Deterministic and idempotent; `--reset` rebuilds |
+| `scripts/perf/bench_server.py` | In-process server time, DB time, query count and HTML size (raw and gzip) for All Tasks (table / kanban / list), the project board and table, task detail, My Work and Inbox, plus one inline status change |
+| `scripts/perf/bench_load.py` | Inbox latency idle and while three All Tasks requests render at once, on a live Uvicorn |
+| `scripts/perf/bench_sse.py` | Postgres client connections before, while and after N open SSE tabs (`pg_stat_activity`) |
+| `scripts/perf/bench_browser.js` | Chromium via Playwright: TTFB, DOMContentLoaded, load, DOM nodes, long tasks and total blocking time per page; row-checkbox and select-all input-to-paint latency on All Tasks |
+| `scripts/perf/run.py` | Runs all of the above and prints one Markdown report, headline metrics first, next to the December 2026 audit baseline |
+
+The bench settings are production-like where it matters for the
+numbers: `DEBUG = False`, cached template loader, `CONN_MAX_AGE = 0`.
+They serve static files through WhiteNoise's finders, so no
+`collectstatic` is needed, and use plain-HTTP cookies.
+
+### Running it
+
+Full run (with the browser) from a host virtualenv against the dev
+Postgres and Redis of the compose stack:
+
+```bash
+npm i --no-save playwright && npx playwright install chromium   # once
+DJANGO_SETTINGS_MODULE=acta.settings.bench POSTGRES_PORT=5433 \
+  REDIS_URL=redis://localhost:6379/0 \
+  python scripts/perf/run.py --json perf.json
+```
+
+`run.py` seeds the data if needed, starts its own Uvicorn on port 8765
+(`--workers N` to compare worker counts, default `UVICORN_WORKERS` or
+1), runs every bench and stops the server. A full run takes about four
+minutes on a 4-core machine. Without Node or Playwright the browser
+part is skipped with a warning.
+
+Server, concurrency and SSE parts inside the web container:
+
+```bash
+make bench
+```
+
+Useful flags: `--skip-seed`, `--skip-server`, `--skip-load`,
+`--skip-sse`, `--skip-browser`, `--url http://host:port` to measure an
+already running server, `--runs` / `--browser-runs` for more samples.
+Each script also runs on its own; see its docstring.
+
+### Reading the numbers
+
+Absolute times depend on the CPU: the reference machine for the audit
+and the first bench run was a 4-core 2.1 GHz Xeon. Compare before/after
+runs from the same machine, and compare sizes, query counts, DOM nodes
+and connection counts across machines. Click latency is Chromium's
+Event Timing duration (input to next paint), which only reports
+interactions of 16 ms or more, so a fast click shows as `< 16 ms`.

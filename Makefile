@@ -20,7 +20,7 @@ WAIT          ?= 2
 .PHONY: help up down restart logs build rebuild ps shell dbshell migrate \
 	makemigrations createsuperuser test test-fast format lint pre-commit \
 	i18n-extract i18n-compile build-js watch-js install-js ci-check deploy \
-	backup-prerelease backup-daily restore show-pending-migrations
+	backup-prerelease backup-daily restore show-pending-migrations bench
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) \
@@ -204,6 +204,9 @@ backup-prerelease: ## snapshot DB (+ media when MODE=full) into pre-deploy/
 		--mode $(MODE) \
 		--keep $(KEEP) \
 		--target-sha "$$(git rev-parse origin/$(BRANCH) 2>/dev/null || echo unknown)"
+
+bench: ## performance bench (server, concurrency, SSE) in the web container; see docs/operations.md
+	$(EXEC) env DJANGO_SETTINGS_MODULE=acta.settings.bench python scripts/perf/run.py --skip-browser $(ARGS)
 
 backup-daily: ## cron-ready snapshot: DB only into daily/ (retention 7)
 	bash scripts/backup.sh --tag daily --mode db-only --keep 7
