@@ -1224,12 +1224,16 @@ class TestCreateTaskContext:
 
         _, project, user = setup
         client.force_login(user)
+        # A Friday safely in the future: a deadline already past is moved
+        # to the next occurrence, which is not what this test is about.
+        today = datetime.date.today()
+        friday = today + datetime.timedelta(days=(4 - today.weekday()) % 7 + 7)
         resp = client.post(
             reverse("web:create_task"),
             {
                 "project": project.slug_prefix,
                 "title": "Weekly report",
-                "due_date": "2026-10-09",
+                "due_date": friday.isoformat(),
                 "repeat": "weekly",
             },
         )
@@ -1239,9 +1243,9 @@ class TestCreateTaskContext:
         # The task IS occurrence one — the series does not spawn a copy of
         # the thing that started it.
         assert task.recurrence_id == rule.pk
-        assert task.occurrence_date == datetime.date(2026, 10, 9)
+        assert task.occurrence_date == friday
         assert rule.occurrences_created == 1
-        assert rule.next_occurrence_date == datetime.date(2026, 10, 16)
+        assert rule.next_occurrence_date == friday + datetime.timedelta(days=7)
         # Anchored on the deadline: a Friday task repeats on Fridays.
         assert rule.weekdays == [4]
 
