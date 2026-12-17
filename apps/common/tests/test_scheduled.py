@@ -41,11 +41,18 @@ class TestSetupScheduledJobs:
             # Bounds the persisted SSE event table, which nothing else
             # deletes from.
             "apps.common.scheduled.prune_event_stream",
+            # Calendar-feed import for calls (ADR 0043), every 10 minutes.
+            "apps.common.scheduled.sync_calendar_feeds",
         }
-        daily = Schedule.objects.exclude(func="apps.common.scheduled.flush_telegram_quiet_digests")
+        minute_funcs = [
+            "apps.common.scheduled.flush_telegram_quiet_digests",
+            "apps.common.scheduled.sync_calendar_feeds",
+        ]
+        daily = Schedule.objects.exclude(func__in=minute_funcs)
         assert all(s.schedule_type == Schedule.DAILY for s in daily)
-        minute = Schedule.objects.get(func="apps.common.scheduled.flush_telegram_quiet_digests")
-        assert minute.schedule_type == Schedule.MINUTES
+        minute = Schedule.objects.filter(func__in=minute_funcs)
+        assert all(s.schedule_type == Schedule.MINUTES for s in minute)
+        assert minute.get(func="apps.common.scheduled.sync_calendar_feeds").minutes == 10
         # re-running must not duplicate
         call_command("setup_scheduled_jobs")
         assert Schedule.objects.count() == len(set(Schedule.objects.values_list("func", flat=True)))
