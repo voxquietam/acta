@@ -74,8 +74,8 @@ text doesn't).
 
 Run by the **`qcluster`** service (django-q2) — it comes up with the stack;
 no crontab. Three daily jobs (auto-archive, attachment GC, cycle
-notifications), seeded by `setup_scheduled_jobs` and editable in `/admin/`
-→ Django Q. **Without the `qcluster` service running, done tasks never
+notifications) plus a 10-minute calendar-feed import for calls (ADR 0043),
+seeded by `setup_scheduled_jobs` and editable in `/admin/` → Django Q. **Without the `qcluster` service running, done tasks never
 auto-archive, orphan files pile up, and cycle start/ending notifications
 never fire.** See "Recurring jobs (admin-managed scheduler)" below.
 

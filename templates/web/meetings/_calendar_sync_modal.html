@@ -1,0 +1,22 @@
+{% extends "web/_modal_shell.html" %}
+{% load i18n %}
+{% comment %}
+Calendar sync modal on the Calls page: the member's calendar feeds for the
+active workspace and their ICS export URL. The body is a self-replacing
+fragment (``_calendar_sync_body.html``) so every action swaps only it.
+See ADR 0043.
+{% endcomment %}
+
+{% block root_attrs %}
+x-data="{ close() { const r = document.getElementById('modal-root'); if (r) r.innerHTML = ''; } }"
+{% endblock %}
+
+{% block panel_class %}sm:max-w-2xl sm:max-h-[85vh]{% endblock %}
+
+{% block title %}<h2 class="text-sm font-medium text-foreground">{% trans "Calendar sync" %}</h2>{% endblock %}
+
+{% block body %}
+<div class="flex-1 overflow-y-auto min-h-0">
+  {{ body|safe }}
+</div>
+{% endblock %}

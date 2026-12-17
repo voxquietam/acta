@@ -9,6 +9,20 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ## [Unreleased]
 
+### Added
+
+- **Calls from your calendar.** Calls → Calendar sync takes the secret
+  iCal address of a Google, Outlook or Apple calendar and brings in
+  scheduled Zoom / Meet / Teams calls and meetings with colleagues every
+  10 minutes, with a Join link. Notes and tasks added in Acta are kept
+  when the event changes. The same dialog gives a calendar link that
+  shows the calls you log in Acta in any calendar app. See ADR 0043.
+
+### Upgrade notes
+
+- Migration `meetings.0002`. `make deploy` runs `setup_scheduled_jobs`,
+  which adds the `sync calendar feeds` schedule.
+
 ## [1.0.3] — 2026-12-15
 
 ### Fixed

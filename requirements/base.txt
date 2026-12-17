@@ -29,3 +29,10 @@ numpy>=2.0
 # Signs the short-lived tokens the local-first sync service accepts
 # (apps/sync). Also pulled in by ``mcp``; listed because we import it.
 PyJWT[crypto]>=2.8
+# Calendar import for calls (ADR 0043): parse ICS feeds and expand
+# recurring events (RRULE / EXDATE / moved occurrences) into occurrences.
+icalendar>=6.1
+recurring-ical-events>=3.4
+# Fetches calendar feeds with redirect / size limits. Also pulled in by
+# ``mcp``; listed because we import it.
+httpx>=0.27

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Meeting
+from .models import CalendarFeed, Meeting
 
 
 @admin.register(Meeting)
@@ -14,6 +14,7 @@ class MeetingAdmin(admin.ModelAdmin):
     ]
     list_filter = [
         "workspace",
+        "source",
         "happened_at",
     ]
     search_fields = [
@@ -26,6 +27,7 @@ class MeetingAdmin(admin.ModelAdmin):
         "workspace",
         "project",
         "created_by",
+        "calendar_feed",
     ]
     filter_horizontal = [
         "participants",
@@ -61,6 +63,17 @@ class MeetingAdmin(admin.ModelAdmin):
             },
         ),
         (
+            "Calendar import",
+            {
+                "fields": [
+                    "source",
+                    "external_uid",
+                    "external_url",
+                    "calendar_feed",
+                ],
+            },
+        ),
+        (
             "Timestamps",
             {
                 "fields": [
@@ -69,4 +82,35 @@ class MeetingAdmin(admin.ModelAdmin):
                 ],
             },
         ),
+    ]
+
+
+@admin.register(CalendarFeed)
+class CalendarFeedAdmin(admin.ModelAdmin):
+    list_display = [
+        "display_name",
+        "user",
+        "workspace",
+        "mode",
+        "is_active",
+        "last_synced_at",
+        "last_error",
+    ]
+    list_filter = [
+        "workspace",
+        "mode",
+        "is_active",
+    ]
+    search_fields = [
+        "name",
+        "user__email",
+    ]
+    autocomplete_fields = [
+        "user",
+        "workspace",
+    ]
+    readonly_fields = [
+        "last_synced_at",
+        "last_error",
+        "created_at",
     ]

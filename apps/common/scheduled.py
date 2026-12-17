@@ -37,3 +37,10 @@ def flush_telegram_quiet_digests() -> None:
 def materialize_recurring_tasks() -> None:
     """Spawn tasks from recurring-task rules whose occurrence is due."""
     call_command("materialize_recurring_tasks")
+
+
+def sync_calendar_feeds() -> None:
+    """Import calls from every active member calendar feed."""
+    from apps.meetings.calendar_sync import sync_all_feeds
+
+    sync_all_feeds()

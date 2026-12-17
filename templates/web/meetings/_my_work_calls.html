@@ -37,6 +37,16 @@ logged). Expects ``past_calls`` + ``upcoming_calls``.
             <div class="text-sm text-foreground truncate group-hover:text-brand-400 transition">{{ m.title }}</div>
             <div class="text-[11px] text-placeholder-foreground">{{ m.happened_at|date:"M j · H:i" }} · {{ m.human_duration }}</div>
           </div>
+          {% if m.external_url %}
+          {# The card is already a link, so the join action opens the call URL from a click handler instead of a nested <a>. #}
+          <span x-data role="link" tabindex="0"
+                @click.prevent.stop="window.open('{{ m.external_url|escapejs }}', '_blank', 'noopener')"
+                @keydown.enter.prevent.stop="window.open('{{ m.external_url|escapejs }}', '_blank', 'noopener')"
+                class="shrink-0 inline-flex items-center gap-1 text-[11px] text-brand-500 hover:text-brand-400"
+                data-tooltip="{% trans 'Join the call' %}">
+            {% lucide "video" "w-3.5 h-3.5" %}{% trans "Join" %}
+          </span>
+          {% endif %}
         </div>
         {% with parts=m.participants.all %}
         {% if parts %}

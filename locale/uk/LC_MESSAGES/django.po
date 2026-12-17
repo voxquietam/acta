@@ -8025,3 +8025,219 @@ msgstr "Небезпечна зона"
 
 #~ msgid "No comments yet"
 #~ msgstr "Коментарів ще немає"
+
+#: apps/meetings/models.py:29
+msgid "Logged in Acta"
+msgstr "Записано в Acta"
+
+#: apps/meetings/models.py:30
+msgid "Calendar"
+msgstr "Календар"
+
+#: apps/meetings/models.py:195
+msgid "Only events with a video link"
+msgstr "Лише події з відеопосиланням"
+
+#: apps/meetings/models.py:196
+msgid "Video link or a colleague invited"
+msgstr "Відеопосилання або запрошений колега"
+
+#: apps/meetings/models.py:197
+msgid "Every timed event"
+msgstr "Усі події з часом"
+
+#: apps/meetings/models.py:251
+msgid "Calendar feed"
+msgstr "Календар для імпорту"
+
+#: apps/meetings/models.py:252
+msgid "Calendar feeds"
+msgstr "Календарі для імпорту"
+
+#: apps/meetings/models.py:307
+msgid "Dismissed calendar event"
+msgstr "Відхилена подія календаря"
+
+#: apps/meetings/models.py:308
+msgid "Dismissed calendar events"
+msgstr "Відхилені події календаря"
+
+#: apps/meetings/models.py:355
+msgid "Calls export token"
+msgstr "Токен експорту дзвінків"
+
+#: apps/meetings/models.py:356
+msgid "Calls export tokens"
+msgstr "Токени експорту дзвінків"
+
+#: apps/web/views_calendar.py:92
+#, python-format
+msgid "Synced: %(c)s new, %(u)s updated, %(r)s removed"
+msgstr "Синхронізовано: нових %(c)s, оновлено %(u)s, прибрано %(r)s"
+
+#: apps/web/views_calendar.py:190
+msgid "Saved"
+msgstr "Збережено"
+
+#: apps/web/views_calendar.py:234
+msgid "Calendar removed. Imported calls stay."
+msgstr "Календар відключено. Імпортовані дзвінки залишаються."
+
+#: templates/web/meetings/_calendar_sync_body.html:13
+msgid "Import from your calendars"
+msgstr "Імпорт із ваших календарів"
+
+#: templates/web/meetings/_calendar_sync_body.html:15
+#, python-format
+msgid ""
+"Calls from these calendars appear in %(ws)s and refresh every 10 minutes. "
+"Notes, tasks and the project you add in Acta are never overwritten."
+msgstr ""
+"Дзвінки з цих календарів з’являються в %(ws)s і оновлюються кожні 10 хвилин. "
+"Нотатки, задачі й проєкт, додані в Acta, ніколи не перезаписуються."
+
+#: templates/web/meetings/_calendar_sync_body.html:32
+msgid "paused"
+msgstr "на паузі"
+
+#: templates/web/meetings/_calendar_sync_body.html:35
+#, python-format
+msgid "synced %(t)s ago"
+msgstr "синхронізовано %(t)s тому"
+
+#: templates/web/meetings/_calendar_sync_body.html:35
+msgid "not synced yet"
+msgstr "ще не синхронізовано"
+
+#: templates/web/meetings/_calendar_sync_body.html:44
+msgid "Sync now"
+msgstr "Синхронізувати зараз"
+
+#: templates/web/meetings/_calendar_sync_body.html:55
+msgid "Remove calendar"
+msgstr "Відключити календар"
+
+#: templates/web/meetings/_calendar_sync_body.html:77
+#: templates/web/meetings/_calendar_sync_body.html:119
+msgid "What counts as a call"
+msgstr "Що вважати дзвінком"
+
+#: templates/web/meetings/_calendar_sync_body.html:86
+#: templates/web/meetings/_calendar_sync_body.html:128
+msgid "Skip events whose title contains"
+msgstr "Пропускати події, у назві яких є"
+
+#: templates/web/meetings/_calendar_sync_body.html:87
+#: templates/web/meetings/_calendar_sync_body.html:129
+msgid "e.g. Focus time, Lunch"
+msgstr "напр. Focus time, Обід"
+
+#: templates/web/meetings/_calendar_sync_body.html:93
+msgid "Sync this calendar"
+msgstr "Синхронізувати цей календар"
+
+#: templates/web/meetings/_calendar_sync_body.html:108
+msgid "Secret iCal address"
+msgstr "Секретна адреса iCal"
+
+#: templates/web/meetings/_calendar_sync_body.html:116
+msgid "e.g. Work calendar"
+msgstr "напр. Робочий календар"
+
+#: templates/web/meetings/_calendar_sync_body.html:133
+msgid "Add calendar"
+msgstr "Додати календар"
+
+#: templates/web/meetings/_calendar_sync_body.html:135
+msgid "Fetching the calendar…"
+msgstr "Завантажуємо календар…"
+
+#: templates/web/meetings/_calendar_sync_body.html:141
+msgid "Where do I find this address?"
+msgstr "Де взяти цю адресу?"
+
+#: templates/web/meetings/_calendar_sync_body.html:144
+msgid ""
+"<strong>Google Calendar:</strong> Settings → your calendar → Integrate "
+"calendar → “Secret address in iCal format”."
+msgstr ""
+"<strong>Google Calendar:</strong> Налаштування → ваш календар → Інтеграція "
+"календаря → «Секретна адреса у форматі iCal»."
+
+#: templates/web/meetings/_calendar_sync_body.html:145
+msgid ""
+"<strong>Outlook / Microsoft 365:</strong> Settings → Calendar → Shared "
+"calendars → Publish a calendar, choose “Can view all details”, copy the ICS "
+"link. With “Can view when I'm busy” Acta sees no titles or guests."
+msgstr ""
+"<strong>Outlook / Microsoft 365:</strong> Параметри → Календар → Спільні "
+"календарі → Опублікувати календар, оберіть «Може переглядати всі відомості» і"
+" скопіюйте посилання ICS. З рівнем «Може бачити, коли я зайнятий» Acta не "
+"бачить ні назв, ні гостей."
+
+#: templates/web/meetings/_calendar_sync_body.html:146
+msgid ""
+"<strong>Apple iCloud:</strong> Calendar → share icon → Public Calendar → copy"
+" the webcal:// link."
+msgstr ""
+"<strong>Apple iCloud:</strong> Календар → значок спільного доступу → "
+"Публічний календар → скопіюйте посилання webcal://."
+
+#: templates/web/meetings/_calendar_sync_body.html:147
+msgid ""
+"<strong>Zoom:</strong> meetings scheduled in Zoom land in the calendar Zoom "
+"is connected to; add that calendar."
+msgstr ""
+"<strong>Zoom:</strong> зустрічі, заплановані в Zoom, потрапляють у календар, "
+"підключений до Zoom; додайте саме його."
+
+#: templates/web/meetings/_calendar_sync_body.html:150
+msgid ""
+"A call is an event with a Zoom / Meet / Teams / Webex link or with a "
+"workspace member among the guests. All-day events, events marked “free”, "
+"cancelled ones and ones you declined are skipped. Deleting an imported call "
+"in Acta keeps it from coming back."
+msgstr ""
+"Дзвінок — це подія з посиланням Zoom / Meet / Teams / Webex або з учасником "
+"воркспейсу серед гостей. Події на весь день, позначені як «вільний», "
+"скасовані й ті, від яких ви відмовилися, пропускаються. Якщо видалити "
+"імпортований дзвінок в Acta, він більше не повернеться."
+
+#: templates/web/meetings/_calendar_sync_body.html:158
+msgid "Show Acta calls in your calendar"
+msgstr "Показувати дзвінки Acta у вашому календарі"
+
+#: templates/web/meetings/_calendar_sync_body.html:160
+msgid ""
+"Subscribe to this address in Google, Outlook or Apple Calendar to see the "
+"calls you log in Acta. Keep it private: anyone with the link sees your calls."
+msgstr ""
+"Підпишіться на цю адресу в Google, Outlook або Apple Calendar, щоб бачити "
+"дзвінки, записані в Acta. Не діліться нею: будь-хто з посиланням бачить ваші "
+"дзвінки."
+
+#: templates/web/meetings/_calendar_sync_body.html:179
+msgid "Replace link (the old one stops working)"
+msgstr "Замінити посилання (старе перестане працювати)"
+
+#: templates/web/meetings/_calendar_sync_body.html:179
+msgid "Create calendar link"
+msgstr "Створити посилання для календаря"
+
+#: templates/web/meetings/_calendar_sync_modal.html:16
+#: templates/web/meetings/meetings.html:17
+msgid "Calendar sync"
+msgstr "Синхронізація календаря"
+
+#: templates/web/meetings/_meeting_row.html:32
+msgid "Imported from a calendar"
+msgstr "Імпортовано з календаря"
+
+#: templates/web/meetings/_meeting_row.html:37
+#: templates/web/meetings/_my_work_calls.html:47
+msgid "Join"
+msgstr "Приєднатися"
+
+#: templates/web/meetings/_my_work_calls.html:46
+msgid "Join the call"
+msgstr "Приєднатися до дзвінка"

@@ -10,6 +10,13 @@
 
 {% block topbar_right_prepend %}
 <button type="button"
+        hx-get="{% url 'web:calendar_sync_modal' %}"
+        hx-target="#modal-root"
+        hx-swap="innerHTML"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs rounded-md border border-border text-foreground hover:bg-muted transition">
+  {% lucide "calendar-sync" "w-3.5 h-3.5" %}{% trans "Calendar sync" %}
+</button>
+<button type="button"
         hx-get="{% url 'web:create_call' %}"
         hx-target="#modal-root"
         hx-swap="innerHTML"

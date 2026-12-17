@@ -27,7 +27,7 @@ from apps.activity.models import ActivityLog
 from apps.activity.services import log_event
 from apps.attachments.services import categorize, create_comment_attachment
 from apps.comments.models import Comment
-from apps.meetings.models import Meeting
+from apps.meetings.models import DismissedCalendarEvent, Meeting
 from apps.notifications.services import notify_meeting_created
 from apps.reactions.services import attach_reactions
 from apps.tasks.search import search_tasks
@@ -433,14 +433,21 @@ def meeting_comment_reply_form(request, pk, comment_id):
 @login_required
 @require_POST
 def meeting_delete(request, pk):
-    """Delete a meeting. Linked tasks survive (the M2M rows are dropped)."""
+    """Delete a meeting. Linked tasks survive (the M2M rows are dropped).
+
+    Deleting a call imported from a calendar also records its event as
+    dismissed, so the next calendar sync does not bring it back.
+    """
     meeting = get_object_or_404(_accessible_meetings(request), pk=pk)
     workspace = meeting.workspace
     project = meeting.project
     title = meeting.title
     meeting_id = meeting.id
+    external_uid = meeting.external_uid
     with transaction.atomic():
         meeting.delete()
+        if external_uid:
+            DismissedCalendarEvent.objects.get_or_create(workspace=workspace, external_uid=external_uid)
         log_event(
             workspace=workspace,
             project=project,

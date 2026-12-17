@@ -8,6 +8,15 @@ from .views_attachments import (
     upload_task_attachment,
     upload_task_inline_image,
 )
+from .views_calendar import (
+    calendar_feed_add,
+    calendar_feed_delete,
+    calendar_feed_sync,
+    calendar_feed_update,
+    calendar_sync_modal,
+    calls_export_rotate,
+    calls_ics_feed,
+)
 from .views_comments import (
     comment_edit_form,
     comment_fragment,
@@ -193,6 +202,13 @@ urlpatterns = [
         name="meeting_comment_reply_form",
     ),
     path("calls/<int:pk>/", call_detail, name="call_detail"),
+    path("calls/calendar/", calendar_sync_modal, name="calendar_sync_modal"),
+    path("calls/calendar/feeds/", calendar_feed_add, name="calendar_feed_add"),
+    path("calls/calendar/feeds/<int:pk>/", calendar_feed_update, name="calendar_feed_update"),
+    path("calls/calendar/feeds/<int:pk>/sync/", calendar_feed_sync, name="calendar_feed_sync"),
+    path("calls/calendar/feeds/<int:pk>/delete/", calendar_feed_delete, name="calendar_feed_delete"),
+    path("calls/calendar/export/", calls_export_rotate, name="calls_export_rotate"),
+    path("calls/feed/<str:token>.ics", calls_ics_feed, name="calls_ics_feed"),
     path("my-activity/", MyActivityView.as_view(), name="my_activity"),
     path("inbox/", InboxView.as_view(), name="inbox"),
     path("inbox/bulk/", bulk_notifications, name="notifications_bulk"),
