@@ -12,8 +12,8 @@ from apps.workspaces.tests.factories import WorkspaceFactory, WorkspaceMemberFac
 
 NOW = datetime.datetime(2026, 12, 17, 12, 0, tzinfo=datetime.timezone.utc)
 WINDOW = (
-    NOW - datetime.timedelta(days=7),
-    NOW + datetime.timedelta(days=60),
+    NOW - calendar_sync.PAST_WINDOW,
+    NOW + calendar_sync.FUTURE_WINDOW,
 )
 
 
@@ -250,6 +250,10 @@ class TestSyncFeed:
         past = event(start="20261215T100000Z", end="20261215T103000Z", extra=ZOOM)
         sync_feed(feed, now=NOW, data=ics(past))
         assert sync_feed(feed, now=NOW, data=ics()).removed == 0
+
+    def test_imports_calls_from_the_last_month(self, feed):
+        nine_days_ago = event(start="20261208T131000Z", end="20261208T141000Z", extra=ZOOM)
+        assert sync_feed(feed, now=NOW, data=ics(nine_days_ago)).created == 1
 
     def test_dismissed_event_not_reimported(self, feed):
         DismissedCalendarEvent.objects.create(workspace=feed.workspace, external_uid="e1")

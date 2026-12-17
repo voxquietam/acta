@@ -34,7 +34,7 @@ from apps.meetings.models import CalendarFeed, DismissedCalendarEvent, Meeting
 
 logger = logging.getLogger(__name__)
 
-PAST_WINDOW = datetime.timedelta(days=7)
+PAST_WINDOW = datetime.timedelta(days=30)
 FUTURE_WINDOW = datetime.timedelta(days=60)
 MAX_FEED_BYTES = 10 * 1024 * 1024
 FETCH_TIMEOUT = 15.0

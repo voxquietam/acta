@@ -55,7 +55,8 @@ model.
   added notes, a project, tasks or comments; otherwise it stays. Past calls
   are never removed. Deleting an imported call by hand writes a
   `DismissedCalendarEvent`, so the next sync does not bring it back.
-- **Window:** 7 days back, 60 days ahead.
+- **Window:** 30 days back, 60 days ahead (first cut was 7 days back, which
+  hid last week's calls on the first sync).
 - **Schedule:** django-q `sync calendar feeds` every 10 minutes (seeded by
   `setup_scheduled_jobs`). Adding a feed syncs it inline so a bad address
   is reported at once and the feed is not kept.
