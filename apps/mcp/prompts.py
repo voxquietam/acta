@@ -155,9 +155,9 @@ PROMPTS: list[Prompt] = [
         ],
     ),
     Prompt(
-        name="weekly-update",
-        title="Weekly project update",
-        description="Draft the project's status post from the last week of activity and its health numbers.",
+        name="update",
+        title="Project update",
+        description="Write and publish the project's status update: only what changed since the previous one.",
         arguments=[
             _arg("project", "Project prefix", required=True),
         ],
@@ -277,6 +277,42 @@ def _scope_args(user: User, scope: str) -> dict[str, str]:
     except ValueError:
         return {"workspace": text}
     return {"project": text.upper() if "/" not in text else text}
+
+
+def _update_body(user: User, ref: str) -> str:
+    """Return the ``update`` prompt: the same facts the server's own weekly update is written from.
+
+    Args:
+        user: The caller.
+        ref: The project prefix.
+
+    Returns:
+        The instruction text.
+    """
+    from django.utils import timezone
+
+    from apps.ai import project_updates
+    from apps.mcp.tools._shared import resolve_project
+
+    text = ref.strip()
+    project = resolve_project(user, text.upper() if "/" not in text else text)
+    now = timezone.now()
+    material = project_updates.gather(project, project_updates.window_start(project, now), now)
+    if not material.events:
+        return (
+            f"Nothing happened in Acta project {project.slug_prefix} since its previous update "
+            f"({material.since:%Y-%m-%d}): no task finished, moved, was added or discussed, and no agent "
+            "worked on it. Tell me so in one line and post nothing unless I ask for an update anyway."
+        )
+    health, reasons = project_updates.project_health(project)
+    return (
+        f"{project_updates.weekly_prompt(project, material, health, reasons)}\n"
+        "- Write it in the language of the previous update, or in the language I write to you in.\n\n"
+        "Then publish it right away with acta_project action=post_update "
+        f'project="{project.slug_prefix}" health="{health}" body=<the update>. Keep the health exactly as '
+        "Acta set it: it comes from the milestone forecasts, not from the wording. After posting, show me "
+        "the update and say that I can edit it on the project page."
+    )
 
 
 def _body(user: User, name: str, arguments: dict[str, str]) -> str:
@@ -416,17 +452,8 @@ def _body(user: User, name: str, arguments: dict[str, str]) -> str:
             "3. Propose the missing tasks (with done criteria) and the criteria the listed tasks lack as one "
             f"acta_proposal action=create task={epic}, show me the table, and apply only what I approve."
         )
-    if name == "weekly-update":
-        project = _text(arguments, "project")
-        return (
-            f"Draft this week's status update for Acta project {project}.\n"
-            f'1. Call acta_activity summary=true project="{project}" (last 7 days) and acta_project_health '
-            f'project="{project}". Read the latest update in acta_get ref="{project}" to keep the format.\n'
-            "2. Write the update: health (on_track, at_risk, off_track or completed) with one sentence of why, "
-            "what shipped, what moved, risks (milestone forecasts below 50%, overdue and blocked work), and next "
-            "week. Mention people by name only for credit. Use the language of the previous updates.\n"
-            "3. Show me the draft. Post it with acta_project action=post_update only after I approve."
-        )
+    if name == "update":
+        return _update_body(user, _text(arguments, "project"))
     raise ValueError(f"Unknown prompt: {name!r}")
 
 

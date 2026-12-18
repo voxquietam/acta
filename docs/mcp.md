@@ -391,11 +391,13 @@ name tells them apart), in Claude Desktop they are in the prompt picker.
 | `milestone` | `milestone` | Briefing: what is left, blockers, the forecast from real throughput, the risk, and a scope trade-off (as a proposal) when it slips. |
 | `release-notes` | `milestone` | Drafts release notes from the milestone's finished tasks and their agents' summaries. |
 | `epic-review` | `epic` | Progress against the epic's goal and done criteria, and the gaps (tests, migrations, docs, deploy) no task covers yet. |
-| `weekly-update` | `project` | Drafts the project's status post from the week's digest and health numbers; posts it after you approve. |
+| `update` | `project` | Writes the project's status update from what changed since the previous one (the same facts Acta's own Friday update uses) and publishes it with the health Acta computed from the milestone forecasts. Says so and posts nothing when nothing changed. |
 
 The prompts only hand instructions to the user's own model. Acta runs no
 language model to answer them, so they cost the server nothing and work
-the same with any client.
+the same with any client. (Acta's own server-side model, when one is
+configured, writes the Friday project updates on its own; see
+[ADR 0009](decisions/0009-project-updates.md).)
 
 ### Not filing the same task twice
 

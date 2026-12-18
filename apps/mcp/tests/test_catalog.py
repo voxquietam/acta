@@ -589,7 +589,7 @@ class TestOverHttp:
             "milestone",
             "release-notes",
             "epic-review",
-            "weekly-update",
+            "update",
         } == names
 
     def test_start_task_embeds_the_task(self, client, token, setup):
@@ -604,7 +604,23 @@ class TestOverHttp:
         assert body["error"]["code"] == -32602
         assert "project" in body["error"]["message"]
 
-    @pytest.mark.parametrize("name", ["standup", "plan-from-spec", "weekly-update", "triage"])
+    @pytest.mark.parametrize("name", ["standup", "plan-from-spec", "update", "triage"])
     def test_every_prompt_expands(self, client, token, name):
         body = self._post(client, token, "prompts/get", {"name": name, "arguments": {"project": "ACTA"}})
         assert body["result"]["messages"][0]["role"] == "user"
+
+    def test_update_carries_the_changes_and_the_computed_health(self, client, token, setup):
+        task = TaskFactory(project=setup[3], title="Ship the inbox")
+        task.status = Task.STATUS_DONE
+        task.save()
+        body = self._post(client, token, "prompts/get", {"name": "update", "arguments": {"project": "ACTA"}})
+        text = body["result"]["messages"][0]["content"]["text"]
+        assert "Ship the inbox" in text
+        assert 'health="on_track"' in text
+        assert "action=post_update" in text
+
+    def test_update_of_a_quiet_project_posts_nothing(self, client, token, setup):
+        body = self._post(client, token, "prompts/get", {"name": "update", "arguments": {"project": "WEB"}})
+        text = body["result"]["messages"][0]["content"]["text"]
+        assert "Nothing happened" in text
+        assert "post_update" not in text
