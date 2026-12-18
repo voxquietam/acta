@@ -26,7 +26,7 @@ function itemBody(item) {
   if (item.op === "update") {
     return h(
       "table",
-      {},
+      { class: "diff" },
       Object.keys(item.after || {}).map((field) =>
         h("tr", {}, h("td", { class: "subtle" }, field), h("td", { class: "diff-old" }, show((item.before || {})[field])), h("td", { class: "diff-new" }, show(item.after[field]))),
       ),

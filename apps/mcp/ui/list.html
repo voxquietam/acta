@@ -24,10 +24,10 @@ function taskTable(rows, similar) {
         "tr",
         {},
         h("td", {}, key(row.slug, row.url)),
-        h("td", {}, h("span", { class: "link", onclick: () => say(`Show ${row.slug}.`) }, row.title)),
+        h("td", {}, h("span", { class: "quiet-link", onclick: () => say(`Show ${row.slug}.`) }, row.title)),
         similar
           ? h("td", { class: "subtle" }, row.via === "both" ? "close" : row.via, row.score !== null && row.score !== undefined ? ` ${row.score}` : "")
-          : h("td", {}, status(row.status), " ", priority(row.priority)),
+          : h("td", { class: "nowrap" }, status(row.status), " ", priority(row.priority)),
         similar
           ? h("td", {}, status(row.status))
           : h("td", { class: "subtle" }, row.assignee_username ? `@${row.assignee_username}` : "—"),
