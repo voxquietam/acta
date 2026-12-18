@@ -32,6 +32,22 @@ def default_client() -> str:
     return current_client()
 
 
+def default_agent_session() -> int | None:
+    """Return the agent session the row being written belongs to.
+
+    Inside an MCP call this is the caller's running
+    :class:`apps.agents.models.AgentSession`, opened on the spot when the
+    agent did not open one, so every change an agent makes can be listed
+    and undone as a unit. Outside an MCP call it is ``None``.
+
+    Returns:
+        The session's primary key, or ``None``.
+    """
+    from apps.agents.services import current_session_id
+
+    return current_session_id()
+
+
 class ActivityLog(models.Model):
     """Append-only event log for the workspace.
 
@@ -52,9 +68,11 @@ class ActivityLog(models.Model):
 
     VIA_WEB = "web"
     VIA_MCP = "mcp"
+    VIA_GITHUB = "github"
     VIA_CHOICES = [
         (VIA_WEB, _("Web")),
         (VIA_MCP, _("MCP")),
+        (VIA_GITHUB, _("GitHub")),
     ]
 
     workspace = models.ForeignKey(
@@ -116,14 +134,27 @@ class ActivityLog(models.Model):
         default=default_via,
         help_text=(
             "Surface the change came through: web for the app and its REST API, mcp for an AI agent "
-            "calling the MCP server. The actor is the same person either way"
+            "calling the MCP server, github for a commit or pull request. The actor is the same person "
+            "for web and mcp"
         ),
     )
     client = models.CharField(
         max_length=80,
         blank=True,
         default=default_client,
-        help_text="Name of the MCP client that made the change (the API token's name), empty for web changes",
+        help_text=(
+            "Name of the MCP client that made the change (the API token's name), or the repository for "
+            "github; empty for web changes"
+        ),
+    )
+    agent_session = models.ForeignKey(
+        "agents.AgentSession",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        default=default_agent_session,
+        related_name="activity",
+        help_text="Agent session that made the change; empty for changes made by people or integrations",
     )
     created_at = models.DateTimeField(
         auto_now_add=True,

@@ -1,7 +1,7 @@
 """Tool registry for the Acta MCP server.
 
 ``TOOLS`` is what ``tools/list`` shows a client: the MCP 2.0 catalogue
-in :mod:`apps.mcp.tools.catalog`, twelve tools grouped by object and
+in :mod:`apps.mcp.tools.catalog`, thirteen tools grouped by object and
 outcome (docs/decisions/0044-mcp-2.md).
 
 ``CALLABLES`` is what ``tools/call`` accepts. It holds the catalogue

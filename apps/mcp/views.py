@@ -25,12 +25,14 @@ from __future__ import annotations
 
 import json
 from typing import Any
+import uuid
 
 from django.http import HttpRequest, JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 
 from asgiref.sync import sync_to_async
 
+from apps.agents.services import finalize_scope
 from apps.mcp.auth import (
     AuthenticatedSession,
     AuthenticationError,
@@ -145,9 +147,27 @@ async def mcp_http(request: HttpRequest) -> JsonResponse:
 
     # Mark every ORM write under this request as MCP-driven so SSE
     # payloads carry ``via_mcp`` and the browser's self-filter applies
-    # the swap instead of dropping the event.
-    with mcp_request_scope(client=session.token.name):
-        return JsonResponse(await _dispatch(session, method, params, req_id))
+    # the swap instead of dropping the event. The connection id groups
+    # the writes into the agent's session (apps.agents.services).
+    connection = request.headers.get("Mcp-Session-Id", "")[:64]
+    if method == "initialize" and not connection:
+        connection = uuid.uuid4().hex
+    with mcp_request_scope(
+        client=session.token.name,
+        user=session.user,
+        token=session.token,
+        connection=connection,
+    ) as scope:
+        response = JsonResponse(await _dispatch(session, method, params, req_id))
+        await sync_to_async(finalize_scope)(scope)
+    if method == "initialize":
+        # Clients echo this header on every later request of the
+        # connection, which is how two Claude Code windows sharing one
+        # token get separate agent sessions. Nothing is stored against
+        # it and an unknown id is never refused, so the transport stays
+        # stateless (and ready for the sessionless 2026 revision).
+        response["Mcp-Session-Id"] = connection
+    return response
 
 
 async def _dispatch(session: AuthenticatedSession, method: str | None, params: dict, req_id: Any) -> dict:

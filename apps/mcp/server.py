@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import json
 from typing import Any
+import uuid
 
 from asgiref.sync import sync_to_async
 from mcp.server import Server
 from mcp.types import GetPromptResult, Prompt, TextContent, Tool
 
 from acta.version import get_version
+from apps.agents.services import finalize_scope
 from apps.mcp.auth import AuthenticationError, RateLimitExceeded, authenticate_from_env, enforce_rate_limit
 from apps.mcp.context import mcp_request_scope
 from apps.mcp.prompts import PROMPTS, SERVER_INSTRUCTIONS, get_prompt
@@ -41,6 +43,9 @@ def build_server() -> Server:
     without server logs.
     """
     server = Server("acta", version=ACTA_MCP_VERSION, instructions=SERVER_INSTRUCTIONS)
+    # One stdio process is one client connection: its writes form one
+    # agent session at a time (apps.agents.services).
+    connection = uuid.uuid4().hex
 
     @server.list_tools()
     async def list_tools() -> list[Tool]:
@@ -106,8 +111,14 @@ def build_server() -> Server:
         # ``mcp_request_scope`` flag marks the SSE broadcasts so the
         # originating user's browser tab applies the swap (instead of
         # dropping it as a "self" event from a different MCP client).
-        with mcp_request_scope(client=session.token.name):
+        with mcp_request_scope(
+            client=session.token.name,
+            user=session.user,
+            token=session.token,
+            connection=connection,
+        ) as scope:
             payload = await sync_to_async(handler)(session.user, args)
+            await sync_to_async(finalize_scope)(scope)
         return [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, default=str))]
 
     return server

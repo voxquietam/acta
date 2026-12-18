@@ -41,6 +41,11 @@ Set due date, epic and milestone when the work plainly has them.
 - When you change a task for a reason, say why in the same acta_task_save call (comment).
 - For "what should I do", "how is X going" and "what happened" use acta_focus, acta_project_health and \
 acta_activity summary=true; they already apply Acta's own ranking, forecast and grouping.
+- When you work on a task (code, research, a plan), keep a work log with acta_session: start with the task \
+and a short plan, log steps, test runs and commits or PRs, finish with a summary. People read it on the task, \
+and your changes are grouped so they can undo them. Put "fixes KEY" in the commit message that completes a task.
+- When a decision is the person's (scope, deleting, anything risky or ambiguous), ask with acta_session \
+action=ask instead of guessing, and read the answer later with action=check.
 - Statuses: planned, ready, to-do, in-progress, in-review, done, cancelled (won't do). Priority 1 urgent .. 4 low, \
 0 none. Size is 1, 2, 3, 5, 8 or 13.
 """
@@ -182,8 +187,9 @@ def _body(user: User, name: str, arguments: dict[str, str]) -> str:
             "2. If it is not assigned to me or not in progress, set assignee=me and status=in-progress with "
             "acta_task_save, and say so.\n"
             "3. If we are in a code repository, find the code this touches.\n"
-            "4. Propose a short plan (steps and how we will know it is done). After I agree, post the plan as a "
-            "comment on the task."
+            "4. Propose a short plan (steps and how we will know it is done). After I agree, open your work log "
+            f"with acta_session action=start task={task} plan=[...the steps...], and log progress there as you go "
+            "(steps, test runs, commits) rather than in comments."
         )
     if name == "finish-task":
         task = _text(arguments, "task")
@@ -192,8 +198,9 @@ def _body(user: User, name: str, arguments: dict[str, str]) -> str:
             "1. Summarise what was done in this session: changes, decisions, tests run, links (PR, commits).\n"
             "2. Show me the summary and the status you would set (in-review if someone should check it, done "
             "otherwise).\n"
-            "3. After I agree, make one acta_task_save call with the status and the summary as comment. If work "
-            "is left over, offer to file it as a linked task."
+            "3. After I agree, make one acta_task_save call with the status and the summary as comment, then "
+            "close your work log with acta_session action=finish summary=<the same summary>. If work is left "
+            "over, offer to file it as a linked task."
         )
     if name == "plan-from-spec":
         project = _text(arguments, "project")

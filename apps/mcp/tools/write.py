@@ -564,7 +564,12 @@ def task_link(user: User, arguments: dict[str, Any]) -> Any:
             task=task,
             target=target,
             event_type="task.link_added",
-            payload={"kind": kind, "target_slug": target.slug, "target_title": target.title},
+            payload={
+                "kind": kind,
+                "target_id": target.id,
+                "target_slug": target.slug,
+                "target_title": target.title,
+            },
             actor=user,
         )
     return serialize_task_summary(task)
@@ -598,7 +603,12 @@ def task_unlink(user: User, arguments: dict[str, Any]) -> Any:
             task=task,
             target=target,
             event_type="task.link_removed",
-            payload={"kind": kind, "target_slug": target.slug, "target_title": target.title},
+            payload={
+                "kind": kind,
+                "target_id": target.id,
+                "target_slug": target.slug,
+                "target_title": target.title,
+            },
             actor=user,
         )
     return serialize_task_summary(task)
@@ -812,8 +822,11 @@ def comment_update(user: User, arguments: dict[str, Any]) -> Any:
     comment = _resolve_task_comment(user, comment_id)
     if comment.author_id != user.id and not is_workspace_admin(user, comment.task.project.workspace):
         raise ValueError("Only the comment author or a workspace admin can edit this comment.")
+    old_body = comment.body
     comment.body = body
     comment.save(update_fields=["body", "updated_at"])
+    # Both bodies are kept so an agent session can be undone (apps.agents.undo):
+    # the web edit path does not need them, an agent's edit does.
     log_event(
         workspace=comment.task.project.workspace,
         project=comment.task.project,
@@ -821,7 +834,11 @@ def comment_update(user: User, arguments: dict[str, Any]) -> Any:
         event_type="comment.edited",
         target_type=ActivityLog.TARGET_COMMENT,
         target_id=comment.id,
-        payload={"task_id": comment.task_id},
+        payload={
+            "task_id": comment.task_id,
+            "old_body": old_body,
+            "new_body": body,
+        },
     )
     return {
         "id": comment.id,
@@ -854,6 +871,11 @@ def comment_delete(user: User, arguments: dict[str, Any]) -> Any:
     task_slug = comment.task.slug
     task_id = comment.task_id
     cid = comment.id
+    snapshot = {
+        "body": comment.body,
+        "author_id": comment.author_id,
+        "parent_id": comment.parent_id,
+    }
     comment.delete()
     log_event(
         workspace=workspace,
@@ -862,7 +884,7 @@ def comment_delete(user: User, arguments: dict[str, Any]) -> Any:
         event_type="comment.deleted",
         target_type=ActivityLog.TARGET_COMMENT,
         target_id=cid or 0,
-        payload={"task_id": task_id},
+        payload={"task_id": task_id, "deleted": snapshot},
     )
     return {"deleted_id": cid, "task_slug": task_slug}
 

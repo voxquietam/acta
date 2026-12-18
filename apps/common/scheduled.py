@@ -39,6 +39,13 @@ def materialize_recurring_tasks() -> None:
     call_command("materialize_recurring_tasks")
 
 
+def close_idle_agent_sessions() -> None:
+    """Finish agent sessions that have gone quiet (ADR 0045)."""
+    from apps.agents.services import close_idle_sessions
+
+    close_idle_sessions()
+
+
 def sync_calendar_feeds() -> None:
     """Import calls from every active member calendar feed."""
     from apps.meetings.calendar_sync import sync_all_feeds

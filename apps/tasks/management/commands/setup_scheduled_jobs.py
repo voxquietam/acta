@@ -27,6 +27,7 @@ _JOBS = [
 _MINUTE_JOBS = [
     ("flush telegram quiet digests", "apps.common.scheduled.flush_telegram_quiet_digests", 5),
     ("sync calendar feeds", "apps.common.scheduled.sync_calendar_feeds", 10),
+    ("close idle agent sessions", "apps.common.scheduled.close_idle_agent_sessions", 15),
 ]
 
 

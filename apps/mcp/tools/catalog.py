@@ -1,4 +1,4 @@
-"""The MCP 2.0 tool catalogue: twelve tools instead of forty-three.
+"""The MCP 2.0 tool catalogue: thirteen tools instead of forty-three.
 
 Every tool listed to a client costs its schema in tokens, in every chat,
 before the first question — and the team connects two Acta servers. The
@@ -275,6 +275,7 @@ def get(user: User, arguments: dict[str, Any]) -> Any:
         if keep is not None and len(activity) > keep:
             payload["activity"] = activity[-keep:] if keep else []
             payload["activity_omitted"] = len(activity) - keep
+        payload.update(_task_agent_context(user, key))
         return {"type": "task", **payload}
     _only(f"acta_get ({kind})", args, {"ref"})
     if kind == "milestone":
@@ -287,6 +288,53 @@ def get(user: User, arguments: dict[str, Any]) -> Any:
         if milestone["state"] not in ("closed", "complete")
     ]
     return {"type": "project", **payload}
+
+
+def _task_agent_context(user: User, slug: str) -> dict[str, Any]:
+    """Return what agents and code did on a task, for ``acta_get``.
+
+    An agent picking a task up reads what earlier sessions tried and which
+    commits already name it, instead of starting from zero.
+
+    Args:
+        user: The caller.
+        slug: The task key.
+
+    Returns:
+        ``{agent_sessions: [...], code: [...]}``, each key present only
+        when it has rows.
+    """
+    task = resolve_task(user, slug)
+    extra: dict[str, Any] = {}
+    sessions = [
+        {
+            "session": session.id,
+            "status": session.status,
+            "title": session.title or None,
+            "by": session.user.username,
+            "client": session.client or None,
+            "started_at": session.started_at.isoformat(),
+            "summary": (session.summary or "")[:500] or None,
+            **({"undone": True} if session.reverted_at else {}),
+        }
+        for session in task.agent_sessions.select_related("user").order_by("-started_at")[:5]
+    ]
+    if sessions:
+        extra["agent_sessions"] = sessions
+    code = [
+        {
+            "kind": link.kind,
+            "ref": link.short_ref,
+            "state": link.state,
+            "title": link.title,
+            "url": link.url,
+            **({"branch": link.branch} if link.branch else {}),
+        }
+        for link in task.code_links.all()[:10]
+    ]
+    if code:
+        extra["code"] = code
+    return extra
 
 
 _SEARCH_FIELDS = {
@@ -760,6 +808,95 @@ def label(user: User, arguments: dict[str, Any]) -> Any:
     return handler(user, _rename(args, {"exclusive": "is_exclusive"}))
 
 
+_SESSION_ACTIONS = {
+    "start": {"task", "title", "plan"},
+    "log": {"session", "text", "kind", "url", "ok", "plan"},
+    "finish": {"session", "status", "summary"},
+    "ask": {"session", "question", "options", "to", "task"},
+    "check": {"session"},
+    "answer": {"decision", "answer"},
+}
+
+
+def agent_session(user: User, arguments: dict[str, Any]) -> Any:
+    """Write to the caller's agent session: start, log, finish, ask, check, answer.
+
+    Every change an agent makes already lands in a session the transport
+    opens for it (:mod:`apps.agents.services`); this tool lets the agent
+    say what the work is, keep a plan and a log, ask a person something
+    and read the answer. See docs/decisions/0045-agent-sessions.md.
+
+    Args:
+        user: The authenticated caller.
+        arguments: ``action`` plus the fields that action takes.
+
+    Returns:
+        The session payload, or the question for ``ask`` / ``answer``.
+    """
+    from apps.agents import services
+    from apps.agents.models import AgentDecision, AgentSession, AgentSessionEntry
+    from apps.mcp.tools._shared import resolve_user_reference
+
+    args = dict(arguments or {})
+    action = _action(args, list(_SESSION_ACTIONS), "acta_session")
+    _only(f"acta_session/{action}", args, _SESSION_ACTIONS[action])
+    scope = services.current_scope() or services.AgentScope(user=user, token=None)
+
+    if action == "answer":
+        try:
+            decision = AgentDecision.objects.select_related("task__project", "addressed_to").get(
+                pk=int(args.get("decision")),
+                workspace_id__in=user_workspace_ids(user),
+            )
+        except (AgentDecision.DoesNotExist, TypeError, ValueError):
+            raise ValueError(f"Question {args.get('decision')!r} not found.")
+        try:
+            services.answer_decision(decision, user=user, answer=args.get("answer") or "")
+        except PermissionError as exc:
+            raise ValueError(str(exc)) from exc
+        return services.serialize_decision(decision)
+
+    task = resolve_task(user, args["task"]) if args.get("task") else None
+    if action == "start":
+        session = services.start_session(scope, task=task, title=args.get("title") or "", plan=args.get("plan"))
+        return services.serialize_session(session)
+
+    session = services.session_for(scope, args.get("session"), create=action != "check")
+    if session is None:
+        return {"session": None, "note": "No session is running on this connection yet; start one or make a change."}
+    if action == "log":
+        services.log_entry(
+            session,
+            kind=args.get("kind") or AgentSessionEntry.KIND_NOTE,
+            text=args.get("text") or "",
+            url=args.get("url") or "",
+            ok=args.get("ok"),
+            plan=args.get("plan"),
+        )
+    elif action == "finish":
+        services.finish_session(
+            session,
+            status=args.get("status") or AgentSession.STATUS_DONE,
+            summary=args.get("summary") or "",
+        )
+    elif action == "ask":
+        to = resolve_user_reference(user, args["to"]) if args.get("to") else None
+        decision = services.ask(
+            session,
+            question=args.get("question") or "",
+            options=args.get("options"),
+            to=to,
+            task=task,
+        )
+        return {
+            **services.serialize_decision(decision),
+            "note": "The question is in the person's inbox. Carry on with what does not depend on it, "
+            "or end your turn; read the answer with action=check.",
+        }
+    session.refresh_from_db()
+    return services.serialize_session(session, detail=action == "check")
+
+
 # ------------------------------------------------------------------- schemas
 
 _STR = {"type": "string"}
@@ -1057,6 +1194,42 @@ TOOLS: list[Tool] = [
         ),
         annotations=_WRITE_CAN_DELETE,
     ),
+    Tool(
+        name="acta_session",
+        title="Your work log",
+        description=(
+            "Your work log in Acta, shown to people on the task and the Agents page. Your changes are already "
+            "grouped into a session they can review and undo; this says what the work is. start: task, title, "
+            "plan (list of steps), when you begin work on a task. log: text, kind (step|note|pr|commit|test|"
+            "result|error), url, ok (passed?), plan (whole checklist again, steps as {text, done}). finish: "
+            "status (done|failed|cancelled), summary (what changed, what to check). ask: question, options, to "
+            "(username), task: when a person must decide, ask instead of guessing, then go on with other work "
+            "or end the turn. check: your log, plan, questions and answers (session: another of yours). answer: "
+            "decision, answer: record what the person told you in chat."
+        ),
+        inputSchema=_obj(
+            {
+                "action": {"type": "string", "enum": list(_SESSION_ACTIONS)},
+                "session": _INT,
+                "task": _STR,
+                "title": _STR,
+                "plan": {"type": "array", "items": {"type": ["string", "object"]}},
+                "text": _STR,
+                "kind": {"type": "string", "enum": ["step", "note", "pr", "commit", "test", "result", "error"]},
+                "url": _STR,
+                "ok": _BOOL,
+                "status": {"type": "string", "enum": ["done", "failed", "cancelled"]},
+                "summary": _STR,
+                "question": _STR,
+                "options": _STR_LIST,
+                "to": _STR,
+                "decision": _INT,
+                "answer": _STR,
+            },
+            ["action"],
+        ),
+        annotations=_WRITE,
+    ),
 ]
 
 CALLABLES: dict[str, Callable[[User, dict[str, Any]], Any]] = {
@@ -1072,4 +1245,5 @@ CALLABLES: dict[str, Callable[[User, dict[str, Any]], Any]] = {
     "acta_milestone": milestone,
     "acta_project": project,
     "acta_label": label,
+    "acta_session": agent_session,
 }

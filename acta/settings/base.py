@@ -151,6 +151,8 @@ LOCAL_APPS = [
     "apps.web",
     "apps.mcp",
     "apps.sync",
+    "apps.agents",
+    "apps.github",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -449,6 +451,19 @@ ACTA_EMBEDDING_API_KEY = os.environ.get("ACTA_EMBEDDING_API_KEY") or ""
 # the backfill command and may wait.
 ACTA_EMBEDDING_TIMEOUT = float(os.environ.get("ACTA_EMBEDDING_TIMEOUT") or 5)
 ACTA_EMBEDDING_BATCH_TIMEOUT = float(os.environ.get("ACTA_EMBEDDING_BATCH_TIMEOUT") or 120)
+
+# AI agent sessions (ADR 0045). A session nobody writes to for this long
+# counts as finished: the next change opens a new one, and the scheduled
+# sweep closes it.
+ACTA_AGENT_SESSION_IDLE_MINUTES = int(os.environ.get("ACTA_AGENT_SESSION_IDLE_MINUTES") or 120)
+
+# GitHub webhook (ADR 0045): commits and pull requests that name a task key
+# link to the task and move its status. No secret = endpoint off (404).
+#   ACTA_GITHUB_WEBHOOK_SECRET — the "Secret" set on the GitHub webhook.
+#   ACTA_GITHUB_DONE_BRANCHES  — branches where "fixes KEY-1" closes the task,
+#                                besides the repository's default branch.
+ACTA_GITHUB_WEBHOOK_SECRET = os.environ.get("ACTA_GITHUB_WEBHOOK_SECRET") or ""
+ACTA_GITHUB_DONE_BRANCHES = os.environ.get("ACTA_GITHUB_DONE_BRANCHES") or "main,master,dev"
 
 # Local-first sync spike (PowerSync), docs/decisions/0040-local-first-sync.md.
 # Off while the key is empty: the token and JWKS endpoints answer 404.

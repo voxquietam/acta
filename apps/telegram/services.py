@@ -503,6 +503,8 @@ def _format_notification(notification) -> str:
         head = notification.payload.get("title") or _("Cycle update")
     elif kind == K.ANNOUNCEMENT:
         head = "📣 " + (notification.payload.get("title") or _("Announcement"))
+    elif kind == K.DECISION:
+        head = _("%(actor)s's agent needs your decision") % {"actor": actor}
     else:
         head = _("Update in Acta")
 

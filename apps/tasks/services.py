@@ -139,3 +139,44 @@ def turn_epic_into_task(epic, *, actor):
             payload={"title": epic.title, "tasks": len(members)},
         )
     return epic
+
+
+def apply_task_changes(task, *, actor, fields=None, labels_add=(), labels_remove=()) -> int:
+    """Write plain field changes to one task and log them like any other edit.
+
+    For writers that have no form or serializer to go through — the
+    GitHub webhook moving a task's status, an agent session being undone.
+    Applies the cycle policy when the status moves, then emits the same
+    diff events (activity rows, SSE, inbox) the web edit path emits.
+
+    Args:
+        task: The :class:`Task` to change.
+        actor: The :class:`User` the change is logged under, or ``None``
+            for an integration.
+        fields: Model field name → new value. Foreign keys take the
+            ``<name>_id`` attribute.
+        labels_add: Label ids to add.
+        labels_remove: Label ids to remove.
+
+    Returns:
+        How many activity rows the change produced.
+    """
+    from apps.cycles.services import apply_cycle_policy
+
+    fields = dict(fields or {})
+    with transaction.atomic():
+        old_state = snapshot_task(task)
+        for name, value in fields.items():
+            setattr(task, name, value)
+        if fields:
+            task.updated_at = timezone.now()
+            task.save(update_fields=[name.removesuffix("_id") for name in fields] + ["updated_at"])
+        if labels_add:
+            task.labels.add(*labels_add)
+        if labels_remove:
+            task.labels.remove(*labels_remove)
+        if "status" in fields and apply_cycle_policy(task):
+            task.save(update_fields=["cycle", "updated_at"])
+        if labels_add or labels_remove:
+            task = Task.objects.prefetch_related("labels").select_related("project__workspace").get(pk=task.pk)
+        return emit_task_diff_events(old_state=old_state, task=task, actor=actor)

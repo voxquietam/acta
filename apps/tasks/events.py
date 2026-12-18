@@ -312,6 +312,14 @@ def build_diff_events(
             "old_len": len(old_state["description"] or ""),
             "new_len": len(task.description or ""),
         }
+        # An agent's rewrite keeps the text it replaced, so undoing the
+        # agent's session can put it back (apps.agents.undo). People's edits
+        # stay length-only: the log is not a revision store.
+        from apps.mcp.context import current_via
+
+        if current_via() == "mcp":
+            changes["description"]["old"] = old_state["description"] or ""
+            changes["description"]["new"] = task.description or ""
     if old_state["size"] != task.size:
         changes["size"] = {"old": old_state["size"], "new": task.size}
     # ``project`` + ``number`` changes are reported by the dedicated

@@ -43,10 +43,13 @@ class TestSetupScheduledJobs:
             "apps.common.scheduled.prune_event_stream",
             # Calendar-feed import for calls (ADR 0043), every 10 minutes.
             "apps.common.scheduled.sync_calendar_feeds",
+            # Closes agent sessions nobody wrote to for a while (ADR 0045).
+            "apps.common.scheduled.close_idle_agent_sessions",
         }
         minute_funcs = [
             "apps.common.scheduled.flush_telegram_quiet_digests",
             "apps.common.scheduled.sync_calendar_feeds",
+            "apps.common.scheduled.close_idle_agent_sessions",
         ]
         daily = Schedule.objects.exclude(func__in=minute_funcs)
         assert all(s.schedule_type == Schedule.DAILY for s in daily)

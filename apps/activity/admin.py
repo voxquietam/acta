@@ -33,6 +33,7 @@ class ActivityLogAdmin(ModelAdmin):
         "bulk_id",
         "via",
         "client",
+        "agent_session",
         "created_at",
     ]
     search_fields = [
