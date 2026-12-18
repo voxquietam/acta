@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acta</title>
+<style>/*ACTA_CSS*/</style>
+</head>
+<body>
+<div id="root"><div class="card muted">Loading…</div></div>
+<script>/*ACTA_BRIDGE*/</script>
+<script>
+// The table acta_search opens: task rows, duplicate candidates, comments
+// or milestones. A row opens its own card through acta_get.
+const { h, mount, status, priority, key, callTool, openLink, say } = Acta;
+
+function taskTable(rows, similar) {
+  return h(
+    "table",
+    {},
+    h("tr", {}, h("th", {}, "Task"), h("th", {}, "Title"), h("th", {}, similar ? "Match" : "Status"), h("th", {}, similar ? "Status" : "Who")),
+    rows.map((row) =>
+      h(
+        "tr",
+        {},
+        h("td", {}, key(row.slug, row.url)),
+        h("td", {}, h("span", { class: "link", onclick: () => say(`Show ${row.slug}.`) }, row.title)),
+        similar
+          ? h("td", { class: "subtle" }, row.via === "both" ? "close" : row.via, row.score !== null && row.score !== undefined ? ` ${row.score}` : "")
+          : h("td", {}, status(row.status), " ", priority(row.priority)),
+        similar
+          ? h("td", {}, status(row.status))
+          : h("td", { class: "subtle" }, row.assignee_username ? `@${row.assignee_username}` : "—"),
+      ),
+    ),
+  );
+}
+
+function milestoneTable(rows) {
+  return h(
+    "table",
+    {},
+    h("tr", {}, h("th", {}, "Milestone"), h("th", {}, "Target"), h("th", {}, "Progress")),
+    rows.map((row) => {
+      const done = row.done || 0;
+      const total = row.total || 0;
+      return h(
+        "tr",
+        {},
+        h("td", {}, row.name),
+        h("td", { class: "subtle" }, row.target_date || "—"),
+        h("td", {}, total ? [Acta.progress(done || 0, total), h("span", { class: "subtle" }, `${done || 0}/${total}`)] : "—"),
+      );
+    }),
+  );
+}
+
+function commentList(rows) {
+  return h(
+    "ul",
+    { class: "plain" },
+    rows.map((row) =>
+      h(
+        "li",
+        {},
+        h("div", { class: "row subtle" }, row.task_slug ? h("span", { class: "mono" }, row.task_slug) : null, row.author_username ? `@${row.author_username}` : "", row.created_at ? row.created_at.slice(0, 10) : ""),
+        h("div", { class: "truncate" }, String(row.body || "").slice(0, 300)),
+      ),
+    ),
+  );
+}
+
+Acta.start((data, input) => {
+  if (!data || data.error) {
+    mount(h("div", { class: "card bad" }, (data && data.error) || "Nothing to show."));
+    return;
+  }
+  const similar = !Array.isArray(data) && Array.isArray(data.matches);
+  const rows = similar ? data.matches : Array.isArray(data) ? data : [];
+  const entity = similar ? "tasks" : input.entity || "tasks";
+  let body;
+  if (!rows.length) body = h("div", { class: "empty" }, similar ? "No close tasks found." : "Nothing matches.");
+  else if (entity === "milestones") body = milestoneTable(rows);
+  else if (entity === "comments") body = commentList(rows);
+  else body = taskTable(rows, similar);
+  mount(
+    h(
+      "div",
+      { class: "card" },
+      h("div", { class: "row" }, h("span", { class: "label grow", style: "margin-top:0" }, similar ? "Possible duplicates" : entity), h("span", { class: "subtle" }, `${rows.length}`)),
+      body,
+      similar && data.note ? h("div", { class: "notice warn" }, data.note) : null,
+    ),
+  );
+});
+</script>
+</body>
+</html>

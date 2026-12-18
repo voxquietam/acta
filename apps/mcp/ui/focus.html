@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acta</title>
+<style>/*ACTA_CSS*/</style>
+</head>
+<body>
+<div id="root"><div class="card muted">Loading…</div></div>
+<script>/*ACTA_BRIDGE*/</script>
+<script>
+// The My Work ranking acta_focus opens: what to do first and why, what
+// is free to pick up, and the milestones that are slipping.
+const { h, mount, status, priority, key, say } = Acta;
+
+function taskLine(row, extra) {
+  return h(
+    "li",
+    {},
+    h("div", { class: "row" }, h("span", { class: `dot s-${row.status}` }), key(row.slug, row.url), h("span", { class: "truncate grow" }, row.title), priority(row.priority)),
+    extra,
+  );
+}
+
+Acta.start((data) => {
+  if (!data || data.error) {
+    mount(h("div", { class: "card bad" }, (data && data.error) || "Nothing to show."));
+    return;
+  }
+  const first = data.do_first || [];
+  const free = data.pick_next || [];
+  const risk = data.milestones_at_risk || [];
+  const tidy = Object.entries(data.tidy_up || {}).filter(([, count]) => count);
+  mount(
+    h(
+      "div",
+      { class: "card" },
+      h("div", { class: "row" }, h("span", { class: "title grow" }, `Focus for @${data.username}`), h("span", { class: "subtle" }, `${data.open_tasks} open`)),
+      risk.length
+        ? h("div", { class: "notice warn" }, "At risk: ", risk.map((row, index) => [index ? ", " : "", `${row.name} (${row.target_date})`]))
+        : null,
+      h("div", { class: "label" }, "Do first"),
+      first.length
+        ? h(
+            "ul",
+            { class: "plain" },
+            first.map((row) =>
+              taskLine(
+                row,
+                h(
+                  "div",
+                  { class: "row subtle", style: "padding-left:13px" },
+                  h("span", { class: "truncate grow" }, [row.why.join(" · "), row.next_step ? ` → ${row.next_step}` : ""].join("")),
+                  h("span", { class: "link", onclick: () => say(`Start work on ${row.slug}.`) }, "Start"),
+                ),
+              ),
+            ),
+          )
+        : h("div", { class: "empty" }, "Nothing urgent."),
+      data.more_ranked ? h("div", { class: "subtle" }, `and ${data.more_ranked} more`) : null,
+      free.length ? [h("div", { class: "label" }, "Free to pick up"), h("ul", { class: "plain" }, free.map((row) => taskLine(row)))] : null,
+      tidy.length ? h("div", { class: "notice muted" }, "Tidy up: ", tidy.map(([kind, count]) => `${kind.replace(/_/g, " ")} ${count}`).join(", ")) : null,
+    ),
+  );
+});
+</script>
+</body>
+</html>

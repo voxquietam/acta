@@ -17,9 +17,15 @@ a JSON-serialisable payload. The transports wrap the call in
 
 from __future__ import annotations
 
+from apps.mcp import apps_ui
 from apps.mcp.tools import catalog
 
-TOOLS = list(catalog.TOOLS)
+#: The catalogue, with the MCP Apps view each tool opens linked through
+#: ``_meta`` (:mod:`apps.mcp.apps_ui`). Hosts without MCP Apps ignore it.
+TOOLS = [
+    tool.model_copy(update={"meta": apps_ui.tool_meta(tool.name)}) if apps_ui.tool_meta(tool.name) else tool
+    for tool in catalog.TOOLS
+]
 
 CALLABLES = dict(catalog.CALLABLES)
 

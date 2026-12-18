@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acta</title>
+<style>/*ACTA_CSS*/</style>
+</head>
+<body>
+<div id="root"><div class="card muted">Loading…</div></div>
+<script>/*ACTA_BRIDGE*/</script>
+<script>
+// The review card acta_proposal opens: every proposed change with its
+// before/after, a checkbox each, and Apply / Reject. Applying goes back
+// through acta_proposal, so it runs under the reviewer's own name.
+const { h, mount, callTool, say } = Acta;
+
+function show(value) {
+  if (value === null || value === undefined || value === "") return "—";
+  if (Array.isArray(value)) return value.map((item) => (typeof item === "object" ? item.text || item.name || JSON.stringify(item) : item)).join("; ") || "—";
+  if (typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+
+function itemBody(item) {
+  if (item.op === "update") {
+    return h(
+      "table",
+      {},
+      Object.keys(item.after || {}).map((field) =>
+        h("tr", {}, h("td", { class: "subtle" }, field), h("td", { class: "diff-old" }, show((item.before || {})[field])), h("td", { class: "diff-new" }, show(item.after[field]))),
+      ),
+    );
+  }
+  if (item.op === "create") {
+    const fields = Object.entries(item.fields || {}).filter(([name]) => name !== "title");
+    return h("div", { class: "subtle" }, fields.map(([name, value]) => `${name}: ${show(value)}`).join(" · "));
+  }
+  const extras = Object.entries(item).filter(([name]) => !["index", "op", "slug", "title", "status", "result"].includes(name));
+  return extras.length ? h("div", { class: "subtle" }, extras.map(([name, value]) => `${name}: ${show(value)}`).join(" · ")) : null;
+}
+
+function renderList(rows) {
+  mount(
+    h(
+      "div",
+      { class: "card" },
+      h("div", { class: "label", style: "margin-top:0" }, "Proposals"),
+      rows.length
+        ? h(
+            "ul",
+            { class: "plain" },
+            rows.map((row) =>
+              h(
+                "li",
+                { class: "row" },
+                h("span", { class: "truncate grow" }, row.title),
+                h("span", { class: "subtle" }, `@${row.proposed_by}`),
+                h("button", { onclick: async () => renderProposal(await callTool("acta_proposal", { action: "get", id: row.id })) }, "Review"),
+              ),
+            ),
+          )
+        : h("div", { class: "empty" }, "Nothing waiting."),
+    ),
+  );
+}
+
+function renderProposal(data, result) {
+  const open = data.status === "open";
+  const boxes = new Map();
+  const notice = h("div", { class: "notice" });
+  const pending = (data.items || []).filter((item) => item.status === "pending");
+
+  async function decide(args, button) {
+    button.disabled = true;
+    notice.className = "notice";
+    notice.textContent = "Working…";
+    try {
+      const outcome = await callTool("acta_proposal", args);
+      const fresh = await callTool("acta_proposal", { action: "get", id: data.id });
+      renderProposal(fresh, outcome);
+    } catch (error) {
+      button.disabled = false;
+      notice.className = "notice bad";
+      notice.textContent = error.message;
+    }
+  }
+
+  const apply = h("button", { class: "primary" }, "Apply selected");
+  apply.addEventListener("click", () => {
+    const items = [...boxes].filter(([, box]) => box.checked).map(([index]) => index);
+    if (!items.length) {
+      notice.className = "notice warn";
+      notice.textContent = "Pick at least one change, or reject the proposal.";
+      return;
+    }
+    decide({ action: "apply", id: data.id, items, ...(result && result.conflicts ? { force: true } : {}) }, apply);
+  });
+  const reject = h("button", {}, "Reject all");
+  reject.addEventListener("click", () => decide({ action: "reject", id: data.id }, reject));
+
+  mount(
+    h(
+      "div",
+      { class: "card" },
+      h("div", { class: "row" }, h("span", { class: "subtle grow" }, `Proposal #${data.id} by @${data.proposed_by}`), h("span", { class: "chip" }, data.status)),
+      h("div", { class: "title" }, data.title),
+      data.summary ? h("div", { class: "muted" }, data.summary) : null,
+      result && result.conflicts
+        ? h(
+            "div",
+            { class: "notice warn" },
+            "Changed since it was proposed: ",
+            result.conflicts.map((row) => `${row.slug} ${row.field || ""} (now ${show(row.now)})`).join("; "),
+            ". Apply again to overwrite.",
+          )
+        : null,
+      h(
+        "ul",
+        { class: "plain" },
+        (data.items || []).map((item) => {
+          let box = null;
+          if (open && item.status === "pending") {
+            box = h("input", { type: "checkbox", checked: true });
+            boxes.set(item.index, box);
+          }
+          return h(
+            "li",
+            { style: "padding:6px 0;border-top:1px solid var(--color-border-primary)" },
+            h(
+              "div",
+              { class: "row" },
+              box || h("span", { class: `check${item.status === "applied" ? " on" : ""}` }, item.status === "applied" ? "✓" : "–"),
+              h("span", { class: "chip" }, item.op),
+              item.slug ? h("span", { class: "mono" }, item.slug) : null,
+              h("span", { class: "truncate grow" }, item.title || ""),
+              open ? null : h("span", { class: "subtle" }, item.status),
+            ),
+            itemBody(item),
+          );
+        }),
+      ),
+      open && pending.length ? h("div", { class: "actions" }, apply, reject) : null,
+      open ? null : h("div", { class: "actions" }, h("button", { onclick: () => say(`Proposal #${data.id} is ${data.status}. Carry on.`) }, "Tell Claude")),
+      notice,
+    ),
+  );
+}
+
+Acta.start((data) => {
+  if (!data || data.error) {
+    mount(h("div", { class: "card bad" }, (data && data.error) || "Nothing to show."));
+  } else if (Array.isArray(data)) {
+    renderList(data);
+  } else if (data.proposal && !data.items) {
+    callTool("acta_proposal", { action: "get", id: data.proposal.id }).then((fresh) => renderProposal(fresh, data));
+  } else {
+    renderProposal(data);
+  }
+});
+</script>
+</body>
+</html>

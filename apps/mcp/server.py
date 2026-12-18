@@ -7,7 +7,7 @@ import. The HTTP transport in :mod:`apps.mcp.views` serves the same
 catalogue.
 
 Tool catalogue lives in :mod:`apps.mcp.tools`, prompts and instructions
-in :mod:`apps.mcp.prompts`.
+in :mod:`apps.mcp.prompts`, the MCP Apps views in :mod:`apps.mcp.apps_ui`.
 """
 
 from __future__ import annotations
@@ -18,10 +18,12 @@ import uuid
 
 from asgiref.sync import sync_to_async
 from mcp.server import Server
-from mcp.types import GetPromptResult, Prompt, TextContent, Tool
+from mcp.server.lowlevel.helper_types import ReadResourceContents
+from mcp.types import GetPromptResult, Prompt, Resource, TextContent, Tool
 
 from acta.version import get_version
 from apps.agents.services import finalize_scope
+from apps.mcp import apps_ui
 from apps.mcp.auth import AuthenticationError, RateLimitExceeded, authenticate_from_env, enforce_rate_limit
 from apps.mcp.context import mcp_request_scope
 from apps.mcp.prompts import PROMPTS, SERVER_INSTRUCTIONS, get_prompt
@@ -68,6 +70,30 @@ def build_server() -> Server:
         """
         session = await sync_to_async(_safe_authenticate)()
         return await sync_to_async(get_prompt)(session.user, name, arguments)
+
+    @server.list_resources()
+    async def list_resources() -> list[Resource]:
+        """Return the MCP Apps views the tools link to."""
+        return [Resource.model_validate(row) for row in apps_ui.list_resources()]
+
+    @server.read_resource()
+    async def read_resource(uri) -> list[ReadResourceContents]:
+        """Return one MCP Apps view's HTML.
+
+        Args:
+            uri: The ``ui://acta/...`` URI the host asked for.
+
+        Returns:
+            The view's HTML with the MCP Apps MIME type and ``_meta``.
+        """
+        content = apps_ui.read_resource(str(uri))["contents"][0]
+        return [
+            ReadResourceContents(
+                content=content["text"],
+                mime_type=content["mimeType"],
+                meta=content["_meta"],
+            ),
+        ]
 
     @server.call_tool()
     async def call_tool(name: str, arguments: dict[str, Any] | None) -> list[TextContent]:

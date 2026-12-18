@@ -33,6 +33,7 @@ from django.views.decorators.csrf import csrf_exempt
 from asgiref.sync import sync_to_async
 
 from apps.agents.services import finalize_scope
+from apps.mcp import apps_ui
 from apps.mcp.auth import (
     AuthenticatedSession,
     AuthenticationError,
@@ -70,6 +71,7 @@ async def mcp_http(request: HttpRequest) -> JsonResponse:
       - ``tools/call``           invoke one tool, return content
       - ``prompts/list``         the workflows in :mod:`apps.mcp.prompts`
       - ``prompts/get``          expand one of them for the caller
+      - ``resources/list|read``  the MCP Apps views in :mod:`apps.mcp.apps_ui`
       - ``notifications/*``      fire-and-forget; we ack with 202
 
     Auth runs before parsing the body so a malformed but unauthenticated
@@ -186,6 +188,14 @@ async def _dispatch(session: AuthenticatedSession, method: str | None, params: d
                 "capabilities": {
                     "tools": {"listChanged": False},
                     "prompts": {"listChanged": False},
+                    "resources": {"listChanged": False},
+                    "extensions": {
+                        apps_ui.EXTENSION_ID: {
+                            "mimeTypes": [
+                                apps_ui.MIME_TYPE,
+                            ],
+                        },
+                    },
                 },
                 "serverInfo": {"name": "acta", "title": "Acta", "version": ACTA_MCP_VERSION},
                 "instructions": SERVER_INSTRUCTIONS,
@@ -218,6 +228,19 @@ async def _dispatch(session: AuthenticatedSession, method: str | None, params: d
         except ValueError as exc:
             return _error(req_id, -32602, str(exc))
         return {"jsonrpc": "2.0", "id": req_id, "result": result.model_dump(exclude_none=True, by_alias=True)}
+
+    if method == "resources/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"resources": apps_ui.list_resources()}}
+
+    if method == "resources/templates/list":
+        return {"jsonrpc": "2.0", "id": req_id, "result": {"resourceTemplates": []}}
+
+    if method == "resources/read":
+        try:
+            result = apps_ui.read_resource(params.get("uri") or "")
+        except ValueError as exc:
+            return _error(req_id, -32002, str(exc))
+        return {"jsonrpc": "2.0", "id": req_id, "result": result}
 
     return _error(req_id, -32601, f"Method not found: {method!r}")
 

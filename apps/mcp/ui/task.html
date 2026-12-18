@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acta</title>
+<style>/*ACTA_CSS*/</style>
+</head>
+<body>
+<div id="root"><div class="card muted">Loading…</div></div>
+<script>/*ACTA_BRIDGE*/</script>
+<script>
+// The card acta_get opens: a task with its spec and epic, or a short
+// read of a project, a milestone or a brief. Status changes go back
+// through acta_task_save, so they are logged like any other agent write.
+const { h, mount, status, priority, key, checklist, progress, callTool, openLink, say } = Acta;
+
+function meta(task) {
+  return h(
+    "div",
+    { class: "row wrap muted" },
+    status(task.status),
+    priority(task.priority),
+    task.size ? h("span", { class: "chip" }, `size ${task.size}`) : null,
+    task.assignee_username ? h("span", { class: "chip" }, `@${task.assignee_username}`) : h("span", { class: "chip subtle" }, "unassigned"),
+    task.due_date ? h("span", { class: "chip" }, `due ${task.due_date}`) : null,
+  );
+}
+
+function section(title, body) {
+  if (!body) return null;
+  return [h("div", { class: "label" }, title), body];
+}
+
+function renderTask(task) {
+  const spec = task.spec || {};
+  const ready = spec.readiness || {};
+  const epic = task.epic_context;
+  const picker = h(
+    "select",
+    {
+      onchange: async (event) => {
+        picker.disabled = true;
+        try {
+          await callTool("acta_task_save", { slug: task.slug, status: event.target.value });
+          renderTask({ type: "task", ...(await callTool("acta_get", { ref: task.slug, activity_limit: 0 })) });
+        } catch (error) {
+          picker.disabled = false;
+          notice.textContent = error.message;
+        }
+      },
+    },
+    Object.entries(Acta.STATUS).map(([value, label]) => h("option", { value, selected: value === task.status }, label)),
+  );
+  const notice = h("div", { class: "notice bad" });
+  const blockers = (task.links || {}).blocked_by || [];
+  mount(
+    h(
+      "div",
+      { class: "card" },
+      h("div", { class: "row" }, key(task.slug, task.url), h("span", { class: "subtle grow truncate" }, task.project_name || "")),
+      h("div", { class: "title" }, task.title),
+      meta(task),
+      blockers.length
+        ? h("div", { class: "notice warn" }, "Blocked by ", blockers.map((row, index) => [index ? ", " : "", key(row.slug, row.url)]))
+        : null,
+      section(
+        `Plan ${spec.progress ? `${spec.progress.plan.done}/${spec.progress.plan.total}` : ""}`,
+        checklist(spec.plan),
+      ),
+      section(
+        `Done when ${spec.progress ? `${spec.progress.done_criteria.done}/${spec.progress.done_criteria.total}` : ""}`,
+        checklist(spec.done_criteria),
+      ),
+      ready.missing && ready.missing.length
+        ? section("Not ready for an agent", h("ul", { class: "plain warn" }, ready.missing.map((line) => h("li", {}, line))))
+        : null,
+      epic
+        ? section(
+            "Epic",
+            h(
+              "div",
+              {},
+              h("div", { class: "row" }, h("span", { class: "mono" }, epic.epic), h("span", { class: "truncate" }, epic.title)),
+              progress(epic.progress.done, epic.progress.total),
+              h("div", { class: "subtle" }, `${epic.progress.done} of ${epic.progress.total} done`),
+            ),
+          )
+        : null,
+      task.epic
+        ? section(
+            `Epic tasks ${task.epic.done}/${task.epic.total}`,
+            h("ul", { class: "plain" }, task.epic.tasks.slice(0, 12).map((row) => h("li", { class: "row" }, h("span", { class: `dot s-${row.status}` }), key(row.slug, row.url), h("span", { class: "truncate" }, row.title)))),
+          )
+        : null,
+      (task.agent_sessions || []).length
+        ? section(
+            "Agent work",
+            h("ul", { class: "plain" }, task.agent_sessions.slice(0, 3).map((row) => h("li", { class: "truncate muted" }, `${row.title || row.client || "Agent"} · ${row.status}`))),
+          )
+        : null,
+      h(
+        "div",
+        { class: "actions" },
+        picker,
+        task.url ? h("button", { onclick: () => openLink(task.url) }, "Open in Acta") : null,
+        h("button", { onclick: () => say(`Start work on ${task.slug}: follow its plan and done criteria.`) }, "Work on it"),
+      ),
+      notice,
+    ),
+  );
+}
+
+function renderList(title, rows) {
+  return section(
+    title,
+    rows && rows.length
+      ? h("ul", { class: "plain" }, rows.map((row) => h("li", { class: "row" }, row.status ? h("span", { class: `dot s-${row.status}` }) : null, row.slug ? h("span", { class: "mono" }, row.slug) : null, h("span", { class: "truncate" }, row.title || row.name))))
+      : null,
+  );
+}
+
+function renderOther(data) {
+  if (data.view === "review") {
+    mount(
+      h(
+        "div",
+        { class: "card" },
+        h("div", { class: "row" }, key(data.epic, data.url), status(data.status)),
+        h("div", { class: "title" }, data.title),
+        progress(data.progress.done, data.progress.total),
+        h("div", { class: "subtle" }, `${data.progress.done} of ${data.progress.total} done`),
+        section("Done when", checklist(data.done_criteria)),
+        section(
+          "Gaps",
+          h("ul", { class: "plain" }, Object.entries(data.gap_signals).filter(([, v]) => v.in_goal && !v.covered_by_a_task).map(([name]) => h("li", { class: "warn" }, `${name}: in the goal, no task covers it`))),
+        ),
+        renderList("Tasks", data.tasks),
+      ),
+    );
+    return;
+  }
+  const warning = data.warning;
+  mount(
+    h(
+      "div",
+      { class: "card" },
+      h("div", { class: "subtle" }, data.view ? `${data.type} · ${data.view.replace("_", " ")}` : data.type),
+      h("div", { class: "title" }, data.name || data.milestone || data.title || data.slug_prefix),
+      data.target_date ? h("div", { class: "muted" }, `Target ${data.target_date}`) : null,
+      warning ? h("div", { class: "notice warn" }, `At risk: ${warning.reason.replace("_", " ")}${warning.p50 ? `, likely ${warning.p50}` : ""}`) : null,
+      data.description && !data.view ? h("div", { class: "notice muted" }, String(data.description).slice(0, 400)) : null,
+      renderList("Open", data.open),
+      renderList("Done", data.done),
+      renderList("Open milestones", data.milestones),
+    ),
+  );
+}
+
+Acta.start((data) => {
+  if (!data || data.error) {
+    mount(h("div", { class: "card bad" }, (data && data.error) || "Nothing to show."));
+  } else if (data.type === "task" && !data.view) {
+    renderTask(data);
+  } else {
+    renderOther(data);
+  }
+});
+</script>
+</body>
+</html>
