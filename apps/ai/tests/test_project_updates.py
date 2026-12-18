@@ -90,7 +90,7 @@ class TestWeekly:
         update = ProjectUpdate.objects.get(project=project, kind=ProjectUpdate.KIND_WEEKLY)
         assert update.author is None
         assert update.by_ai
-        assert update.body == BODY
+        assert update.body == project_updates.tidy_markdown(BODY)
         assert update.health == ProjectUpdate.ON_TRACK
         assert update.stats["closed"] == 1
         assert "Hire flow" in prompt_of(urlopen)
@@ -460,3 +460,19 @@ class TestPages:
                 body="Late.",
             )
         assert count() == before
+
+
+class TestWriting:
+    def test_bullets_after_a_heading_get_their_blank_line(self):
+        text = "**Done**\n- one\n- two\n\n**Next**\n1. three"
+        assert project_updates.tidy_markdown(text) == "**Done**\n\n- one\n- two\n\n**Next**\n\n1. three"
+
+    def test_the_model_is_told_to_write_for_non_technical_readers(self, ai_on, team):
+        _, project, *_ = team
+        finish(project)
+        with answer(BODY) as urlopen:
+            project_updates.run()
+        request = urlopen.call_args_list[0][0][0]
+        system = json.loads(request.data.decode())["messages"][0]["content"]
+        assert "not technical" in system
+        assert "function" in system

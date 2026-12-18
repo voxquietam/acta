@@ -30,6 +30,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import datetime
 import logging
+import re
 import time
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -441,11 +442,14 @@ def _health_word(health: str) -> str:
 
 
 SYSTEM = (
-    "You write project status updates inside Acta, a task tracker, for the people working on the project. "
-    "Use only the data you are given. Never invent tasks, people, dates, plans or decisions. "
-    "{language_rule} In Ukrainian a milestone is a «майлстоун». "
-    "Keep names, task keys and code exactly as written. Write plainly, without hype, "
-    "without a title line and without a preamble."
+    "You write project status updates inside Acta, a task tracker. The readers are managers and colleagues who "
+    "are mostly not technical: write in plain words about what changed for the people who use the work, "
+    "never about how it was built. Leave out function, class, file, table and variable names, code, commit "
+    "hashes, branch names, error messages and technical jargon; when the data is technical, say in everyday "
+    'words what it means for users ("the import now catches duplicate positions", not "added validation '
+    'in parse_xlsx"). Use only the data you are given. Never invent tasks, people, dates, plans or '
+    "decisions. {language_rule} In Ukrainian a milestone is a «майлстоун». Keep people's names and task "
+    "keys exactly as written. Write plainly, without hype, without a title line and without a preamble."
 )
 
 
@@ -494,7 +498,9 @@ def weekly_prompt(project, material: Material, health: str, reasons: list[dict])
         "- Risks start with the milestone warnings above when there are any; add overdue or stuck work only "
         "when the data shows it.\n"
         "- What is next: only work the data shows as started or planned; never promise anything.\n"
-        "- Refer to tasks by key, group related tasks in one bullet, name people only to credit them.\n"
+        "- Say what each change means for users in plain words; put the task key in brackets after it, group "
+        "related tasks in one bullet, name people only to credit them. Agents' work logs and commits are "
+        "technical notes: tell only the outcome they describe.\n"
         "- Under 180 words."
     )
 
@@ -590,13 +596,38 @@ def roundup_prompt(workspace, updates: list) -> str:
     )
 
 
+_LIST_LINE = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s")
+
+
+def tidy_markdown(text: str) -> str:
+    """Put a blank line before a list that follows a line of text.
+
+    Models write a bold heading and its bullets on consecutive lines;
+    Markdown then reads the bullets as part of the heading's paragraph
+    and the update renders, on the page and in the email, as one run-on line.
+
+    Args:
+        text: The model's answer.
+
+    Returns:
+        The same text with the missing blank lines added.
+    """
+    lines = text.splitlines()
+    out: list[str] = []
+    for line in lines:
+        if _LIST_LINE.match(line) and out and out[-1].strip() and not _LIST_LINE.match(out[-1]):
+            out.append("")
+        out.append(line)
+    return "\n".join(out)
+
+
 def _write(messages: list[dict], max_chars: int) -> str:
-    """Ask the model and cap the answer.
+    """Ask the model, cap the answer and fix its list spacing.
 
     Raises:
         client.AIUnavailable: Whatever the client raises.
     """
-    return trim_to_sentence(client.complete(messages), max_chars)
+    return tidy_markdown(trim_to_sentence(client.complete(messages), max_chars))
 
 
 def publish(project, *, kind: str, body: str, health: str, facts: dict, since=None, milestone=None):

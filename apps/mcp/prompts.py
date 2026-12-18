@@ -307,6 +307,8 @@ def _update_body(user: User, ref: str) -> str:
     health, reasons = project_updates.project_health(project)
     return (
         f"{project_updates.weekly_prompt(project, material, health, reasons)}\n"
+        "- The readers are mostly not technical: no function, file or variable names, code, commit hashes or "
+        "jargon; say in everyday words what changed for the people who use the work.\n"
         "- Write it in the language of the previous update, or in the language I write to you in.\n\n"
         "Then publish it right away with acta_project action=post_update "
         f'project="{project.slug_prefix}" health="{health}" body=<the update>. Keep the health exactly as '
