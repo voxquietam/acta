@@ -1,0 +1,30 @@
+{% load i18n web_extras %}
+{% comment %}
+My Work "before you start" (ADR 0047): for the reader's next to-do and
+ready tasks, what is missing to begin and which ones read as too big.
+{% endcomment %}
+<div class="rounded-lg border border-border bg-subtle px-3 py-2">
+  {% trans "Before you start" as title %}{% trans "AI read your next tasks: what to ask before starting, and which look bigger than one task. It can be wrong." as hint %}
+  {% include "web/ai/insights/_card_head.html" %}
+  <ul class="mt-1.5 space-y-2">
+    {% for row in rows %}
+    <li class="text-sm">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <a href="{% task_url row.task %}" class="font-mono text-xs text-zinc-400 hover:text-foreground shrink-0">{{ row.task.slug }}</a>
+        <span class="text-zinc-300 truncate">{{ row.task.title }}</span>
+      </div>
+      {% if row.gaps %}
+      <ul class="mt-0.5 text-xs text-zinc-400 space-y-0.5">
+        {% for gap in row.gaps %}<li>? {{ gap }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+      {% if row.split %}
+      <div class="mt-1 text-xs text-zinc-500">{% trans "Could be split:" %}{% if row.split_why %} {{ row.split_why }}{% endif %}</div>
+      <ul class="text-xs text-zinc-400 space-y-0.5 pl-3">
+        {% for title in row.split %}<li>· {{ title }}</li>{% endfor %}
+      </ul>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>

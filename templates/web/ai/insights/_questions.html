@@ -1,0 +1,18 @@
+{% load i18n web_extras %}
+{% comment %}Inbox: comments that ask the reader's area something without tagging them (ADR 0047).{% endcomment %}
+<div class="rounded-lg border border-border bg-subtle px-3 py-2">
+  {% trans "Probably for you" as title %}{% trans "Recent questions nobody tagged you in, but which AI thinks are in your area. It can be wrong." as hint %}
+  {% include "web/ai/insights/_card_head.html" %}
+  <ul class="mt-1 space-y-1.5">
+    {% for row in rows %}
+    <li class="text-sm">
+      <div class="flex items-baseline gap-1.5 min-w-0">
+        <a href="{% task_url row.comment.task %}#comment-{{ row.comment.pk }}" class="font-mono text-xs text-zinc-400 hover:text-foreground shrink-0">{{ row.comment.task.slug }}</a>
+        <span class="text-zinc-500 text-xs shrink-0">{{ row.comment.author.display_name }}:</span>
+        <span class="text-zinc-300 truncate">{{ row.comment.body|truncatechars:140 }}</span>
+      </div>
+      {% if row.why %}<div class="text-xs text-zinc-500">{{ row.why }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>

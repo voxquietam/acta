@@ -1,0 +1,6 @@
+{% comment %}
+Lazy shell for one AI insight card (ADR 0047): asks ``url`` once it scrolls
+into view; the answer replaces it with the card, a poller, or nothing.
+Render it only when the workspace has AI on.
+{% endcomment %}
+<div hx-get="{{ url }}" hx-trigger="revealed" hx-swap="outerHTML"></div>

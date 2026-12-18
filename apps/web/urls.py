@@ -10,6 +10,16 @@ from .views_ai import (
     task_discussion_fragment,
     task_tldr_fragment,
 )
+from .views_ai_insights import (
+    dashboard_drift,
+    dashboard_links,
+    dashboard_themes,
+    inbox_decisions,
+    inbox_questions,
+    inbox_urgent,
+    my_work_before_start,
+    task_prep_fragment,
+)
 from .views_attachments import (
     delete_attachment,
     serve_attachment,
@@ -247,6 +257,13 @@ urlpatterns = [
     path("milestones/<int:pk>/delete/", milestone_delete, name="milestone_delete"),
     path("milestones/<int:pk>/ai/", milestone_ai_fragment, name="milestone_ai_fragment"),
     path("ai/search/", ai_search, name="ai_search"),
+    path("ai/dashboard/links/", dashboard_links, name="ai_dashboard_links"),
+    path("ai/dashboard/themes/", dashboard_themes, name="ai_dashboard_themes"),
+    path("ai/dashboard/drift/", dashboard_drift, name="ai_dashboard_drift"),
+    path("ai/my-work/before-start/", my_work_before_start, name="ai_before_start"),
+    path("ai/inbox/urgent/", inbox_urgent, name="ai_inbox_urgent"),
+    path("ai/inbox/questions/", inbox_questions, name="ai_inbox_questions"),
+    path("ai/inbox/decisions/", inbox_decisions, name="ai_inbox_decisions"),
     path("ai/create-suggestions/", create_suggestions_fragment, name="ai_create_suggestions"),
     path("tasks/new/", create_task, name="create_task"),
     path("tasks/new/search/", create_task_search, name="create_task_search"),
@@ -620,6 +637,11 @@ urlpatterns = [
         "projects/<str:slug_prefix>/<int:number>/ai/discussion/",
         task_discussion_fragment,
         name="task_ai_discussion",
+    ),
+    path(
+        "projects/<str:slug_prefix>/<int:number>/ai/prep/",
+        task_prep_fragment,
+        name="task_ai_prep",
     ),
     path(
         "projects/<str:slug_prefix>/<int:number>/agent-work/",

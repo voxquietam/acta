@@ -1,0 +1,19 @@
+{% load i18n web_extras %}
+{% comment %}Inbox: decisions agreed in comments that the task text does not reflect (ADR 0047).{% endcomment %}
+<div class="rounded-lg border border-border bg-subtle px-3 py-2">
+  {% trans "Agreed in comments, missing from the task" as title %}{% trans "AI compared each task's description with its recent discussion. It can be wrong." as hint %}
+  {% include "web/ai/insights/_card_head.html" %}
+  <ul class="mt-1 space-y-1.5">
+    {% for row in rows %}
+    <li class="text-sm">
+      <div class="flex items-baseline gap-1.5 min-w-0">
+        <a href="{% task_url row.task %}" class="font-mono text-xs text-zinc-400 hover:text-foreground shrink-0">{{ row.task.slug }}</a>
+        <span class="text-zinc-300 truncate">{{ row.task.title }}</span>
+      </div>
+      <ul class="text-xs text-zinc-400 space-y-0.5 pl-3">
+        {% for d in row.decisions %}<li>· {{ d }}</li>{% endfor %}
+      </ul>
+    </li>
+    {% endfor %}
+  </ul>
+</div>

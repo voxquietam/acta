@@ -1,0 +1,6 @@
+{% load lucide %}
+{% comment %}Shared header line of an AI insight card: sparkles, label, optional hint.{% endcomment %}
+<div class="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-placeholder-foreground"
+     {% if hint %}data-tooltip="{{ hint }}" data-tooltip-pos="below"{% endif %}>
+  <span class="text-brand-500">{% lucide "sparkles" "w-3 h-3" %}</span>{{ title }}
+</div>

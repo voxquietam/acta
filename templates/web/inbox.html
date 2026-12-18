@@ -71,6 +71,15 @@ while the sidebar stays mounted.
   project / xproject checkboxes (in the strip, ``form="filter-form"``) are
   submitted automatically.
   {% endcomment %}
+  {% comment %}
+  AI reading of the inbox (ADR 0047): urgent-by-wording, questions in the
+  reader's area nobody tagged them in, and decisions the task text has not
+  caught up with. Each card removes itself when it has nothing.
+  {% endcomment %}
+  {% if active_tab != 'updates' and active_workspace|ai_on %}
+  <div class="shrink-0 max-h-64 overflow-y-auto border-b border-border px-4 md:px-6 py-2 grid gap-2 md:grid-cols-3 [&:not(:has(*))]:hidden">{% url 'web:ai_inbox_urgent' as url %}{% include "web/ai/insights/_shell.html" %}{% url 'web:ai_inbox_questions' as url %}{% include "web/ai/insights/_shell.html" %}{% url 'web:ai_inbox_decisions' as url %}{% include "web/ai/insights/_shell.html" %}</div>
+  {% endif %}
+
   {% if active_tab == 'updates' %}
   <form id="filter-form" data-server-filter="true"
         hx-get="{% url 'web:inbox' %}" hx-target="#inbox-updates-list" hx-swap="outerHTML"

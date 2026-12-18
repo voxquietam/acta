@@ -8963,3 +8963,103 @@ msgstr "змінював ШІ-агент"
 
 msgid "Filters only AI search can set. ✕ removes them."
 msgstr "Фільтри, які ставить лише пошук з ШІ. ✕ їх знімає."
+
+msgid "AI compared each task's description with its recent discussion. It can be wrong."
+msgstr "ШІ порівняв опис кожної задачі з її свіжим обговоренням. Може помилятися."
+
+msgid "AI compares each milestone's goal with its tasks and logged commits. It can be wrong."
+msgstr "ШІ порівнює мету кожного майлстоуна з його задачами й записаними комітами. Може помилятися."
+
+msgid "AI read the closest finished tasks and their comments. It can be wrong."
+msgstr "ШІ прочитав найближчі завершені задачі та коментарі до них. Може помилятися."
+
+msgid "AI read your next tasks: what to ask before starting, and which look bigger than one task. It can be wrong."
+msgstr "ШІ прочитав ваші наступні задачі: що уточнити перед стартом і які виглядають більшими за одну задачу. Може помилятися."
+
+msgid "AI read your unread notifications and picked those whose text sounds urgent. It can be wrong."
+msgstr "ШІ прочитав непрочитані сповіщення й вибрав ті, що за текстом звучать терміново. Може помилятися."
+
+msgid "Agreed in comments, missing from the task"
+msgstr "Домовились у коментарях, а в задачі немає"
+
+msgid "Before you start"
+msgstr "Перед стартом"
+
+msgid "Could be split:"
+msgstr "Можна розбити:"
+
+msgid "From similar finished tasks"
+msgstr "Зі схожих завершених задач"
+
+msgid "Goal vs actual work"
+msgstr "Мета й реальна робота"
+
+msgid "Grouped by meaning by AI; the share is counted from the tasks it put in each group."
+msgstr "ШІ згрупував за змістом; частку пораховано за задачами в кожній групі."
+
+msgid "Hidden links"
+msgstr "Приховані зв'язки"
+
+msgid "How was similar work done before?"
+msgstr "Як робили схоже раніше?"
+
+msgid "No similar finished tasks to learn from."
+msgstr "Схожих завершених задач не знайшлося."
+
+msgid "Probably for you"
+msgstr "Мабуть, до вас"
+
+msgid "Recent questions nobody tagged you in, but which AI thinks are in your area. It can be wrong."
+msgstr "Свіжі питання, де вас не позначили, але які, на думку ШІ, у вашій зоні. Може помилятися."
+
+msgid "Tasks in different projects that read alike; AI kept the pairs that are really linked. It can be wrong."
+msgstr "Схожі за текстом задачі з різних проєктів; ШІ лишив пари, які справді пов'язані. Може помилятися."
+
+msgid "Urgent by the wording"
+msgstr "Термінове за текстом"
+
+msgid "affects"
+msgstr "впливає"
+
+msgid "drifting from the goal"
+msgstr "відходить від мети"
+
+msgid "hard to tell"
+msgstr "важко сказати"
+
+msgid "on goal"
+msgstr "відповідає меті"
+
+msgid "same work"
+msgstr "та сама робота"
+
+msgid "What the work was about · %(counter)s task"
+msgid_plural "What the work was about · %(counter)s tasks"
+msgstr[0] "Про що була робота · %(counter)s задача"
+msgstr[1] "Про що була робота · %(counter)s задачі"
+msgstr[2] "Про що була робота · %(counter)s задач"
+msgstr[3] "Про що була робота · %(counter)s задачі"
+
+msgid "Comparing milestone goals with the work…"
+msgstr "Порівнюю мети майлстоунів із роботою…"
+
+msgid "Grouping the period's work by theme…"
+msgstr "Групую роботу за темами…"
+
+msgid "Looking for questions in your area…"
+msgstr "Шукаю питання у вашій зоні…"
+
+msgid "Looking for tasks that are about the same thing…"
+msgstr "Шукаю задачі про одне й те саме…"
+
+msgid "Reading recent discussions…"
+msgstr "Читаю свіжі обговорення…"
+
+msgid "Reading similar finished tasks…"
+msgstr "Читаю схожі завершені задачі…"
+
+msgid "Reading unread messages for urgency…"
+msgstr "Читаю непрочитане на терміновість…"
+
+msgid "Reading your next tasks…"
+msgstr "Читаю ваші наступні задачі…"

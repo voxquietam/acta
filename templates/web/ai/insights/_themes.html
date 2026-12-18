@@ -1,0 +1,22 @@
+{% load i18n %}
+{% comment %}
+Dashboard "themes of the period" (ADR 0047): the model named the groups;
+counts and shares are counted from the task keys it returned.
+{% endcomment %}
+<div class="rounded-lg border border-border bg-subtle px-3 py-2">
+  {% blocktrans asvar title count counter=total %}What the work was about · {{ counter }} task{% plural %}What the work was about · {{ counter }} tasks{% endblocktrans %}
+  {% trans "Grouped by meaning by AI; the share is counted from the tasks it put in each group." as hint %}
+  {% include "web/ai/insights/_card_head.html" %}
+  <ul class="mt-1.5 space-y-1.5">
+    {% for theme in themes %}
+    <li>
+      <div class="flex items-center gap-2 text-sm">
+        <span class="text-zinc-300">{{ theme.name }}</span>
+        <span class="font-mono text-[11px] text-zinc-500">{{ theme.count }} · {{ theme.share }}%</span>
+      </div>
+      <div class="mt-0.5 h-1 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full bg-brand-600" style="width: {{ theme.share }}%"></div></div>
+      {% if theme.note %}<div class="text-xs text-zinc-500 mt-0.5">{{ theme.note }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>

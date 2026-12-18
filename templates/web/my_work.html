@@ -30,6 +30,9 @@ handed a height of zero, and its rows landed past the end of the
 scroll — present in the DOM, unreachable on screen, visible only by
 zooming out.
 {% endcomment %}
+{% if active_workspace|ai_on %}
+<div class="w-full max-w-6xl mx-auto mb-3 [&:not(:has(*))]:hidden">{% url 'web:ai_before_start' as url %}{% include "web/ai/insights/_shell.html" %}</div>
+{% endif %}
 <div class="flex flex-col lg:flex-row gap-4 lg:items-start">
     <div id="my-work-content"
          data-task-list-root

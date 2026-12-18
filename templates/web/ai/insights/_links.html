@@ -1,0 +1,26 @@
+{% load i18n web_extras %}
+{% comment %}
+Dashboard "hidden links" (ADR 0047): embeddings picked pairs of open tasks
+in different projects; the model kept those that are really linked.
+{% endcomment %}
+<div class="rounded-lg border border-border bg-subtle px-3 py-2">
+  {% trans "Hidden links" as title %}{% trans "Tasks in different projects that read alike; AI kept the pairs that are really linked. It can be wrong." as hint %}
+  {% include "web/ai/insights/_card_head.html" %}
+  <ul class="mt-1.5 space-y-2">
+    {% for row in rows %}
+    <li class="text-sm">
+      <div class="flex flex-wrap items-center gap-1.5">
+        <span class="rounded-md px-1.5 py-0.5 text-[11px] {% if row.kind == 'same' %}bg-rose-900/40 text-rose-300{% elif row.kind == 'affects' %}bg-amber-900/40 text-amber-300{% else %}bg-zinc-800 text-zinc-400{% endif %}">
+          {% if row.kind == 'same' %}{% trans "same work" %}{% elif row.kind == 'affects' %}{% trans "affects" %}{% else %}{% trans "related" %}{% endif %}
+        </span>
+        <a href="{% task_url row.left %}" class="font-mono text-xs text-zinc-400 hover:text-foreground">{{ row.left.slug }}</a>
+        <span class="text-zinc-300 truncate max-w-[16rem]">{{ row.left.title }}</span>
+        <span class="text-zinc-600">↔</span>
+        <a href="{% task_url row.right %}" class="font-mono text-xs text-zinc-400 hover:text-foreground">{{ row.right.slug }}</a>
+        <span class="text-zinc-300 truncate max-w-[16rem]">{{ row.right.title }}</span>
+      </div>
+      {% if row.why %}<div class="text-xs text-zinc-500 mt-0.5">{{ row.why }}</div>{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</div>
