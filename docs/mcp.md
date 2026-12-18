@@ -33,9 +33,28 @@ Every tool call **re-authenticates** the token, so revoking a token in
 no session state to flush.
 
 
+## Quick setup — Claude Code (plugin)
+
+The shortest path. The repository is also a Claude Code plugin
+marketplace (`plugins/acta/`, ADR 0045): the plugin adds the MCP server,
+the task loop as a skill, and a hook that recognises a task key in the
+branch name.
+
+```
+/plugin marketplace add voxquietam/acta
+/plugin install acta@acta
+```
+
+Claude Code asks for the Acta address and an API token (step 1 below)
+and keeps the token in the system keychain. See
+[`plugins/acta/README.md`](../plugins/acta/README.md) for turning it on
+for a whole repository. The manual setup below is for a second Acta
+instance, or when you do not want the plugin.
+
+
 ## Quick setup — Claude Code (HTTP)
 
-The short path: no Node.js, no bridge, no hand-edited JSON.
+The manual path: no Node.js, no bridge, no hand-edited JSON.
 
 1. **Generate an API token.**
    Open `/accounts/settings/` in the web UI, scroll to **API tokens**,
@@ -302,8 +321,8 @@ Cursor stores its MCP config in **Settings → Tools & MCP**.
 
 ## Tools
 
-Twelve tools, grouped by object and outcome rather than one per web
-button (MCP 2.0, ADR 0044). The whole catalogue is about 3 thousand
+Thirteen tools, grouped by object and outcome rather than one per web
+button (MCP 2.0, ADR 0044; `acta_session` from ADR 0045). The whole catalogue is about 3 thousand
 tokens; the first one was 43 tools and about 11 thousand, paid in every
 chat for every Acta server connected. Read tools carry
 `readOnlyHint: true`, so clients can run them without asking each time.
@@ -324,6 +343,8 @@ chat for every Acta server connected. Read tools carry
 | `acta_milestone` | `action` = `create` / `update` / `close` / `reopen` / `delete`. |
 | `acta_project` | `action` = `create` / `update` / `post_update` (a status post with health). |
 | `acta_label` | `action` = `create` / `update` / `delete` / `create_group`. |
+| **agent work** | |
+| `acta_session` | The agent's work log: `start` (task, title, plan), `log` (steps, tests, commits, errors), `finish` (status, summary), `ask` a person a question that lands in their inbox, `check` for answers, `answer` to record one given in chat. See "Agent sessions" below. |
 
 A multi-action tool refuses a field the chosen action does not read
 (`acta_comment action=delete body=...`) instead of ignoring it, for the
@@ -412,6 +433,41 @@ activity feed shows those rows with a small robot badge and the client
 name, and `acta_activity via=mcp` lists them. The web's SSE stream
 picks MCP-driven changes up automatically — open the page in a browser
 and ask Claude to add a comment; the comment appears live.
+
+
+### Agent sessions
+
+Every change an agent makes belongs to a session (ADR 0045). The first
+write on an MCP connection opens one; later calls on the same
+connection join it until it has been idle for
+`ACTA_AGENT_SESSION_IDLE_MINUTES` (default 120). The HTTP transport
+tells connections apart by the `Mcp-Session-Id` header it issues on
+`initialize`, so two agents on one token get two sessions; stdio uses
+one per process.
+
+`acta_session start` gives the session a task, a title and a plan; `log`
+adds steps, test runs, commits and errors; `finish` closes it with a
+summary for the reviewer. People see it in the *Agent work* panel on the
+task, on the session page (every change grouped by task, plus **Undo
+session**) and on the **Agents** page. Undo restores each field the
+session changed unless someone changed it since, archives tasks the
+session created, and reverses its links, labels and comments; what it
+cannot reverse is listed before you confirm.
+
+`acta_session ask` puts a question with options to a person: it lands in
+their inbox, on the task and in Telegram, and they answer with a button
+or in their own words. The agent reads the answer with `check`. The
+server instructions tell the agent to ask instead of guessing, and the
+`start-task` / `finish-task` prompts open and close the log.
+
+### Commits on tasks
+
+With the GitHub webhook set up (`docs/operations.md`), a commit that
+names a task key is linked to the task and moves it to In progress, and
+`fixes KEY` (or `closes`, `resolves`) moves it to Done when the commit
+reaches `dev`, `master` or `main`. Agents should put the key in every
+commit and `fixes KEY` in the one that finishes the task. `acta_get` on a
+task lists its linked commits and recent agent sessions.
 
 
 ## Security

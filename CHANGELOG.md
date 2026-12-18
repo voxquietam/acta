@@ -42,8 +42,34 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   MCP record `via = mcp` and the client's name, show a small badge in the
   feed, and can be listed with `acta_activity via=mcp`.
 
+- **Agent sessions.** Everything an AI agent changes is grouped into a
+  session, and the agent keeps a work log on it with the new
+  `acta_session` tool: a plan, steps, test runs, commits and a closing
+  summary. The task shows an *Agent work* panel, each session has a page
+  with every change grouped by task, and the new **Agents** page lists
+  them all. See ADR 0045.
+- **Undo an agent session.** One button reverts what a session changed:
+  fields go back unless someone edited them since, tasks it created are
+  archived, links, labels and comments are restored. What it cannot undo
+  is listed before you confirm.
+- **Agents ask, people decide.** An agent can put a question with
+  options to a person instead of guessing. It arrives in the inbox (and
+  Telegram) and on the task, and is answered with one click.
+- **Commits move tasks.** With the GitHub webhook set up, a commit that
+  names a task links to it and moves it to In progress; `fixes KEY` moves
+  it to Done when it reaches `dev`, `master` or `main`. Pull requests move
+  tasks to In review and Done.
+- **Claude Code plugin.** `/plugin marketplace add voxquietam/acta`, then
+  `/plugin install acta@acta`: the MCP server, the task loop as a skill,
+  and a hook that picks up the task your branch names.
+
 ### Upgrade notes
 
+- Migrations `agents.0001`, `github.0001`, `activity.0008` and
+  `notifications.0006`. Re-run `setup_scheduled_jobs` (`make deploy` does)
+  for the *close idle agent sessions* schedule. To turn on commits on
+  tasks, set `ACTA_GITHUB_WEBHOOK_SECRET` and add the webhook
+  (`docs/operations.md`, "GitHub webhook").
 - Migration `activity.0007` (two columns with defaults; fast).
 - MCP clients pick up the new tool list on reconnect. Skills or saved
   prompts that name old tools (`acta_task_create`, `acta_tasks_list`, ...)
