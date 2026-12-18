@@ -29,7 +29,7 @@ If `acta_context` returns `questions_for_you`, other agents are waiting on the u
 
 Duplicates are the main failure mode. Search first, always.
 
-1. A task key in the message or the git branch (`ACTA-128`, `feature/acta-128-login`) → `acta_get`
+1. A task key in the message (`ACTA-128`) or one the session hook found → `acta_get`
    with `ref` set to it, and stop searching.
 2. Otherwise `acta_search` with `similar_to` set to a one-line description of the request. It checks
    by meaning and by words. Then one `acta_search` with `q` on the main noun (module, model,
@@ -91,12 +91,12 @@ notice becomes a new task (step 3), not scope creep.
 
 ## 8. Close the loop
 
-- Commit with the task key in the message. `fixes ACTA-128` (or `closes`, `resolves`) in the
-  commit that completes the task marks it done once that commit reaches an integration branch;
-  any other mention links the commit and moves the task to In progress.
+- Keep git free of the tracker: no task keys or Acta links in commit messages, branch names or
+  code. The link lives in Acta: after each commit, `acta_session` `action: "log"`,
+  `kind: "commit"`, the hash as `text` (and its GitHub URL as `url` once pushed).
 - `acta_session` `action: "finish"`, `status: "done"` (or `failed`), and a `summary`: what changed,
   which files, the test result, and what a reviewer should check.
-- Change the task's status, archive or delete only when the user asks or the commit does it.
+- Change the task's status, archive or delete only when the user asks.
 
 ## Anti-patterns
 

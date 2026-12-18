@@ -48,6 +48,6 @@ cat <<TEXT
 This git branch ($branch) is for Acta task $key.
 Before changing code, read the task with acta_get ref=$key, then open your work log with
 acta_session action=start task=$key and a short plan. Log test runs and commits there as you go
-(acta_session action=log), ask with action=ask when someone else must decide, put "fixes $key"
-in the commit that completes the task, and close with acta_session action=finish and a summary.
+(acta_session action=log; commits by hash, never put the task key in git), ask with action=ask when
+someone else must decide, and close with acta_session action=finish and a summary.
 TEXT

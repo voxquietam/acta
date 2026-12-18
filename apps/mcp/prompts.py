@@ -43,7 +43,8 @@ Set due date, epic and milestone when the work plainly has them.
 acta_activity summary=true; they already apply Acta's own ranking, forecast and grouping.
 - When you work on a task (code, research, a plan), keep a work log with acta_session: start with the task \
 and a short plan, log steps, test runs and commits or PRs, finish with a summary. People read it on the task, \
-and your changes are grouped so they can undo them. Put "fixes KEY" in the commit message that completes a task.
+and your changes are grouped so they can undo them. Log each commit's hash with acta_session action=log \
+kind=commit. Never put task keys or tracker links in commit messages, branch names or code.
 - When a decision is the person's (scope, deleting, anything risky or ambiguous), ask instead of guessing. \
 Ask the person you are talking to in the chat. When someone else must decide, or you run unattended, use acta_session \
 action=ask (to=<username>), go on with other work, and read the answer later with action=check.
