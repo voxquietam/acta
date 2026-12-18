@@ -1,8 +1,8 @@
 #!/bin/sh
 # SessionStart hook of the Acta plugin.
 #
-# 1. When agents' questions are waiting on this user, tell Claude to show
-#    them (people answer agents through their AI client, not in Acta).
+# 1. When agents' questions or proposals are waiting on this user, tell
+#    Claude to show them (people answer agents through their AI client, not in Acta).
 # 2. When the current git branch names a task key (feature/acta-128-login)
 #    that Acta knows, tell Claude which task this session is about and how
 #    to log the work.
@@ -27,11 +27,12 @@ call() {
     2>/dev/null
 }
 
-if [ "$online" = 1 ] && call acta_context '{}' | grep -q 'questions_for_you'; then
+if [ "$online" = 1 ] && call acta_context '{}' | grep -qE 'questions_for_you|proposals_for_you'; then
   cat <<TEXT
-Agents are waiting on this user's decision in Acta. Early in this session call acta_context, show the
-user each entry of questions_for_you (who asks, the task, the options), and record each answer with
-acta_session action=answer (decision, answer), or action=withdraw if it no longer matters.
+Agents are waiting on this user in Acta. Early in this session call acta_context. Show the user each
+entry of questions_for_you (who asks, the task, the options) and record each answer with
+acta_session action=answer (decision, answer), or action=withdraw if it no longer matters. Show each
+entry of proposals_for_you with acta_proposal action=get and apply or reject what the user decides.
 TEXT
 fi
 
