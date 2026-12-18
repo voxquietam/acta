@@ -151,11 +151,11 @@ def trim_to_sentence(text: str, max_chars: int) -> str:
     Returns:
         The trimmed text.
     """
-    text = " ".join((text or "").split())
+    text = (text or "").strip()
     if len(text) <= max_chars:
         return text
     head = text[:max_chars]
-    ends = [m.end() for m in re.finditer(r"[.!?…](?=\s|$)", head)]
+    ends = [m.end() for m in re.finditer(r"[.!?…](?=\s|$)|\n", head)]
     if ends and ends[-1] >= max_chars // 3:
         return head[: ends[-1]].strip()
     return head.rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…"

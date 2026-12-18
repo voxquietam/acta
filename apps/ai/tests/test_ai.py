@@ -572,4 +572,4 @@ class TestTrim:
         assert features.trim_to_sentence("one two three four five", 12) == "one two…"
 
     def test_leaves_short_text_alone(self):
-        assert features.trim_to_sentence("  Short.\n", 100) == "Short."
+        assert features.trim_to_sentence("  Short.\n- Two\n", 100) == "Short.\n- Two"
