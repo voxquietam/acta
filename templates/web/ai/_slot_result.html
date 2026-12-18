@@ -1,0 +1,29 @@
+{% load i18n lucide %}
+{% comment %}
+An on-demand AI card's answer (ADR 0047), folded to a few lines with
+"show all" when it is long, under a footer with its age and a refresh
+button. ``stale`` means the data changed since: this is the last answer
+there was, and refreshing asks about the data as it is now.
+{% endcomment %}
+<div data-ai-slot
+     x-data="{ open: false, over: false }"
+     x-init="$nextTick(() => { over = $refs.body.scrollHeight > $refs.body.clientHeight + 4 })">
+  <div class="relative">
+    <div x-ref="body" :class="open ? '' : 'max-h-44 overflow-hidden'" class="max-h-44 overflow-hidden">{{ body }}</div>
+    <div x-show="over && !open" x-cloak class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent"></div>
+  </div>
+  <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-placeholder-foreground">
+    <button type="button" x-show="over" x-cloak @click="open = !open"
+            class="inline-flex items-center gap-1 text-brand-500 hover:text-brand-400 transition">
+      <span x-text="open ? '{{ _("Show less")|escapejs }}' : '{{ _("Show all")|escapejs }}'"></span>
+    </button>
+    {% if when %}
+    <span>{% if stale %}{% blocktrans with ago=when|timesince %}From {{ ago }} ago; the data has changed since{% endblocktrans %}{% elif just_now %}{% trans "Updated just now" %}{% else %}{% blocktrans with ago=when|timesince %}Updated {{ ago }} ago{% endblocktrans %}{% endif %}</span>
+    {% endif %}
+    <button type="button"
+            hx-get="{{ refresh_url }}" hx-target="closest [data-ai-slot]" hx-swap="outerHTML"
+            class="ml-auto inline-flex items-center gap-1 text-brand-500 hover:text-brand-400 transition">
+      {% lucide "rotate-cw" "w-3 h-3" %}{% trans "Refresh" %}
+    </button>
+  </div>
+</div>

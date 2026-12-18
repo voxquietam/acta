@@ -102,13 +102,13 @@ class TestNotes:
 
     def test_a_poll_that_waited_too_long_says_so(self, client, setup):
         body = get(client, "/ai/inbox/urgent/?n=999")
-        assert "Urgent by the wording" in body and "took too long" in body
+        assert "took too long" in body and "Urgent by the wording" not in body
 
     def test_an_answer_with_nothing_in_it_says_so(self, client, setup):
         _, owner, _, edbo, _ = setup
         NotificationFactory(recipient=owner, workspace=edbo.workspace)
         with answer(json.dumps({"urgent": []})):
-            body = get(client, "/ai/inbox/urgent/")
+            body = get(client, "/ai/inbox/urgent/?run=1")
         assert "Nothing urgent" in body
 
     def test_a_poll_after_the_host_went_down_says_so(self, client, setup):
@@ -116,7 +116,56 @@ class TestNotes:
 
         ai_client.trip()
         body = get(client, "/ai/dashboard/links/?k=ai%3Av1%3Alinks%3Aabc&n=3")
-        assert "Hidden links" in body and "not reachable" in body
+        assert "not reachable" in body
+
+
+@pytest.mark.usefixtures("ai_on")
+class TestOnDemand:
+    def _themes(self, edbo, hrw):
+        """Ten tasks and a model answer that groups six of them."""
+        tasks = [TaskFactory(project=edbo if i % 2 else hrw) for i in range(10)]
+        return tasks, {"themes": [{"name": "Imports", "keys": [t.slug for t in tasks[:6]]}]}
+
+    def test_opening_the_page_does_not_ask_the_model(self, client, setup):
+        _, _, _, edbo, hrw = setup
+        self._themes(edbo, hrw)
+        with mock.patch("urllib.request.urlopen") as call:
+            body = get(client, "/ai/dashboard/themes/?days=14d")
+        call.assert_not_called()
+        assert "Analyse" in body and "run=1" in body
+
+    def test_a_click_asks_and_the_answer_is_kept_with_its_age(self, client, setup):
+        _, _, _, edbo, hrw = setup
+        tasks, reply = self._themes(edbo, hrw)
+        with answer(json.dumps(reply)):
+            first = get(client, "/ai/dashboard/themes/?days=14d&run=1")
+        assert "Imports" in first and "Updated" in first and "fresh=1" in first
+        with mock.patch("urllib.request.urlopen") as call:
+            again = get(client, "/ai/dashboard/themes/?days=14d")
+        call.assert_not_called()
+        assert "Imports" in again and "Analyse" not in again
+        tasks[0].title = "Renamed so the prompt changes"
+        tasks[0].save()
+        with mock.patch("urllib.request.urlopen") as call:
+            stale = get(client, "/ai/dashboard/themes/?days=14d")
+        call.assert_not_called()
+        assert "Imports" in stale and "changed since" in stale
+
+    def test_refresh_asks_again(self, client, setup):
+        _, _, _, edbo, hrw = setup
+        _, reply = self._themes(edbo, hrw)
+        with answer(json.dumps(reply)):
+            get(client, "/ai/dashboard/themes/?days=14d&run=1")
+        reply["themes"][0]["name"] = "Imports again"
+        with answer(json.dumps(reply)) as call:
+            body = get(client, "/ai/dashboard/themes/?days=14d&run=1&fresh=1")
+        call.assert_called_once()
+        assert "Imports again" in body
+
+    def test_pages_render_one_tabbed_panel(self, client, setup):
+        body = get(client, "/")
+        assert "acta:ai-tab:dashboard" in body and body.count('hx-trigger="intersect once"') == 3
+        assert "acta:ai-tab:inbox" in get(client, "/inbox/")
 
 
 @pytest.mark.usefixtures("ai_on")
@@ -133,7 +182,7 @@ class TestDashboard:
             ],
         }
         with answer(json.dumps(reply)):
-            body = get(client, "/ai/dashboard/themes/?days=14d")
+            body = get(client, "/ai/dashboard/themes/?days=14d&run=1")
         assert "Imports" in body and "6 · 60%" in body
         assert "Staff" in body and "2 · 20%" in body
         assert "Again" not in body
@@ -162,7 +211,7 @@ class TestDashboard:
             ],
         }
         with mock.patch("apps.tasks.similarity.close_pairs", return_value=pairs), answer(json.dumps(reply)):
-            body = get(client, "/ai/dashboard/links/")
+            body = get(client, "/ai/dashboard/links/?run=1")
         assert a.slug in body and b.slug in body and "Both import staff." in body
         assert c.slug not in body
 
@@ -173,7 +222,7 @@ class TestDashboard:
             TaskFactory(project=edbo, milestone=milestone)
         reply = {"milestones": [{"id": milestone.pk, "verdict": "drifting", "note": "Work is about exports."}]}
         with answer(json.dumps(reply)):
-            body = get(client, "/ai/dashboard/drift/")
+            body = get(client, "/ai/dashboard/drift/?run=1")
         assert milestone.name in body and "Work is about exports." in body
 
 
@@ -244,7 +293,7 @@ class TestInbox:
         NotificationFactory(recipient=owner, workspace=workspace, actor=other, preview="When you have time")
         reply = {"urgent": [{"id": hot.pk, "why": "prod is down"}, {"id": 999999, "why": "x"}]}
         with answer(json.dumps(reply)):
-            body = get(client, "/ai/inbox/urgent/")
+            body = get(client, "/ai/inbox/urgent/?run=1")
         assert "prod is down" in body and f"/inbox/{hot.pk}/open/" in body
 
     def test_questions_skip_mentions_and_own(self, client, setup):
@@ -268,7 +317,7 @@ class TestInbox:
         ]
         reply = {"questions": [{"id": asked.pk, "why": "you own EDBO tokens"}]}
         with answer(json.dumps(reply)):
-            body = get(client, "/ai/inbox/questions/")
+            body = get(client, "/ai/inbox/questions/?run=1")
         assert "you own EDBO tokens" in body
 
     def test_decisions(self, client, setup):
@@ -278,5 +327,5 @@ class TestInbox:
             CommentFactory(task=task, author=other, body=text)
         reply = {"tasks": [{"key": task.slug, "decisions": ["Import goes through the API, not CSV"]}]}
         with answer(json.dumps(reply)):
-            body = get(client, "/ai/inbox/decisions/")
+            body = get(client, "/ai/inbox/decisions/?run=1")
         assert "Import goes through the API, not CSV" in body

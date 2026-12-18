@@ -9361,3 +9361,46 @@ msgid ""
 msgstr ""
 "ШІ Acta зараз пише апдейти проєктів за тиждень і підсумок. Вони з'являться тут, "
 "щойно будуть готові; лист чекає на них до %(hours)s годин."
+
+msgid "Analyse"
+msgstr "Проаналізувати"
+
+msgid "Refresh"
+msgstr "Оновити"
+
+#, python-format
+msgid "Updated %(ago)s ago"
+msgstr "Оновлено %(ago)s тому"
+
+#, python-format
+msgid "From %(ago)s ago; the data has changed since"
+msgstr "Від %(ago)s тому; дані відтоді змінились"
+
+msgid "Find open tasks in different projects that are really about the same thing."
+msgstr "Знайти відкриті задачі в різних проєктах, які насправді про одне й те саме."
+
+msgid "Group the period's work by what it was about."
+msgstr "Згрупувати роботу за період за змістом."
+
+msgid "Check whether each open milestone's work still matches its goal."
+msgstr "Перевірити, чи робота в кожному відкритому майлстоуні ще відповідає його меті."
+
+msgid "Pick the unread messages that sound urgent."
+msgstr "Вибрати непрочитані повідомлення, що звучать терміново."
+
+msgid "Find recent questions in your area that nobody tagged you in."
+msgstr "Знайти нові питання у вашій зоні, де вас не позначили."
+
+msgid "Find decisions agreed in comments that the task text is missing."
+msgstr "Знайти рішення з коментарів, яких немає в тексті задачі."
+
+#, python-format
+msgid "%(counter)s task in the period, grouped by meaning"
+msgid_plural "%(counter)s tasks in the period, grouped by meaning"
+msgstr[0] "%(counter)s задача за період, згруповано за змістом"
+msgstr[1] "%(counter)s задачі за період, згруповано за змістом"
+msgstr[2] "%(counter)s задач за період, згруповано за змістом"
+msgstr[3] "%(counter)s задач за період, згруповано за змістом"
+
+msgid "Updated just now"
+msgstr "Оновлено щойно"

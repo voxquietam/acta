@@ -165,3 +165,17 @@ and switches as everything else, and remove themselves when empty.
 - Each person can switch off any AI feature for themself in account
   settings (`User.ai_off`, keys in `apps.ai.switch.FEATURES`). The server
   and the workspace switch still win.
+
+## Thinking off for simple jobs; Dashboard and Inbox on demand
+
+- Condensing, picking and classifying (TL;DR, discussion, milestone,
+  create suggestions, themes, before-you-start, prep, inbox cards) send
+  `ACTA_AI_NO_THINK_BODY` (default `chat_template_kwargs.enable_thinking=false`).
+  Hidden links, goal vs work and search keep thinking. A gateway that
+  rejects the switch (400/422) is asked again without it, and the switch
+  is not sent for a day.
+- Dashboard and Inbox show one tabbed AI panel instead of side-by-side
+  cards of very different height. Opening a page never asks the model: a
+  tab shows the stored answer for the current data, else the last answer
+  with its age ("data has changed since"), else an "Analyse" button.
+  "Refresh" asks again. Long answers fold behind "Show all".

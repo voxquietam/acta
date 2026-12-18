@@ -1,0 +1,5 @@
+{% comment %}One tab button of an AI panel: ``key``, ``title``, ``hint``.{% endcomment %}
+<button type="button" @click="tab = '{{ key }}'"
+        :class="tab === '{{ key }}' ? 'text-foreground border-brand-500' : 'text-placeholder-foreground border-transparent hover:text-subtle-foreground'"
+        class="text-xs px-2 py-2 -mb-px border-b-2 whitespace-nowrap transition"
+        data-tooltip="{{ hint }}" data-tooltip-pos="below">{{ title }}</button>

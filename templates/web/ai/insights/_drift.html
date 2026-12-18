@@ -3,21 +3,17 @@
 Dashboard "plan vs reality" (ADR 0047): each open milestone's goal read
 against the tasks and commits attached to it.
 {% endcomment %}
-<div class="rounded-lg border border-border bg-subtle px-3 py-2">
-  {% trans "Goal vs actual work" as title %}{% trans "AI compares each milestone's goal with its tasks and logged commits. It can be wrong." as hint %}
-  {% include "web/ai/insights/_card_head.html" %}
-  <ul class="mt-1.5 space-y-2">
-    {% for row in rows %}
-    <li class="text-sm">
-      <div class="flex items-center gap-1.5">
-        <span class="w-1.5 h-1.5 rounded-full {% if row.verdict == 'drifting' %}bg-amber-500{% elif row.verdict == 'on_goal' %}bg-emerald-500{% else %}bg-border-strong{% endif %}"></span>
-        <a href="{% url 'web:milestone_detail' pk=row.milestone.pk %}" class="text-muted-foreground hover:text-foreground">{{ row.milestone.name }}</a>
-        <span class="text-[11px] text-placeholder-foreground">
-          {% if row.verdict == 'drifting' %}{% trans "drifting from the goal" %}{% elif row.verdict == 'on_goal' %}{% trans "on goal" %}{% else %}{% trans "hard to tell" %}{% endif %}
-        </span>
-      </div>
-      {% if row.note %}<div class="text-xs text-placeholder-foreground mt-0.5"><span class="acta-ai-inline">{{ row.note|ai_inline }}</span></div>{% endif %}
-    </li>
-    {% endfor %}
-  </ul>
-</div>
+<ul class="grid gap-x-6 gap-y-3 md:grid-cols-2 xl:grid-cols-3">
+  {% for row in rows %}
+  <li class="text-sm min-w-0">
+    <div class="flex items-center gap-1.5 min-w-0">
+      <span class="w-1.5 h-1.5 shrink-0 rounded-full {% if row.verdict == 'drifting' %}bg-amber-500{% elif row.verdict == 'on_goal' %}bg-emerald-500{% else %}bg-border-strong{% endif %}"></span>
+      <a href="{% url 'web:milestone_detail' pk=row.milestone.pk %}" class="text-muted-foreground hover:text-foreground truncate" title="{{ row.milestone.name }}">{{ row.milestone.name }}</a>
+      <span class="text-[11px] text-placeholder-foreground shrink-0 whitespace-nowrap">
+        {% if row.verdict == 'drifting' %}{% trans "drifting from the goal" %}{% elif row.verdict == 'on_goal' %}{% trans "on goal" %}{% else %}{% trans "hard to tell" %}{% endif %}
+      </span>
+    </div>
+    {% if row.note %}<div class="text-xs text-placeholder-foreground mt-0.5"><span class="acta-ai-inline">{{ row.note|ai_inline }}</span></div>{% endif %}
+  </li>
+  {% endfor %}
+</ul>

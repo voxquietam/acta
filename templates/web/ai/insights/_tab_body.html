@@ -1,0 +1,7 @@
+{% comment %}
+One tab's content in an AI panel: asks ``url`` when the tab is first shown,
+which answers with the stored result, an "Analyse" button or a note.
+{% endcomment %}
+<div x-show="tab === '{{ key }}'" {% if not first %}x-cloak{% endif %}>
+  <div hx-get="{{ url }}" hx-trigger="intersect once" hx-swap="outerHTML"></div>
+</div>

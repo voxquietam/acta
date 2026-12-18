@@ -1,18 +1,14 @@
 {% load i18n web_extras %}
 {% comment %}Inbox: unread notifications whose wording reads as urgent (ADR 0047).{% endcomment %}
-<div class="rounded-lg border border-border bg-subtle px-3 py-2">
-  {% trans "Urgent by the wording" as title %}{% trans "AI read your unread notifications and picked those whose text sounds urgent. It can be wrong." as hint %}
-  {% include "web/ai/insights/_card_head.html" %}
-  <ul class="mt-1 space-y-1">
-    {% for row in rows %}
-    <li>
-      <button type="button" hx-post="{% url 'web:notification_open' pk=row.notification.pk %}" hx-target="#inbox-preview" hx-swap="innerHTML"
-              class="w-full text-left text-sm flex items-baseline gap-1.5 min-w-0 hover:text-foreground">
-        <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0 translate-y-[-1px]"></span>
-        {% if row.notification.task %}<span class="font-mono text-xs text-subtle-foreground shrink-0">{{ row.notification.task.slug }}</span>{% endif %}
-        <span class="text-muted-foreground truncate"><span class="acta-ai-inline">{{ row.why|ai_inline }}</span></span>
-      </button>
-    </li>
-    {% endfor %}
-  </ul>
-</div>
+<ul class="space-y-1">
+  {% for row in rows %}
+  <li>
+    <button type="button" hx-post="{% url 'web:notification_open' pk=row.notification.pk %}" hx-target="#inbox-preview" hx-swap="innerHTML"
+            class="w-full text-left text-sm flex items-baseline gap-1.5 min-w-0 hover:text-foreground">
+      <span class="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0 translate-y-[-1px]"></span>
+      {% if row.notification.task %}<span class="font-mono text-xs text-subtle-foreground shrink-0">{{ row.notification.task.slug }}</span>{% endif %}
+      <span class="text-muted-foreground truncate"><span class="acta-ai-inline">{{ row.why|ai_inline }}</span></span>
+    </button>
+  </li>
+  {% endfor %}
+</ul>

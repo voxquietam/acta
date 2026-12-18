@@ -25,13 +25,17 @@ a thinking model behind a queue can take minutes.
 
 from __future__ import annotations
 
+import datetime
+import time
 from urllib.parse import urlencode
 
 from django.contrib.auth.decorators import login_required
+from django.core.cache import cache
 from django.http import HttpResponse, HttpResponseForbidden
 from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
+from django.utils.safestring import mark_safe
 from django.utils.translation import gettext as _
 from django.utils.translation import gettext_lazy as _lazy
 from django.views.decorators.http import require_GET, require_POST
@@ -94,6 +98,9 @@ def _empty() -> HttpResponse:
 def _note(request, *, title: str, text: str, retry_url: str = ""):
     """Render the one-line note an insight card leaves when it has no answer.
 
+    Inside a tabbed AI panel (an on-demand card) the tab already names the
+    card, so the note drops the title.
+
     Args:
         request: The current request.
         title: The card's title, so the reader knows which card this was.
@@ -110,6 +117,7 @@ def _note(request, *, title: str, text: str, retry_url: str = ""):
             "title": title,
             "text": text,
             "retry_url": retry_url,
+            "bare": getattr(request, "ai_on_demand", False),
         },
     )
 
@@ -136,6 +144,85 @@ def _failed(request, *, title: str, reason: str, params):
     return _note(request, title=title, text=str(text), retry_url=retry_url)
 
 
+#: Query parameters that steer a fragment rather than describe what it shows.
+CONTROL_PARAMS = {
+    "k",
+    "n",
+    "run",
+    "fresh",
+    "retry",
+}
+
+
+def _last_key(request, kind: str, workspace) -> str:
+    """Return the cache key remembering the last answer of an on-demand card.
+
+    Args:
+        request: The current request (reader, path and what it shows).
+        kind: Feature name.
+        workspace: The workspace the card belongs to.
+
+    Returns:
+        A cache key per reader, workspace, card and view (e.g. the range).
+    """
+    shown = sorted((name, value) for name, value in request.GET.items() if name not in CONTROL_PARAMS)
+    scope = runner.key_for("last", [request.user.pk, getattr(workspace, "pk", None), request.path, shown])
+    return f"ai:last:{kind}:{scope.rsplit(':', 1)[-1]}"
+
+
+def _with_age(request, response, *, key: str, stale: bool):
+    """Wrap an on-demand card's answer with its age and a refresh button.
+
+    Args:
+        request: The current request.
+        response: What ``ready`` rendered.
+        key: Cache key of the answer shown.
+        stale: The data changed since; the answer is the last one there was.
+
+    Returns:
+        The HTTP response.
+    """
+    params = request.GET.copy()
+    for name in CONTROL_PARAMS:
+        params.pop(name, None)
+    params["run"] = "1"
+    params["fresh"] = "1"
+    produced = runner.ready_at(key)
+    return render(
+        request,
+        "web/ai/_slot_result.html",
+        {
+            "body": mark_safe(response.content.decode()),
+            "when": datetime.datetime.fromtimestamp(produced, tz=datetime.timezone.utc) if produced else None,
+            "stale": stale,
+            "just_now": bool(produced) and time.time() - produced < 60,
+            "refresh_url": f"{request.path}?{params.urlencode()}",
+        },
+    )
+
+
+def _idle(request, *, prompt: str):
+    """Render an on-demand card that has not been asked yet.
+
+    Args:
+        request: The current request.
+        prompt: One line on what the analysis will tell.
+
+    Returns:
+        The HTTP response.
+    """
+    params = request.GET.copy()
+    params["run"] = "1"
+    return render(
+        request,
+        "web/ai/_slot_idle.html",
+        {
+            "prompt": prompt,
+            "run_url": f"{request.path}?{params.urlencode()}",
+        },
+    )
+
+
 def _answer(
     request,
     *,
@@ -147,6 +234,7 @@ def _answer(
     carry: dict | None = None,
     title: str = "",
     nothing: str = "",
+    on_demand: str = "",
 ):
     """Resolve one lazy AI fragment into a panel, a poller, a note or nothing.
 
@@ -162,12 +250,17 @@ def _answer(
         title: An insight card's title. When set, a failure or an empty
             result renders a note instead of an empty body.
         nothing: The note's text when ``build`` finds nothing to ask about.
+        on_demand: When set, the card never asks the model by itself: it
+            shows the stored answer (the current one, or else the last one
+            with its age) or a button whose text this is, and asks only
+            when the reader clicks (``run=1``; ``fresh=1`` asks again).
 
     Returns:
         The HTTP response.
     """
     if not switch.allowed_for(workspace) or not switch.feature_on(request.user, FEATURE_OF_KIND.get(kind, kind)):
         return _empty()
+    request.ai_on_demand = bool(on_demand)
     params = request.GET.copy()
     if not switch.enabled_for(workspace):
         return _failed(request, title=title, reason="down", params=params) if title else _empty()
@@ -188,17 +281,34 @@ def _answer(
         if prepared is None:
             return _note(request, title=title, text=nothing) if title and nothing else _empty()
         key = prepared.key
-        state, value = runner.fetch(key, prepared.job)
+        if on_demand and request.GET.get("fresh"):
+            runner.forget(key)
+        if on_demand and not request.GET.get("run"):
+            state, value = runner.peek(key)
+            if state not in (runner.READY, runner.PENDING):
+                last = cache.get(_last_key(request, kind, workspace))
+                last_state, last_value = runner.peek(last) if last else (None, None)
+                if last_state == runner.READY:
+                    return _with_age(request, ready(last_value), key=last, stale=True)
+                return _idle(request, prompt=on_demand)
+        else:
+            state, value = runner.fetch(key, prepared.job)
+    for name in ("retry", "fresh"):
+        params.pop(name, None)
     params["k"] = key
-    params.pop("retry", None)
     for name, extra in (carry or {}).items():
         params[name] = extra
     if state == runner.READY:
+        if on_demand:
+            cache.set(_last_key(request, kind, workspace), key, runner.READY_TTL)
+            return _with_age(request, ready(value), key=key, stale=False)
         return ready(value)
     if state != runner.PENDING:
         if title:
             return _failed(request, title=title, reason=runner.failure_reason(key), params=params)
         return _empty()
+    if on_demand:
+        params["run"] = "1"
     params["n"] = str(polls + 1)
     return render(
         request,

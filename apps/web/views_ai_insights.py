@@ -2,7 +2,9 @@
 
 Same contract as :mod:`apps.web.views_ai`: each endpoint answers with the
 finished card from the cache or a poller while a background thread asks
-the model. With AI off for the server or the workspace the body is empty
+the model. The Dashboard and Inbox cards are on demand: opening the page
+shows the stored answer with its age, or an "Analyse" button, and only a
+click asks the model. With AI off for the server or the workspace the body is empty
 and the shell goes away; otherwise a failure or an empty result leaves a
 one-line note naming the card, so the reader can tell "the AI found
 nothing" from "the AI did not answer". The pages render without them.
@@ -77,6 +79,7 @@ def dashboard_links(request):
         label=_("Looking for tasks that are about the same thing…"),
         title=_("Hidden links"),
         nothing=_("No open tasks in different projects look alike."),
+        on_demand=_("Find open tasks in different projects that are really about the same thing."),
     )
 
 
@@ -116,6 +119,7 @@ def dashboard_themes(request):
         label=_("Grouping the period's work by theme…"),
         title=_("What the work was about"),
         nothing=_("Too little work in this period to group by theme."),
+        on_demand=_("Group the period's work by what it was about."),
     )
 
 
@@ -151,6 +155,7 @@ def dashboard_drift(request):
         label=_("Comparing milestone goals with the work…"),
         title=_("Goal vs actual work"),
         nothing=_("No open milestone has a written goal and enough tasks to compare."),
+        on_demand=_("Check whether each open milestone's work still matches its goal."),
     )
 
 
@@ -279,6 +284,7 @@ def inbox_urgent(request):
         label=_("Reading unread messages for urgency…"),
         title=_("Urgent by the wording"),
         nothing=_("No unread messages to read."),
+        on_demand=_("Pick the unread messages that sound urgent."),
     )
 
 
@@ -316,6 +322,7 @@ def inbox_questions(request):
         label=_("Looking for questions in your area…"),
         title=_("Probably for you"),
         nothing=_("No recent questions in your projects."),
+        on_demand=_("Find recent questions in your area that nobody tagged you in."),
     )
 
 
@@ -357,6 +364,7 @@ def inbox_decisions(request):
         label=_("Reading recent discussions…"),
         title=_("Agreed in comments, missing from the task"),
         nothing=_("No busy discussions on your tasks lately."),
+        on_demand=_("Find decisions agreed in comments that the task text is missing."),
     )
 
 

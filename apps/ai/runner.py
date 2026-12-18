@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 import threading
+import time
 from typing import Any, Callable
 
 from django.conf import settings
@@ -118,6 +119,37 @@ def forget_failure(key: str) -> None:
         cache.delete(key)
     except Exception:  # noqa: BLE001
         pass
+
+
+def ready_at(key: str) -> float | None:
+    """Return when the answer behind ``key`` was produced, as a Unix time.
+
+    Args:
+        key: From :func:`key_for`.
+
+    Returns:
+        Seconds since the epoch, or ``None`` when not ready or unknown.
+    """
+    try:
+        entry = cache.get(key) or {}
+    except Exception:  # noqa: BLE001
+        return None
+    return entry.get("t") if entry.get("s") == READY else None
+
+
+def forget(key: str) -> None:
+    """Drop a finished answer or a failure so the next fetch asks again.
+
+    A job still running is left alone, so "refresh" cannot start a copy.
+
+    Args:
+        key: From :func:`key_for`.
+    """
+    if peek(key)[0] in (READY, FAILED):
+        try:
+            cache.delete(key)
+        except Exception:  # noqa: BLE001
+            pass
 
 
 def peek(key: str) -> tuple[str | None, Any]:
@@ -233,7 +265,7 @@ def _run(key: str, job: Callable[[], Any]) -> None:
         logger.exception("ai: %s crashed", key)
         _store(key, {"s": FAILED, "r": REASON_ERROR}, FAILED_TTL)
         return
-    _store(key, {"s": READY, "v": value}, READY_TTL)
+    _store(key, {"s": READY, "v": value, "t": time.time()}, READY_TTL)
 
 
 def _store(key: str, entry: dict, ttl: int) -> None:

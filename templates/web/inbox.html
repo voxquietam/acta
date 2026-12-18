@@ -74,10 +74,10 @@ while the sidebar stays mounted.
   {% comment %}
   AI reading of the inbox (ADR 0047): urgent-by-wording, questions in the
   reader's area nobody tagged them in, and decisions the task text has not
-  caught up with. Each card removes itself when it has nothing.
+  caught up with. One tabbed panel; the model is asked only on a click.
   {% endcomment %}
   {% if active_tab != 'updates' and active_workspace|ai_on and request.user|ai_wants:"inbox" %}
-  <div class="shrink-0 max-h-64 overflow-y-auto border-b border-border px-4 md:px-6 py-2 grid gap-2 grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] [&:not(:has(*))]:hidden">{% url 'web:ai_inbox_urgent' as url %}{% include "web/ai/insights/_shell.html" %}{% url 'web:ai_inbox_questions' as url %}{% include "web/ai/insights/_shell.html" %}{% url 'web:ai_inbox_decisions' as url %}{% include "web/ai/insights/_shell.html" %}</div>
+  {% include "web/ai/insights/_inbox_panel.html" %}
   {% endif %}
 
   {% if active_tab == 'updates' %}

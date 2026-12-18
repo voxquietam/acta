@@ -1,0 +1,20 @@
+{% load i18n lucide %}
+{% comment %}
+Inbox AI panel (ADR 0047): a tab per reading of the inbox; nothing asks
+the model until the reader presses "Analyse" or "Refresh" in a tab.
+{% endcomment %}
+<section class="shrink-0 mx-4 md:mx-6 my-2 rounded-lg border border-border bg-card"
+         x-data="{ tab: localStorage.getItem('acta:ai-tab:inbox') || 'urgent' }"
+         x-effect="localStorage.setItem('acta:ai-tab:inbox', tab)">
+  <div class="flex items-center gap-1 px-3 border-b border-border overflow-x-auto">
+    <span class="text-brand-500 mr-1 shrink-0">{% lucide "sparkles" "w-3.5 h-3.5" %}</span>
+    {% trans "Urgent by the wording" as title %}{% trans "AI read your unread notifications and picked those whose text sounds urgent. It can be wrong." as hint %}{% with key="urgent" %}{% include "web/ai/insights/_tab.html" %}{% endwith %}
+    {% trans "Probably for you" as title %}{% trans "Recent questions nobody tagged you in, but which AI thinks are in your area. It can be wrong." as hint %}{% with key="questions" %}{% include "web/ai/insights/_tab.html" %}{% endwith %}
+    {% trans "Agreed in comments, missing from the task" as title %}{% trans "AI compared each task's description with its recent discussion. It can be wrong." as hint %}{% with key="decisions" %}{% include "web/ai/insights/_tab.html" %}{% endwith %}
+  </div>
+  <div class="px-3 py-2">
+    {% url 'web:ai_inbox_urgent' as url %}{% with key="urgent" first=True %}{% include "web/ai/insights/_tab_body.html" %}{% endwith %}
+    {% url 'web:ai_inbox_questions' as url %}{% with key="questions" %}{% include "web/ai/insights/_tab_body.html" %}{% endwith %}
+    {% url 'web:ai_inbox_decisions' as url %}{% with key="decisions" %}{% include "web/ai/insights/_tab_body.html" %}{% endwith %}
+  </div>
+</section>
