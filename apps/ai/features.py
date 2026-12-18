@@ -585,9 +585,13 @@ SEARCH_INSTRUCTIONS = (
     '"date_after": "YYYY-MM-DD", "date_before": "YYYY-MM-DD", "text": "words to match in titles", '
     '"explain": "one short sentence restating the filters". '
     "'Stuck' or 'stalled' work means status in-progress or in-review with date_field updated and "
-    "date_before 7 days ago. 'Open' means every status except done and cancelled. Match people by "
-    "name, nickname or diminutive, in any language. Use 'text' only for subject words that no "
-    "other key covers, and leave it empty when a project or label already says it."
+    "date_before 7 days ago. 'Open' means every status except done and cancelled. Unless the "
+    "request asks about finished, closed or all work, list only the open statuses. Match people by "
+    "name, nickname or diminutive, in any language. A subject ('по работникам', 'about admissions') "
+    "usually names a project: pick it by the project's name and description, whatever language "
+    "either is in. Use 'text' only for a subject no project or label covers; it is matched as one "
+    "literal substring of task titles, so give a single word stem in the language the projects and "
+    "tasks are written in (translate it if the request is in another language)."
 )
 
 
@@ -609,7 +613,7 @@ def prepare_search(query: str, *, workspace, user) -> Prepared | None:
     projects = list(
         Project.objects.filter(workspace=workspace, archived=False)
         .order_by("slug_prefix")
-        .values_list("id", "slug_prefix", "name")[:80],
+        .values_list("id", "slug_prefix", "name", "description")[:80],
     )
     members = list(
         User.objects.filter(workspace_memberships__workspace=workspace)
@@ -622,14 +626,15 @@ def prepare_search(query: str, *, workspace, user) -> Prepared | None:
         f"Today: {today.isoformat()} ({today.strftime('%A')})",
         f"The person asking: {user.username} ({_person(user)})",
         "",
-        "Projects (PREFIX: name): " + "; ".join(f"{prefix}: {name}" for _id, prefix, name in projects),
+        "Projects (PREFIX: name — description):",
+        *(f"- {prefix}: {name}{_about(description)}" for _id, prefix, name, description in projects),
         "People (username: name): " + "; ".join(f"{m.username}: {m.display_name}" for m in members),
     ]
     if labels:
         lines.append("Labels: " + ", ".join(name for _id, name in labels))
     lines += ["", f"Request: {_clip(query, 300)}"]
     messages = _messages(SEARCH_INSTRUCTIONS + "\n\n" + "\n".join(lines), user)
-    by_prefix = {prefix.upper(): pk for pk, prefix, _name in projects}
+    by_prefix = {prefix.upper(): pk for pk, prefix, _name, _description in projects}
     by_username = {m.username.lower(): m.pk for m in members}
     by_label = {name.lower(): pk for pk, name in labels}
 
@@ -639,6 +644,12 @@ def prepare_search(query: str, *, workspace, user) -> Prepared | None:
         return search_params(answer, by_prefix=by_prefix, by_username=by_username, by_label=by_label)
 
     return Prepared(runner.key_for("search", [messages, workspace.pk, user.pk]), job)
+
+
+def _about(description: str) -> str:
+    """Return a project's first description line as a `` — about`` suffix."""
+    line = (description or "").strip().split("\n", 1)[0].strip()
+    return f" — {_clip(line, 160)}" if line else ""
 
 
 DATE_FIELDS = {

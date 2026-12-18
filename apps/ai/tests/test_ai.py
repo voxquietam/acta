@@ -507,6 +507,19 @@ class TestSearch:
         assert "ai_note=" in target
 
     @ON
+    def test_prompt_lists_project_descriptions(self, setup):
+        workspace, project, user = setup
+        project.description = "Працівники: кадри, накази, звільнення\nДеталі нижче"
+        project.save(update_fields=["description"])
+        prepared = features.prepare_search("що застряло по працівниках", workspace=workspace, user=user)
+        with mock.patch.object(client, "complete", return_value="{}") as complete:
+            prepared.job()
+        prompt = complete.call_args.args[0][1]["content"]
+        assert f"{project.slug_prefix}: {project.name} — Працівники: кадри, накази, звільнення" in prompt
+        assert "Деталі нижче" not in prompt
+        assert "list only the open statuses" in prompt
+
+    @ON
     def test_falls_back_to_text_search_when_the_model_fails(self, client, setup):
         _, _, user = setup
         client.force_login(user)
