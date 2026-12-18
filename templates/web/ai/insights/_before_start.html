@@ -6,7 +6,7 @@ ready tasks, what is missing to begin and which ones read as too big.
 <div class="rounded-lg border border-border bg-subtle px-3 py-2">
   {% trans "Before you start" as title %}{% trans "AI read your next tasks: what to ask before starting, and which look bigger than one task. It can be wrong." as hint %}
   {% include "web/ai/insights/_card_head.html" %}
-  <ul class="mt-1.5 space-y-2">
+  <ul class="mt-1.5 grid gap-x-6 gap-y-3 grid-cols-1 md:grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]">
     {% for row in rows %}
     <li class="text-sm">
       <div class="flex items-center gap-1.5 min-w-0">
