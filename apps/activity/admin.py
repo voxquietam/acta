@@ -13,11 +13,13 @@ class ActivityLogAdmin(ModelAdmin):
         "target_type",
         "target_id",
         "actor",
+        "via",
         "workspace",
     ]
     list_filter = [
         "event_type",
         "target_type",
+        "via",
         "workspace",
     ]
     readonly_fields = [
@@ -29,6 +31,8 @@ class ActivityLogAdmin(ModelAdmin):
         "event_type",
         "payload",
         "bulk_id",
+        "via",
+        "client",
         "created_at",
     ]
     search_fields = [

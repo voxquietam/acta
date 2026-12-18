@@ -16,6 +16,9 @@ with ``truncate`` so the row never wraps.
   {% if not hide_actor %}
   <span class="text-muted-foreground shrink-0">{% if event.actor %}{{ event.actor.display_name }}{% else %}system{% endif %}</span>
   {% endif %}
+  {% if event.via == "mcp" %}
+  <span class="inline-flex items-center gap-1 shrink-0 text-[11px] text-subtle-foreground" title="{% trans 'Done by an AI agent through the MCP server, on this person’s behalf' %}">{% lucide "bot" "w-3 h-3" %}{{ event.client|default:"MCP" }}</span>
+  {% endif %}
   {% if event.event_type == "task.status_changed" %}
     <span class="text-placeholder-foreground shrink-0">{% trans "changed status" %}</span>
     <span class="inline-flex items-center gap-1 truncate">

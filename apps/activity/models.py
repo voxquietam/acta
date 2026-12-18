@@ -3,6 +3,35 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 
 
+def default_via() -> str:
+    """Return the surface the row being written came through.
+
+    A field default rather than a ``log_event`` argument so every writer
+    gets it for free — including the ``bulk_create`` paths in
+    :mod:`apps.tasks.bulk` and :mod:`apps.tasks.events`, which build
+    :class:`ActivityLog` instances directly. Django calls a callable
+    default when the instance is constructed, which is inside the request
+    that is doing the writing.
+
+    Returns:
+        ``"mcp"`` inside an MCP tool call, ``"web"`` otherwise.
+    """
+    from apps.mcp.context import current_via
+
+    return current_via()
+
+
+def default_client() -> str:
+    """Return the MCP client's name for the row being written.
+
+    Returns:
+        The API token's name inside an MCP tool call, ``""`` otherwise.
+    """
+    from apps.mcp.context import current_client
+
+    return current_client()
+
+
 class ActivityLog(models.Model):
     """Append-only event log for the workspace.
 
@@ -20,6 +49,13 @@ class ActivityLog(models.Model):
     TARGET_ATTACHMENT = "attachment"
     TARGET_MEETING = "meeting"
     TARGET_MILESTONE = "milestone"
+
+    VIA_WEB = "web"
+    VIA_MCP = "mcp"
+    VIA_CHOICES = [
+        (VIA_WEB, _("Web")),
+        (VIA_MCP, _("MCP")),
+    ]
 
     workspace = models.ForeignKey(
         "workspaces.Workspace",
@@ -74,6 +110,21 @@ class ActivityLog(models.Model):
         help_text="Shared by all events emitted from a single bulk operation. Null for one-off events",
     )
 
+    via = models.CharField(
+        max_length=12,
+        choices=VIA_CHOICES,
+        default=default_via,
+        help_text=(
+            "Surface the change came through: web for the app and its REST API, mcp for an AI agent "
+            "calling the MCP server. The actor is the same person either way"
+        ),
+    )
+    client = models.CharField(
+        max_length=80,
+        blank=True,
+        default=default_client,
+        help_text="Name of the MCP client that made the change (the API token's name), empty for web changes",
+    )
     created_at = models.DateTimeField(
         auto_now_add=True,
         db_index=True,

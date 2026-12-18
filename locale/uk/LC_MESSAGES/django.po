@@ -8241,3 +8241,15 @@ msgstr "Приєднатися"
 #: templates/web/meetings/_my_work_calls.html:46
 msgid "Join the call"
 msgstr "Приєднатися до дзвінка"
+
+#: apps/activity/models.py
+msgid "Web"
+msgstr "Веб"
+
+#: apps/activity/models.py
+msgid "MCP"
+msgstr "MCP"
+
+#: templates/web/projects/_activity_event.html
+msgid "Done by an AI agent through the MCP server, on this person’s behalf"
+msgstr "Зроблено ШІ-агентом через MCP-сервер від імені цієї людини"
