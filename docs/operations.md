@@ -396,12 +396,22 @@ Marks agent sessions done once they have had no MCP call for
 `ACTA_AGENT_SESSION_IDLE_MINUTES` (default 120), so the Agents page shows
 what is really running. Harmless to run by hand at any time.
 
+### write ai project updates (every 15 minutes)
+
+Publishes the project updates Acta's AI writes (ADR 0009 amendment,
+`apps/ai/project_updates.py`): the weekly update of each active project
+once the weekly slot has passed (default Friday 16:00 Kyiv time), milestone
+updates when a milestone closes, misses its date or its forecast slips,
+and the workspace's five-line round-up. Does nothing without a chat model
+(`ACTA_AI_MODEL`) or with `ACTA_AI_UPDATES_ENABLED=0`; a failing model only
+delays the updates to a later run. Safe to run by hand:
+`python manage.py shell -c "from apps.ai.project_updates import run; print(run())"`.
+
 ### Future hooks
 
 When these subsystems land they will need their own scheduled jobs —
 listed here so the runbook covers the full picture:
 
-- **Project Updates digest** (ADR 0009) — weekly summary email.
 - **Inactive-workspace cleanup** — none planned yet.
 - **Off-site backup sync** — local backups under `/var/backups/acta`
   are produced today by `make backup-prerelease` (auto-called from

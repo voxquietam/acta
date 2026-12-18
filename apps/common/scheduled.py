@@ -51,3 +51,10 @@ def sync_calendar_feeds() -> None:
     from apps.meetings.calendar_sync import sync_all_feeds
 
     sync_all_feeds()
+
+
+def write_ai_project_updates() -> None:
+    """Publish the AI project updates that are due: weekly, milestone, round-up."""
+    from apps.ai.project_updates import run
+
+    run()

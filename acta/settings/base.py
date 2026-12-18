@@ -479,6 +479,22 @@ ACTA_AI_EXTRA_BODY = os.environ.get("ACTA_AI_EXTRA_BODY") or ""
 # Tests run jobs inline instead of on the background pool.
 ACTA_AI_INLINE = False
 
+# Project updates the AI writes and publishes on its own (apps/ai/project_updates.py,
+# docs/decisions/0009-project-updates.md): a weekly one per active project once
+# the slot below has passed, one per milestone that closes or slips, and a
+# workspace round-up. Needs the chat model above; ACTA_AI_UPDATES_ENABLED=0
+# stops the publishing without touching the other AI extras. The slot is read
+# in ACTA_AI_UPDATES_TIME_ZONE; weekday 0 is Monday.
+ACTA_AI_UPDATES_ENABLED = (os.environ.get("ACTA_AI_UPDATES_ENABLED") or "1").strip().lower() not in {
+    "0",
+    "false",
+    "no",
+    "off",
+}
+ACTA_AI_UPDATES_TIME_ZONE = os.environ.get("ACTA_AI_UPDATES_TIME_ZONE") or "Europe/Kyiv"
+ACTA_AI_UPDATES_WEEKDAY = int(os.environ.get("ACTA_AI_UPDATES_WEEKDAY") or 4)
+ACTA_AI_UPDATES_HOUR = int(os.environ.get("ACTA_AI_UPDATES_HOUR") or 16)
+
 # AI agent sessions (ADR 0045). A session nobody writes to for this long
 # counts as finished: the next change opens a new one, and the scheduled
 # sweep closes it.
