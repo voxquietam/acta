@@ -32,7 +32,7 @@ to ``#overview-updates-list``). Expects ``update`` + ``health_labels``.
   {% endcomment %}
   <div id="update-body-{{ update.id }}">
     <div class="prose prose-sm dark:prose-invert max-w-none text-[12.5px] leading-relaxed text-muted-foreground">
-      {{ update.body|markdown }}
+      {{ update.display_body|markdown }}
     </div>
     {% include "web/projects/_update_stats_block.html" with stats=update.stats project=update.project %}
     <div class="mt-2.5">

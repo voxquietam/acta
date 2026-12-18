@@ -348,8 +348,8 @@ def render(
                             "kind": update.get_kind_display(),
                             "milestone": update.milestone.name if update.milestone_id else "",
                             "pill": _pill(update.health),
-                            "html": absolute_links(render_markdown(update.body), base, workspace),
-                            "text": update.body,
+                            "html": absolute_links(render_markdown(update.display_body), base, workspace),
+                            "text": update.display_body,
                             "date": timezone.localtime(update.created_at),
                         }
                         for update in row["updates"]
@@ -372,8 +372,8 @@ def render(
             "totals_tiles": totals_tiles,
             "attention": attention,
             "projects": projects,
-            "roundup_html": absolute_links(render_markdown(roundup.body), base, workspace) if roundup else "",
-            "roundup_text": roundup.body if roundup else "",
+            "roundup_html": absolute_links(render_markdown(roundup.display_body), base, workspace) if roundup else "",
+            "roundup_text": roundup.display_body if roundup else "",
             "inbox_url": f"{base}{reverse('web_ws:inbox', kwargs={'workspace': workspace.slug})}?tab=updates",
             "settings_url": f"{base}{reverse('accounts:settings')}#update-digest",
             "note": note,

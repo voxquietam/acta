@@ -62,7 +62,7 @@ comment thread with mention highlight lands with the mentions phase.
     <span>· {{ n.created_at|timesince }} {% trans "ago" %}</span>
   </div>
   {% if n.kind == 'project_update' and n.project_update %}
-  <div class="prose dark:prose-invert prose-sm max-w-none text-muted-foreground break-words">{{ n.project_update.body|markdown }}</div>
+  <div class="prose dark:prose-invert prose-sm max-w-none text-muted-foreground break-words">{{ n.project_update.display_body|markdown }}</div>
   {% elif n.comment %}
   {% if n.kind == 'mention' %}
   <div class="text-[10px] uppercase tracking-wider text-rose-300 mb-2 flex items-center gap-1">↳ {% trans "mentioned you" %}</div>

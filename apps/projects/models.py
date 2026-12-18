@@ -328,6 +328,19 @@ class ProjectUpdate(models.Model):
         return self.kind != self.KIND_MANUAL
 
     @property
+    def display_body(self) -> str:
+        """Return the body as it is shown: AI updates get one bullet per labelled point.
+
+        People's own layout is left alone; only AI bodies, which may hold
+        every label in one paragraph, are re-split.
+        """
+        if not self.by_ai:
+            return self.body
+        from apps.projects.formatting import split_labelled_bullets
+
+        return split_labelled_bullets(self.body)
+
+    @property
     def is_milestone_update(self) -> bool:
         """Return True for an update written because a milestone closed or slipped."""
         return self.kind in self.MILESTONE_KINDS
@@ -425,6 +438,13 @@ class WorkspaceUpdate(models.Model):
     def __str__(self) -> str:
         """Return the workspace slug and the week it covers."""
         return f"{self.workspace.slug} · {self.week_start.isoformat()}"
+
+    @property
+    def display_body(self) -> str:
+        """Return the round-up with one bullet per labelled point, as it is shown."""
+        from apps.projects.formatting import split_labelled_bullets
+
+        return split_labelled_bullets(self.body)
 
 
 class UpdateDigest(models.Model):

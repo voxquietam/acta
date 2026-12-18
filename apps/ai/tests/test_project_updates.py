@@ -484,3 +484,14 @@ class TestWriting:
         system = json.loads(request.data.decode())["messages"][0]["content"]
         assert "not technical" in system
         assert "function" in system
+
+
+def test_a_run_on_answer_is_stored_as_one_bullet_per_label():
+    answer = "**Done:** import checks duplicates. **In progress:** export. **Next:** big files."
+    with mock.patch("apps.ai.project_updates.client.complete", return_value=answer):
+        body = project_updates._write([], 2000)
+    assert body.splitlines() == [
+        "- **Done:** import checks duplicates.",
+        "- **In progress:** export.",
+        "- **Next:** big files.",
+    ]

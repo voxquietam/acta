@@ -49,7 +49,7 @@ preview pane. Mirrors the notification list pane.
         {% blocktrans with day=roundup.week_start|date:"j M" %}Week of {{ day }} · Acta AI{% endblocktrans %}
       </div>
       <div class="mt-1 prose prose-sm dark:prose-invert max-w-none text-[12.5px] leading-relaxed text-muted-foreground [&_ul]:my-0 [&_li]:my-0.5">
-        {{ roundup.body|markdown }}
+        {{ roundup.display_body|markdown }}
       </div>
     </div>
     {% endif %}
@@ -67,7 +67,7 @@ preview pane. Mirrors the notification list pane.
           <span class="font-mono text-xs px-1 rounded bg-muted text-foreground">{{ u.project.slug_prefix }}</span>
           {% include "web/_health_pill.html" with health=u.health %}
         </div>
-        <div class="mt-0.5 text-[11.5px] text-placeholder-foreground line-clamp-2">{{ u.body|markdown|striptags|truncatechars:140 }}</div>
+        <div class="mt-0.5 text-[11.5px] text-placeholder-foreground line-clamp-2">{{ u.display_body|markdown|striptags|truncatechars:140 }}</div>
       </div>
       <span class="font-mono text-[10px] text-placeholder-foreground shrink-0 whitespace-nowrap">{{ u.created_at|timesince }}</span>
     </a>

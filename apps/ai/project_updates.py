@@ -43,6 +43,7 @@ from django.utils import timezone
 from apps.ai import client, switch
 from apps.ai.features import _clip, _person, _status, language_rule, trim_to_sentence
 from apps.milestones.models import Milestone
+from apps.projects.formatting import split_labelled_bullets
 from apps.projects.models import Project, ProjectUpdate, WorkspaceUpdate
 from apps.tasks.models import Task, counted_q
 from apps.workspaces.models import Workspace
@@ -494,7 +495,8 @@ def weekly_prompt(project, material: Material, health: str, reasons: list[dict])
         "changed: a risk it named is gone, a date moved, something it expected did not happen.\n"
         "- Compact Markdown: at most six bullets in this order — what got done, what is in progress, risks, "
         "what is next. Each bullet starts with a short bold label (like **Done:**) and fits on one or two lines; "
-        "several items of one kind share a bullet, separated by semicolons. Leave out what has nothing in the "
+        "several items of one kind share a bullet, separated by semicolons. Every bullet is its own line that "
+        'starts with "- "; never put two labels in one paragraph. Leave out what has nothing in the '
         "data. No headings, no blank lines between bullets.\n"
         "- Risks start with the milestone warnings above when there are any; add overdue or stuck work only "
         "when the data shows it.\n"
@@ -628,7 +630,7 @@ def _write(messages: list[dict], max_chars: int) -> str:
     Raises:
         client.AIUnavailable: Whatever the client raises.
     """
-    return tidy_markdown(trim_to_sentence(client.complete(messages), max_chars))
+    return tidy_markdown(split_labelled_bullets(trim_to_sentence(client.complete(messages), max_chars)))
 
 
 def publish(project, *, kind: str, body: str, health: str, facts: dict, since=None, milestone=None):
