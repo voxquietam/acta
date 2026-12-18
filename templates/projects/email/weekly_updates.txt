@@ -10,7 +10,7 @@
 {% for u in p.updates %}
 {% if u.by_ai %}{% trans "Acta AI" %} · {{ u.kind|lower }}{% else %}{{ u.author|default:_("Someone") }}{% endif %} · {{ u.date|date:"D, j E" }}
 {{ u.text }}
-{% empty %}{% trans "No update was posted this week; the numbers above are all there is." %}
+{% empty %}{% trans "No update this week." %}
 {% endfor %}{{ p.url }}
 {% empty %}{% trans "Nothing happened in your projects this week." %}
 {% endfor %}

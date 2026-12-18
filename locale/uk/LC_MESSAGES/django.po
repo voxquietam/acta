@@ -9299,8 +9299,8 @@ msgstr "Усе за планом."
 msgid "Summary of the week"
 msgstr "Підсумок тижня"
 
-msgid "No update was posted this week; the numbers above are all there is."
-msgstr "Цього тижня апдейту не було — лише цифри вище."
+msgid "No update this week."
+msgstr "Цього тижня апдейту не було."
 
 msgid "Open the project"
 msgstr "Відкрити проєкт"
