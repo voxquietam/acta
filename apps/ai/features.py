@@ -120,12 +120,13 @@ def _messages(user_prompt: str, user=None) -> list[dict]:
     ]
 
 
-def _text_job(messages: list[dict], *, max_chars: int = 700) -> Callable[[], str]:
+def _text_job(messages: list[dict], *, max_chars: int = 700, think: bool = False) -> Callable[[], str]:
     """Return a job that asks for free text and trims it.
 
     Args:
         messages: The prompt.
         max_chars: Hard cap on what is kept, whatever the model wrote.
+        think: Let a thinking model reason first; off for plain condensing.
 
     Returns:
         A zero-argument callable for the runner.
@@ -133,7 +134,7 @@ def _text_job(messages: list[dict], *, max_chars: int = 700) -> Callable[[], str
 
     def job() -> str:
         """Call the model and return its cleaned, capped answer."""
-        return trim_to_sentence(client.complete(messages), max_chars)
+        return trim_to_sentence(client.complete(messages, think=think), max_chars)
 
     return job
 
@@ -469,7 +470,7 @@ def prepare_milestone_tldr(
 
     def job() -> dict:
         """Ask for the summary and keep only its two strings."""
-        answer = client.parse_json(client.complete(messages))
+        answer = client.parse_json(client.complete(messages, think=False))
         tldr = str(answer.get("tldr") or "").strip()[:600]
         if not tldr:
             raise client.AIUnavailable("milestone summary came back empty")
@@ -578,7 +579,7 @@ def prepare_create_suggestions(
 
     def job() -> dict:
         """Ask the model and keep only answers that name real things."""
-        answer = client.parse_json(client.complete(messages))
+        answer = client.parse_json(client.complete(messages, think=False))
         prefix = str(answer.get("project") or "").strip().upper()
         try:
             priority = int(answer.get("priority") or 0)

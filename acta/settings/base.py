@@ -473,6 +473,13 @@ ACTA_AI_TIMEOUT = float(os.environ.get("ACTA_AI_TIMEOUT") or 150)
 ACTA_AI_MAX_TOKENS = int(os.environ.get("ACTA_AI_MAX_TOKENS") or 12288)
 # Parallel model calls per web process; extra requests wait in a short queue.
 ACTA_AI_CONCURRENCY = int(os.environ.get("ACTA_AI_CONCURRENCY") or 2)
+# JSON merged into the request body of simple jobs (TL;DR, summaries, inbox
+# and theme cards) to switch a thinking model's reasoning off, which makes
+# them many times faster. Empty sends nothing. If the gateway rejects it,
+# Acta retries with thinking on and stops sending it for a day.
+ACTA_AI_NO_THINK_BODY = (
+    os.environ.get("ACTA_AI_NO_THINK_BODY", '{"chat_template_kwargs": {"enable_thinking": false}}') or ""
+)
 # Optional JSON merged into every request body, for gateway-specific knobs
 # such as '{"chat_template_kwargs": {"enable_thinking": false}}'.
 ACTA_AI_EXTRA_BODY = os.environ.get("ACTA_AI_EXTRA_BODY") or ""

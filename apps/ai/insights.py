@@ -64,12 +64,14 @@ def _one_line(text: str, limit: int) -> str:
     return _clip(" ".join((text or "").split()), limit)
 
 
-def _json_job(messages: list[dict], validate):
+def _json_job(messages: list[dict], validate, *, think: bool = False):
     """Return a runner job that asks for JSON and validates the answer.
 
     Args:
         messages: The prompt.
         validate: Callable turning the decoded JSON into what is cached.
+        think: Let a thinking model reason first. Only the cards that weigh
+            many facts against each other (hidden links, goal vs work) do.
 
     Returns:
         A zero-argument callable.
@@ -77,7 +79,7 @@ def _json_job(messages: list[dict], validate):
 
     def job():
         """Ask the model and keep only what checks out."""
-        return validate(client.parse_json(client.complete(messages)))
+        return validate(client.parse_json(client.complete(messages, think=think)))
 
     return job
 
@@ -180,7 +182,7 @@ def prepare_links(tasks, *, workspace, user) -> Prepared | None:
                 out.append({"a": a, "b": b, "kind": kind, "why": _one_line(str(item.get("why") or ""), 200)})
         return out
 
-    return Prepared(runner.key_for("links", messages), _json_job(messages, validate))
+    return Prepared(runner.key_for("links", messages), _json_job(messages, validate, think=True))
 
 
 # ---------------------------------------------------------------- dashboard: themes
@@ -344,7 +346,7 @@ def prepare_drift(tasks, *, workspace, user) -> Prepared | None:
                 out.append({"id": pk, "verdict": verdict, "note": _one_line(str(item.get("note") or ""), 300)})
         return out
 
-    return Prepared(runner.key_for("drift", messages), _json_job(messages, validate))
+    return Prepared(runner.key_for("drift", messages), _json_job(messages, validate, think=True))
 
 
 # ---------------------------------------------------------------- my work: before you start

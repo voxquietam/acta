@@ -56,6 +56,10 @@ BUSY_RETRIES = 2
 #: Longest single wait between those retries, in seconds.
 BUSY_WAIT_CAP = 20
 
+#: Cache key set when the gateway rejected the "no thinking" knobs, so
+#: they are not sent again for a day.
+NO_THINK_REJECTED_KEY = "ai:no-think-rejected"
+
 #: Breaker values: why nobody should call right now.
 BREAKER_DOWN = "down"
 BREAKER_BUSY = "busy"
@@ -69,6 +73,10 @@ REASON_UNFINISHED = "unfinished"
 REASON_INVALID = "invalid"
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
+class _BadRequest(Exception):
+    """The gateway refused the request body itself (HTTP 400/422)."""
 
 
 class AIUnavailable(RuntimeError):
@@ -221,13 +229,48 @@ def _retry_after(exc: urllib.error.HTTPError, attempt: int) -> float:
     return min(header or 5 * (attempt + 1), BUSY_WAIT_CAP)
 
 
-def complete(messages: list[dict], *, max_tokens: int | None = None, timeout: float | None = None) -> str:
+def _no_think_body() -> dict:
+    """Return the request keys that switch a thinking model's reasoning off.
+
+    Comes from ``ACTA_AI_NO_THINK_BODY``; empty when unset, malformed, or
+    when the gateway already rejected it today.
+
+    Returns:
+        Keys to merge into the request body.
+    """
+    raw = (getattr(settings, "ACTA_AI_NO_THINK_BODY", "") or "").strip()
+    if not raw:
+        return {}
+    try:
+        if cache.get(NO_THINK_REJECTED_KEY):
+            return {}
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        value = json.loads(raw)
+    except (ValueError, TypeError):
+        logger.warning("ai: ACTA_AI_NO_THINK_BODY is not a JSON object; ignored")
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def complete(
+    messages: list[dict],
+    *,
+    max_tokens: int | None = None,
+    timeout: float | None = None,
+    think: bool = True,
+) -> str:
     """Send one chat completion and return the model's answer text.
 
     Args:
         messages: OpenAI-style ``[{"role": ..., "content": ...}]``.
         max_tokens: Output budget; defaults to ``ACTA_AI_MAX_TOKENS``.
         timeout: Seconds to wait; defaults to ``ACTA_AI_TIMEOUT``.
+        think: Let a thinking model reason before answering. Simple jobs
+            (condense, pick, classify) pass False: the answer comes many
+            times sooner. If the gateway rejects the switch, the call is
+            repeated without it and the switch is not sent for a day.
 
     Returns:
         The answer with any reasoning block removed, stripped.
@@ -257,9 +300,20 @@ def complete(messages: list[dict], *, max_tokens: int | None = None, timeout: fl
     key = api_key()
     if key:
         headers["Authorization"] = f"Bearer {key}"
-    data = json.dumps(body).encode("utf-8")
     wait = settings.ACTA_AI_TIMEOUT if timeout is None else timeout
-    payload = _post(data, headers, wait)
+    no_think = {} if think else _no_think_body()
+    if no_think:
+        try:
+            payload = _post(json.dumps({**body, **no_think}).encode("utf-8"), headers, wait, refusable=True)
+        except _BadRequest:
+            logger.warning("ai: the gateway rejected ACTA_AI_NO_THINK_BODY; asking with thinking on")
+            try:
+                cache.set(NO_THINK_REJECTED_KEY, True, 60 * 60 * 24)
+            except Exception:  # noqa: BLE001
+                pass
+            payload = _post(json.dumps(body).encode("utf-8"), headers, wait)
+    else:
+        payload = _post(json.dumps(body).encode("utf-8"), headers, wait)
 
     try:
         choice = payload["choices"][0]
@@ -269,13 +323,15 @@ def complete(messages: list[dict], *, max_tokens: int | None = None, timeout: fl
     return clean(text, finish_reason=choice.get("finish_reason"))
 
 
-def _post(data: bytes, headers: dict, wait: float) -> dict:
+def _post(data: bytes, headers: dict, wait: float, *, refusable: bool = False) -> dict:
     """POST one completion request, retrying a throttled call a few times.
 
     Args:
         data: The encoded request body.
         headers: Request headers.
         wait: Seconds to wait for each attempt.
+        refusable: Raise ``_BadRequest`` on HTTP 400/422 instead of
+            tripping the breaker, so the caller can retry with a plainer body.
 
     Returns:
         The decoded response payload.
@@ -300,6 +356,8 @@ def _post(data: bytes, headers: dict, wait: float) -> dict:
                     continue
                 trip(BUSY_SECONDS, BREAKER_BUSY)
                 raise AIUnavailable(f"model host answered HTTP {exc.code}", REASON_BUSY) from exc
+            if refusable and exc.code in (400, 422):
+                raise _BadRequest(str(exc.code)) from exc
             trip()
             raise AIUnavailable(f"model host answered HTTP {exc.code}", REASON_DOWN) from exc
         except (urllib.error.URLError, TimeoutError, OSError) as exc:

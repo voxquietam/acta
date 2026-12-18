@@ -151,6 +151,27 @@ class TestClient:
                     client.complete([{"role": "user", "content": "hi"}])
         assert client.is_down()
 
+    @ON
+    def test_simple_jobs_ask_without_thinking(self):
+        with answer("ok") as call:
+            client.complete([{"role": "user", "content": "hi"}], think=False)
+            client.complete([{"role": "user", "content": "hi"}])
+        sent = [json.loads(c.args[0].data) for c in call.call_args_list]
+        assert sent[0]["chat_template_kwargs"] == {"enable_thinking": False}
+        assert "chat_template_kwargs" not in sent[1]
+
+    @ON
+    def test_a_gateway_that_refuses_the_switch_is_asked_again_without_it(self):
+        refused = urllib.error.HTTPError("http://llm.test", 400, "Bad", {}, None)
+        with answer("ok") as call:
+            call.side_effect = [refused, call.return_value]
+            assert client.complete([{"role": "user", "content": "hi"}], think=False) == "ok"
+        assert "chat_template_kwargs" not in json.loads(call.call_args_list[1].args[0].data)
+        assert not client.tripped()
+        with answer("ok") as call:
+            client.complete([{"role": "user", "content": "hi"}], think=False)
+        assert "chat_template_kwargs" not in json.loads(call.call_args.args[0].data)
+
     def test_a_budget_spent_on_thinking_is_named(self):
         with pytest.raises(client.AIUnavailable) as failure:
             client.clean("", finish_reason="length")
