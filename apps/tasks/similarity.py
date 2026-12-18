@@ -7,8 +7,9 @@ in. Substring search cannot cross that gap — ``ILIKE`` will never match
 text is turned into a vector by a multilingual embedding model and
 compared by angle instead of by letters.
 
-The model runs on an Ollama host on the network (``ACTA_EMBEDDING_URL``);
-nothing is loaded into this process. Measured on the production database
+The model runs on a host on the network (``ACTA_EMBEDDING_URL``), either
+Ollama or an OpenAI-compatible gateway (``ACTA_EMBEDDING_API``); nothing is
+loaded into this process. Measured on the production database
 (945 tasks, ``bge-m3``): 14 ms to embed one task, 26 ms for a query,
 3.9 MB for every vector in the workspace. Of the links people had made
 themselves, 70% of ``related`` pairs came back inside the top ten.
@@ -124,6 +125,13 @@ def embed(texts: Sequence[str], *, timeout: float | None = None) -> list[list[fl
 
     host = settings.ACTA_EMBEDDING_URL.rstrip("/")
     wait = settings.ACTA_EMBEDDING_TIMEOUT if timeout is None else timeout
+    openai = api_flavour() == "openai"
+    headers = {
+        "Content-Type": "application/json",
+    }
+    api_key = getattr(settings, "ACTA_EMBEDDING_API_KEY", "")
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
     vectors: list[list[float]] = []
     for start in range(0, len(texts), BATCH):
         end = start + BATCH
@@ -131,22 +139,63 @@ def embed(texts: Sequence[str], *, timeout: float | None = None) -> list[list[fl
             {"model": settings.ACTA_EMBEDDING_MODEL, "input": list(texts[start:end])},
         ).encode()
         request = urllib.request.Request(
-            f"{host}/api/embed",
+            f"{host}/embeddings" if openai else f"{host}/api/embed",
             data=payload,
-            headers={"Content-Type": "application/json"},
+            headers=headers,
         )
         try:
             with urllib.request.urlopen(request, timeout=wait) as response:
                 body = json.loads(response.read())
         except (urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
             raise EmbeddingUnavailable(f"{host}: {exc}") from exc
-        raw = body.get("embeddings")
+        raw = _vectors_from(body, openai=openai)
         if not raw or len(raw) != len(texts[start:end]):
             raise EmbeddingUnavailable(f"{host}: answered {len(raw or [])} vectors for {end - start} texts")
         matrix = np.asarray(raw, dtype=np.float32)
         matrix /= np.clip(np.linalg.norm(matrix, axis=1, keepdims=True), 1e-9, None)
         vectors.extend(matrix.tolist())
     return vectors
+
+
+def api_flavour() -> str:
+    """Return which wire protocol the embedding host speaks.
+
+    ``ACTA_EMBEDDING_API`` wins when set. Otherwise a URL ending in
+    ``/v1`` is taken for an OpenAI-compatible gateway and anything else
+    for Ollama, which keeps an old ``.env`` working unchanged.
+
+    Returns:
+        ``"openai"`` or ``"ollama"``.
+    """
+    explicit = (getattr(settings, "ACTA_EMBEDDING_API", "") or "").strip().lower()
+    if explicit in {"openai", "ollama"}:
+        return explicit
+    return "openai" if settings.ACTA_EMBEDDING_URL.rstrip("/").endswith("/v1") else "ollama"
+
+
+def _vectors_from(body, *, openai: bool) -> list | None:
+    """Pull the list of vectors out of a host's JSON answer.
+
+    Args:
+        body: Decoded JSON response.
+        openai: Whether the body has the OpenAI ``data[]`` shape rather
+            than Ollama's ``embeddings``.
+
+    Returns:
+        Vectors in input order, or ``None`` when the body has none.
+    """
+    if not isinstance(body, dict):
+        return None
+    if not openai:
+        return body.get("embeddings")
+    data = body.get("data")
+    if not isinstance(data, list):
+        return None
+    try:
+        rows = sorted(data, key=lambda row: row.get("index", 0))
+        return [row["embedding"] for row in rows]
+    except (AttributeError, KeyError, TypeError):
+        return None
 
 
 def store(tasks: Iterable, *, force: bool = False) -> int:

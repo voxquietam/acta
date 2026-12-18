@@ -422,7 +422,8 @@ TELEGRAM_WEBHOOK_SECRET = os.environ.get("TELEGRAM_WEBHOOK_SECRET") or ""
 TELEGRAM_DEPLOY_CHAT_ID = os.environ.get("TELEGRAM_DEPLOY_CHAT_ID") or ""
 
 # Semantic neighbours — "this looks like a task you already have". Vectors
-# come from an Ollama host on the network; with the URL empty the feature is
+# come from an embedding host on the network (Ollama or an OpenAI-compatible
+# gateway); with the URL empty the feature is
 # simply off and every call site falls back to showing nothing (see
 # docs/decisions/0034-task-similarity.md).
 #
@@ -436,6 +437,13 @@ TELEGRAM_DEPLOY_CHAT_ID = os.environ.get("TELEGRAM_DEPLOY_CHAT_ID") or ""
 # command rebuilds them.
 ACTA_EMBEDDING_URL = os.environ.get("ACTA_EMBEDDING_URL") or ""
 ACTA_EMBEDDING_MODEL = os.environ.get("ACTA_EMBEDDING_MODEL") or "bge-m3"
+# Wire protocol: ``ollama`` (POST {url}/api/embed) or ``openai`` (POST
+# {url}/embeddings, e.g. a LiteLLM gateway at http://host:4000/v1). Empty
+# means "guess from the URL": one ending in ``/v1`` is OpenAI-compatible.
+ACTA_EMBEDDING_API = os.environ.get("ACTA_EMBEDDING_API") or ""
+# Sent as ``Authorization: Bearer <key>`` when set. A secret: lives only in
+# the server's .env, never in the repo.
+ACTA_EMBEDDING_API_KEY = os.environ.get("ACTA_EMBEDDING_API_KEY") or ""
 # Seconds. The read path runs inside a user's request (the create dialog
 # asks on every pause in typing), so it fails fast; the batch path is for
 # the backfill command and may wait.

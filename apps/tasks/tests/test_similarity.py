@@ -461,3 +461,97 @@ class TestWhyItFoundNothing:
         _found, reason = similarity.neighbours_with_reason("alpha", workspace_id=workspace.id)
 
         assert reason is None
+
+
+class FakeResponse:
+    """Minimal stand-in for the object ``urlopen`` yields."""
+
+    def __init__(self, body):
+        """Hold the JSON body to return."""
+        self.body = body
+
+    def __enter__(self):
+        """Return self as the context value."""
+        return self
+
+    def __exit__(self, *exc):
+        """Close nothing."""
+        return False
+
+    def read(self):
+        """Return the encoded JSON body."""
+        import json
+
+        return json.dumps(self.body).encode()
+
+
+def capture_urlopen(monkeypatch, body):
+    """Stub ``urlopen`` with ``body`` and return the list of requests sent."""
+    sent = []
+
+    def _urlopen(request, timeout=None):
+        sent.append(request)
+        return FakeResponse(body)
+
+    monkeypatch.setattr(similarity.urllib.request, "urlopen", _urlopen)
+    return sent
+
+
+class TestWireProtocol:
+
+    @override_settings(
+        ACTA_EMBEDDING_URL="http://gw.test:4000/v1",
+        ACTA_EMBEDDING_MODEL="ai-ksu-bge-m3",
+        ACTA_EMBEDDING_API="",
+        ACTA_EMBEDDING_API_KEY="secret",
+    )
+    def test_a_v1_url_speaks_openai_with_a_bearer_key(self, monkeypatch):
+        sent = capture_urlopen(
+            monkeypatch,
+            {
+                "data": [
+                    {"index": 1, "embedding": [0.0, 2.0]},
+                    {"index": 0, "embedding": [3.0, 0.0]},
+                ],
+            },
+        )
+        vectors = similarity.embed(["a", "b"])
+        assert sent[0].full_url == "http://gw.test:4000/v1/embeddings"
+        assert sent[0].get_header("Authorization") == "Bearer secret"
+        # The gateway may answer out of order; ``index`` puts it back.
+        assert vectors == [[1.0, 0.0], [0.0, 1.0]]
+
+    @override_settings(
+        ACTA_EMBEDDING_URL="http://embed.test:11434",
+        ACTA_EMBEDDING_MODEL="bge-m3",
+        ACTA_EMBEDDING_API="",
+        ACTA_EMBEDDING_API_KEY="",
+    )
+    def test_a_bare_host_still_speaks_ollama_without_a_key(self, monkeypatch):
+        sent = capture_urlopen(monkeypatch, {"embeddings": [[0.0, 5.0]]})
+        assert similarity.embed(["a"]) == [[0.0, 1.0]]
+        assert sent[0].full_url == "http://embed.test:11434/api/embed"
+        assert sent[0].get_header("Authorization") is None
+
+    @override_settings(
+        ACTA_EMBEDDING_URL="http://gw.test:4000",
+        ACTA_EMBEDDING_API="openai",
+    )
+    def test_the_explicit_setting_overrides_the_url_guess(self):
+        assert similarity.api_flavour() == "openai"
+
+    @override_settings(
+        ACTA_EMBEDDING_URL="http://gw.test:4000/v1",
+        ACTA_EMBEDDING_API="",
+    )
+    def test_an_error_body_is_unavailable_not_a_crash(self, monkeypatch):
+        capture_urlopen(
+            monkeypatch,
+            {
+                "error": {
+                    "message": "invalid key",
+                },
+            },
+        )
+        with pytest.raises(similarity.EmbeddingUnavailable):
+            similarity.embed(["a"])

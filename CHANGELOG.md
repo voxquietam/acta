@@ -11,6 +11,11 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ### Added
 
+- **Embeddings through an OpenAI-compatible gateway.** Similar-task
+  suggestions can now use a gateway such as `http://host:4000/v1` with a
+  Bearer key (`ACTA_EMBEDDING_API_KEY`); a URL ending in `/v1` switches
+  to the OpenAI `/embeddings` protocol, Ollama URLs keep working.
+
 - **Calls from your calendar.** Calls → Calendar sync takes the secret
   iCal address of a Google, Outlook or Apple calendar and brings in
   scheduled Zoom / Meet / Teams calls and meetings with colleagues every
