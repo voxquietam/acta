@@ -11,11 +11,11 @@ counts and shares are counted from the task keys it returned.
     {% for theme in themes %}
     <li>
       <div class="flex items-center gap-2 text-sm">
-        <span class="text-zinc-300">{{ theme.name }}</span>
-        <span class="font-mono text-[11px] text-zinc-500">{{ theme.count }} · {{ theme.share }}%</span>
+        <span class="text-muted-foreground">{{ theme.name }}</span>
+        <span class="font-mono text-[11px] text-placeholder-foreground">{{ theme.count }} · {{ theme.share }}%</span>
       </div>
-      <div class="mt-0.5 h-1 rounded-full bg-zinc-800 overflow-hidden"><div class="h-full bg-brand-600" style="width: {{ theme.share }}%"></div></div>
-      {% if theme.note %}<div class="text-xs text-zinc-500 mt-0.5">{{ theme.note }}</div>{% endif %}
+      <div class="mt-0.5 h-1 rounded-full bg-muted overflow-hidden"><div class="h-full bg-brand-600" style="width: {{ theme.share }}%"></div></div>
+      {% if theme.note %}<div class="text-xs text-placeholder-foreground mt-0.5">{{ theme.note }}</div>{% endif %}
     </li>
     {% endfor %}
   </ul>

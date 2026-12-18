@@ -7,10 +7,10 @@
     {% for row in rows %}
     <li class="text-sm">
       <div class="flex items-baseline gap-1.5 min-w-0">
-        <a href="{% task_url row.task %}" class="font-mono text-xs text-zinc-400 hover:text-foreground shrink-0">{{ row.task.slug }}</a>
-        <span class="text-zinc-300 truncate">{{ row.task.title }}</span>
+        <a href="{% task_url row.task %}" class="font-mono text-xs text-subtle-foreground hover:text-foreground shrink-0">{{ row.task.slug }}</a>
+        <span class="text-muted-foreground truncate">{{ row.task.title }}</span>
       </div>
-      <ul class="text-xs text-zinc-400 space-y-0.5 pl-3">
+      <ul class="text-xs text-subtle-foreground space-y-0.5 pl-3">
         {% for d in row.decisions %}<li>· {{ d }}</li>{% endfor %}
       </ul>
     </li>

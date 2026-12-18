@@ -16,9 +16,9 @@ are named here; ✕ drops them together with everything else.
   {% if hidden %}
   <span class="flex flex-wrap items-center gap-1 shrink-0" data-tooltip="{% trans 'Filters only AI search can set. ✕ removes them.' %}" data-tooltip-pos="below">
     {% for phrase in hidden %}
-    <span class="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[11px] text-zinc-400">{{ phrase }}</span>
+    <span class="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-subtle-foreground">{{ phrase }}</span>
     {% endfor %}
   </span>
   {% endif %}
-  <a href="{{ request.path }}" class="ml-auto shrink-0 text-zinc-600 hover:text-rose-400" aria-label="{% trans 'Clear AI filters' %}">✕</a>
+  <a href="{{ request.path }}" class="ml-auto shrink-0 text-placeholder-foreground hover:text-rose-400" aria-label="{% trans 'Clear AI filters' %}">✕</a>
 </div>
