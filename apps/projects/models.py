@@ -63,6 +63,10 @@ class Project(models.Model):
         blank=True,
         help_text="Project description in Markdown. Optional",
     )
+    definition_of_done = models.TextField(
+        blank=True,
+        help_text="Markdown rules every task of the project must meet before it is done, shown with each task's spec",
+    )
     slug_prefix = models.CharField(
         max_length=6,
         validators=[

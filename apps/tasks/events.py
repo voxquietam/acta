@@ -60,6 +60,10 @@ def snapshot_task(task: Task) -> dict[str, Any]:
     return {
         "title": task.title,
         "description": task.description,
+        # Lists are copied: a serializer that mutates the instance's list
+        # in place would otherwise make the snapshot equal to the result.
+        "plan": list(task.plan or []),
+        "done_criteria": list(task.done_criteria or []),
         "status": task.status,
         "priority": task.priority,
         "size": task.size,
@@ -322,6 +326,11 @@ def build_diff_events(
             changes["description"]["new"] = task.description or ""
     if old_state["size"] != task.size:
         changes["size"] = {"old": old_state["size"], "new": task.size}
+    # The spec checklists are short; the log keeps both sides whole so an
+    # agent's edit can be undone and a reader sees what was ticked.
+    for name in ("plan", "done_criteria"):
+        if name in old_state and old_state[name] != (getattr(task, name) or []):
+            changes[name] = {"old": old_state[name], "new": getattr(task, name) or []}
     # ``project`` + ``number`` changes are reported by the dedicated
     # ``task.project_changed`` event above (a move renumbers the task), so
     # they're intentionally left out of the catch-all ``task.updated``.

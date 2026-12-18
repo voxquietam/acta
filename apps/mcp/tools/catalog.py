@@ -313,21 +313,30 @@ def get(user: User, arguments: dict[str, Any]) -> Any:
 
 
 def _task_agent_context(user: User, slug: str) -> dict[str, Any]:
-    """Return what agents and code did on a task, for ``acta_get``.
+    """Return the task's spec, its epic's context, and what agents did on it.
 
-    An agent picking a task up reads what earlier sessions tried and which
-    commits they logged, instead of starting from zero.
+    An agent picking a task up reads the plan and the done criteria it
+    must follow, what the epic is for and what its siblings did, and what
+    earlier sessions tried and which commits they logged, instead of
+    starting from zero.
 
     Args:
         user: The caller.
         slug: The task key.
 
     Returns:
-        ``{agent_sessions: [...], code: [...]}``, each key present only
-        when it has rows.
+        ``{spec, epic_context?, agent_sessions?, code?, proposals?}``: the
+        task's plan and done criteria with its readiness, what its epic
+        says, and what agents did and proposed on it.
     """
+    from apps.mcp.tools.briefs import epic_context
+    from apps.tasks.spec import spec_payload
+
     task = resolve_task(user, slug)
-    extra: dict[str, Any] = {}
+    extra: dict[str, Any] = {"spec": spec_payload(task)}
+    context = epic_context(task)
+    if context is not None:
+        extra["epic_context"] = context
     sessions = [
         {
             "session": session.id,
@@ -489,6 +498,8 @@ _TASK_CREATE_FIELDS = {
     "milestone",
     "kind",
     "labels",
+    "plan",
+    "done_criteria",
 }
 _TASK_UPDATE_FIELDS = {
     "title",
@@ -506,6 +517,8 @@ _TASK_UPDATE_FIELDS = {
     "cycle",
     "parent",
     "epic",
+    "plan",
+    "done_criteria",
 }
 _TASK_EXTRAS = {
     "link",
@@ -602,6 +615,9 @@ def task_save(user: User, arguments: dict[str, Any]) -> Any:
         return handler(user, {"slug": slug, "confirm": bool(args.get("confirm"))})
 
     _only("acta_task_save (update)", args, _TASK_UPDATE_FIELDS | {"milestone", "archived"})
+    for key in ("plan", "done_criteria"):
+        if key in args and args[key] is None:
+            args[key] = []
     with transaction.atomic():
         fields = {key: value for key, value in args.items() if key not in ("milestone", "archived")}
         if fields:
@@ -787,7 +803,17 @@ def project(user: User, arguments: dict[str, Any]) -> Any:
         _only(
             "acta_project/update",
             args,
-            {"project", "name", "description", "icon", "icon_color", "lead", "archived", "notify_members_only"},
+            {
+                "project",
+                "name",
+                "description",
+                "definition_of_done",
+                "icon",
+                "icon_color",
+                "lead",
+                "archived",
+                "notify_members_only",
+            },
         )
         return write.project_update(user, _rename(args, {**people, "project": "slug_prefix"}))
     _only("acta_project/post_update", args, {"project", "health", "body"})
@@ -931,6 +957,10 @@ _STR = {"type": "string"}
 _INT = {"type": "integer"}
 _BOOL = {"type": "boolean"}
 _STR_LIST = {"type": "array", "items": _STR}
+_CHECKLIST = {
+    "type": ["array", "null"],
+    "items": {"type": ["string", "object"]},
+}
 _LINKS = {
     "type": "array",
     "items": {
@@ -978,8 +1008,9 @@ TOOLS: list[Tool] = [
         title="Read one task, project or milestone",
         description=(
             "Full record of one object. ref: task key (ACTA-128), project prefix (ACTA), milestone:12, or any "
-            "Acta URL. A task comes with description, subtasks, links, comments, epic progress and the last "
-            "activity_limit events (default 20). A project comes with members, counts, latest updates and open "
+            "Acta URL. A task comes with description, spec (plan, done_criteria, readiness for an agent), "
+            "subtasks, links, comments, its epic's context, agent sessions and the last activity_limit events "
+            "(default 20). A project comes with members, counts, latest updates and open "
             "milestones; a milestone with its breakdown and at-risk tasks."
         ),
         inputSchema=_obj({"ref": _STR, "activity_limit": _INT}, ["ref"]),
@@ -1075,7 +1106,8 @@ TOOLS: list[Tool] = [
             "Without slug: create (project and title required). With slug: change only the fields sent; null "
             "clears. Also adds/removes links and posts a comment in the same transaction. project on an "
             "existing task moves it (new key). archived=true archives (prefer to deleting). kind changes task "
-            "<-> epic; sent alone, it is a dry run until confirm=true. Returns the task summary."
+            "<-> epic; sent alone, it is a dry run until confirm=true. plan and done_criteria make the task a "
+            "spec the next agent follows: tick items by sending the list back with done=true. Returns the summary."
         ),
         inputSchema=_obj(
             {
@@ -1083,6 +1115,8 @@ TOOLS: list[Tool] = [
                 "project": {"type": "string", "description": "Prefix; on create, where; on update, move to"},
                 "title": _STR,
                 "description": {"type": "string", "description": "Markdown"},
+                "plan": {**_CHECKLIST, "description": "Steps to follow; strings or {text, done}; replaces the list"},
+                "done_criteria": {**_CHECKLIST, "description": "What must be true when done; same shape"},
                 "status": {"type": "string", "enum": _STATUSES},
                 "priority": {"type": "integer", "description": "0 none, 1 urgent, 2 high, 3 medium, 4 low"},
                 "size": {"type": ["integer", "null"], "enum": [*_SIZES, None]},
@@ -1177,7 +1211,8 @@ TOOLS: list[Tool] = [
         description=(
             "create (workspace admin): workspace, name, prefix (2-6 capital letters, permanent). update: project "
             "+ fields; name, lead, archived and notify_members_only need a workspace admin. post_update: a "
-            "status post with health (on_track, at_risk, off_track, completed) and a Markdown body."
+            "status post with health (on_track, at_risk, off_track, completed) and a Markdown body. "
+            "definition_of_done: rules every task of the project must meet, shown with each task's spec."
         ),
         inputSchema=_obj(
             {
@@ -1187,6 +1222,7 @@ TOOLS: list[Tool] = [
                 "prefix": _STR,
                 "name": _STR,
                 "description": _STR,
+                "definition_of_done": {"type": "string", "description": "Markdown rules every task must meet"},
                 "icon": _STR,
                 "icon_color": _STR,
                 "lead": {"type": ["string", "null"]},

@@ -108,6 +108,8 @@ with ``truncate`` so the row never wraps.
       <span class="text-placeholder-foreground truncate">{% trans "renamed" %}</span>
     {% elif event.payload.changes.description %}
       <span class="text-placeholder-foreground truncate">{% trans "edited description" %}</span>
+    {% elif event.payload.changes.plan or event.payload.changes.done_criteria %}
+      <span class="text-placeholder-foreground truncate">{% trans "edited the plan or done criteria" %}</span>
     {% else %}
       <span class="text-placeholder-foreground truncate">{{ event.event_type|event_label }}</span>
     {% endif %}

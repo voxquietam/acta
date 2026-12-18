@@ -107,6 +107,7 @@ def project_get(user: User, arguments: dict[str, Any]) -> Any:
         "slug_prefix": project.slug_prefix,
         "name": project.name,
         "description": project.description or "",
+        "definition_of_done": project.definition_of_done or "",
         "icon": project.icon or "",
         "icon_color": project.icon_color or "",
         "workspace_slug": project.workspace.slug,

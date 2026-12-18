@@ -255,6 +255,16 @@ class Task(models.Model):
         blank=True,
         help_text="Full description in Markdown",
     )
+    plan = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="How the work should be done, as a checklist of {text, done} that the next person or agent follows",
+    )
+    done_criteria = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="What must be true for the task to count as done, as a checklist of {text, done}",
+    )
 
     status = models.CharField(
         max_length=20,

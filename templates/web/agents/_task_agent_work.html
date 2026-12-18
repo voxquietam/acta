@@ -2,12 +2,29 @@
 {% load lucide %}
 {% load web_extras %}
 {% comment %}
-Body of the task rail's "Agent work" panel: the agent sessions tied to
-this task (status, client, plan progress, last log lines, link to the
-session page), its open agent questions, and the commits / pull requests
-agents logged while working on it. Kept apart from the comments so people's discussion and agents' logs don't mix.
+Body of the task rail's "Agent work" panel: the task's spec (plan and
+done criteria, ADR 0046), the agent sessions tied to this task (status,
+client, plan progress, last log lines, link to the session page), its
+open agent questions and proposals, and the commits / pull requests
+agents logged while working on it. Read-only: people change all of it
+through their AI client. Kept apart from the comments so people's discussion and agents' logs don't mix.
 {% endcomment %}
 <div class="bg-card border border-border rounded-lg p-4 mt-4 space-y-3">
+  {% for title, items in spec_lists %}
+  {% if items %}
+  <div>
+    <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{{ title }}</div>
+    <ul class="mt-1 space-y-1">
+      {% for item in items %}
+      <li class="flex items-start gap-1.5 text-xs {% if item.done %}text-placeholder-foreground line-through{% else %}text-muted-foreground{% endif %}">
+        {% if item.done %}{% lucide "circle-check" "w-3.5 h-3.5 shrink-0 mt-px text-emerald-500" %}{% else %}{% lucide "circle" "w-3.5 h-3.5 shrink-0 mt-px" %}{% endif %}
+        <span>{{ item.text }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  {% endfor %}
   {% for decision in questions %}
   {% include "web/agents/_decision_card.html" %}
   {% endfor %}

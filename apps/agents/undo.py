@@ -100,7 +100,7 @@ def _coerce(kind: str, value):
     """Turn a payload value into what the task attribute holds.
 
     Args:
-        kind: ``str``, ``int``, ``fk`` or ``date``.
+        kind: ``str``, ``int``, ``fk``, ``date`` or ``json``.
         value: The JSON value.
 
     Returns:
@@ -252,7 +252,7 @@ class _TaskChanges:
 
 
 def _record_task_update(plan: RevertPlan, task, changes: _TaskChanges, payload: dict) -> None:
-    """Fold a ``task.updated`` row (title, size, description) into ``changes``.
+    """Fold a ``task.updated`` row (title, size, description, spec) into ``changes``.
 
     Args:
         plan: The plan, for a description whose earlier text is unknown.
@@ -263,6 +263,8 @@ def _record_task_update(plan: RevertPlan, task, changes: _TaskChanges, payload: 
     for name, change in (payload.get("changes") or {}).items():
         if name in ("title", "size"):
             changes.record(name, change.get("old"), change.get("new"), "int" if name == "size" else "str")
+        elif name in ("plan", "done_criteria"):
+            changes.record(name, change.get("old") or [], change.get("new") or [], "json")
         elif name == "description":
             if "old" not in change:
                 plan.skipped.append(

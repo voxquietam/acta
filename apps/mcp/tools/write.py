@@ -176,7 +176,7 @@ def task_create(user: User, arguments: dict[str, Any]) -> Any:
         "project": project.id,
         "title": title,
     }
-    for field in ("description", "status", "size"):
+    for field in ("description", "status", "size", "plan", "done_criteria"):
         if args.get(field) is not None:
             data[field] = args[field]
     if args.get("priority") is not None:
@@ -271,7 +271,7 @@ def task_update(user: User, arguments: dict[str, Any]) -> Any:
     task = resolve_task(user, slug)
 
     data: dict[str, Any] = {}
-    for field in ("title", "description", "status", "size"):
+    for field in ("title", "description", "status", "size", "plan", "done_criteria"):
         if field in args:
             data[field] = args[field]
     if "priority" in args:
@@ -678,7 +678,7 @@ def project_update(user: User, arguments: dict[str, Any]) -> Any:
         raise ValueError("Argument 'slug_prefix' is required (e.g. 'ACTA').")
     project = resolve_project(user, slug_prefix)
 
-    member_fields = {"description", "icon", "icon_color"}
+    member_fields = {"description", "icon", "icon_color", "definition_of_done"}
     admin_fields = {"name", "lead_username", "archived", "notify_members_only"}
     present = set(args) - {"slug_prefix"}
     unknown = present - member_fields - admin_fields
@@ -699,6 +699,9 @@ def project_update(user: User, arguments: dict[str, Any]) -> Any:
     if "description" in args:
         project.description = args["description"] or ""
         update_fields.append("description")
+    if "definition_of_done" in args:
+        project.definition_of_done = args["definition_of_done"] or ""
+        update_fields.append("definition_of_done")
     if "icon" in args:
         icon = (args["icon"] or "").strip()
         if icon and not is_curated(icon):
@@ -734,6 +737,7 @@ def project_update(user: User, arguments: dict[str, Any]) -> Any:
         "slug_prefix": project.slug_prefix,
         "name": project.name,
         "description": project.description or "",
+        "definition_of_done": project.definition_of_done or "",
         "icon": project.icon or "",
         "icon_color": project.icon_color or "",
         "workspace_slug": project.workspace.slug,

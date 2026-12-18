@@ -26,6 +26,8 @@ class TaskSerializer(serializers.ModelSerializer):
             "title",
             "description",
             "description_html",
+            "plan",
+            "done_criteria",
             "status",
             "priority",
             "size",
@@ -112,6 +114,55 @@ class TaskSerializer(serializers.ModelSerializer):
                 % {"value": value, "allowed": ", ".join(Task.STATUS_VALUES)},
             )
         return value
+
+    def validate_plan(self, value):
+        """Normalise the plan checklist to ``[{text, done}]``.
+
+        Args:
+            value: The checklist as sent.
+
+        Returns:
+            The normalised checklist.
+
+        Raises:
+            serializers.ValidationError: When it is not a list of items.
+        """
+        return self._checklist(value, "plan")
+
+    def validate_done_criteria(self, value):
+        """Normalise the done-criteria checklist to ``[{text, done}]``.
+
+        Args:
+            value: The checklist as sent.
+
+        Returns:
+            The normalised checklist.
+
+        Raises:
+            serializers.ValidationError: When it is not a list of items.
+        """
+        return self._checklist(value, "done_criteria")
+
+    @staticmethod
+    def _checklist(value, what):
+        """Run :func:`apps.tasks.spec.normalise_checklist`, as a validation error.
+
+        Args:
+            value: The checklist as sent.
+            what: Which checklist.
+
+        Returns:
+            The normalised checklist.
+
+        Raises:
+            serializers.ValidationError: When it is malformed.
+        """
+        from apps.tasks.spec import normalise_checklist
+
+        try:
+            return normalise_checklist(value, what)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
 
     def validate(self, attrs):
         """Enforce cross-field invariants for tasks.

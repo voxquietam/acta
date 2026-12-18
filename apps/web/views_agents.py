@@ -12,6 +12,7 @@ from __future__ import annotations
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, render
+from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from apps.activity.models import ActivityLog
@@ -190,10 +191,10 @@ def agent_session_revert(request, pk):
 
 @login_required
 def task_agent_work_fragment(request, slug_prefix, number):
-    """Render the task rail's "Agent work" panel: questions, sessions, code.
+    """Render the task rail's "Agent work" panel: spec, questions, sessions, code.
 
-    Empty when no agent worked on the task, asked about it, and no commit
-    names it, so the
+    Empty when the task has no spec, no agent worked on it or asked about
+    it, and no commit names it, so the
     lazy shell removes itself instead of showing an empty card.
 
     Args:
@@ -220,7 +221,11 @@ def task_agent_work_fragment(request, slug_prefix, number):
             status=AgentDecision.STATUS_OPEN,
         ).select_related("task__project__workspace", "asked_by", "addressed_to", "session"),
     )
-    if not sessions and not code_links and not questions:
+    spec_lists = [
+        (_("Plan"), task.plan or []),
+        (_("Done when"), task.done_criteria or []),
+    ]
+    if not sessions and not code_links and not questions and not task.plan and not task.done_criteria:
         return HttpResponse("")
     return render(
         request,
@@ -230,5 +235,6 @@ def task_agent_work_fragment(request, slug_prefix, number):
             "agent_sessions": sessions,
             "code_links": code_links,
             "questions": questions,
+            "spec_lists": spec_lists,
         },
     )
