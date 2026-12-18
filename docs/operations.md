@@ -404,8 +404,13 @@ once the weekly slot has passed (default Friday 16:00 Kyiv time), milestone
 updates when a milestone closes, misses its date or its forecast slips,
 and the workspace's five-line round-up. Does nothing without a chat model
 (`ACTA_AI_MODEL`) or with `ACTA_AI_UPDATES_ENABLED=0`; a failing model only
-delays the updates to a later run. Safe to run by hand:
-`python manage.py shell -c "from apps.ai.project_updates import run; print(run())"`.
+delays the updates to a later run. Writes `ACTA_AI_CONCURRENCY` projects at
+once with the model's thinking off; a run that runs out of its few minutes
+queues the next one at once instead of waiting 15 minutes, and the run that
+writes the round-up queues the email. To write everything now and send the
+email if it is due: `python manage.py write_ai_updates` (no time limit).
+Repeats are harmless: one weekly update per project and week, one round-up
+and one email per workspace and week, also when two runs overlap.
 
 ### send weekly update emails (every 15 minutes)
 

@@ -135,6 +135,18 @@ Updates are written for mostly non-technical readers: the prompts forbid
 function, file and variable names, code, commit hashes and jargon, and ask
 for what changed for the people who use the work.
 
+### Speed and repeats (2026-12-18)
+
+On the real model one project took most of a 15-minute run, so the week
+took hours. The model is now asked without thinking (it only words what
+Acta counted and judged), `ACTA_AI_CONCURRENCY` projects are written at
+once, a run that runs out of budget queues the next immediately, and the
+run that writes the round-up queues the email. `write_ai_updates` does it
+all in one go from the shell. Publishing re-checks, with the project row
+locked, that the week (or the milestone event) has no update yet, so
+overlapping runs never publish twice; the round-up and the email were
+already unique per workspace and week.
+
 ### Weekly email (2026-12-18)
 
 People may get the week by email (`User.update_digest`: off by default,

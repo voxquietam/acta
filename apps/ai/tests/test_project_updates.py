@@ -396,9 +396,10 @@ class TestHealth:
         ai_on.ACTA_AI_TIMEOUT = 10_000
         _, project, *_ = team
         finish(project)
-        with answer(BODY):
+        with answer(BODY), mock.patch("apps.ai.project_updates._queue") as queue:
             assert project_updates.run()["stopped"] == "budget"
         assert not ProjectUpdate.objects.exists()
+        queue.assert_called_once_with("apps.common.scheduled.write_ai_project_updates")
 
 
 class TestPages:
@@ -495,3 +496,47 @@ def test_a_run_on_answer_is_stored_as_one_bullet_per_label():
         "- **In progress:** export.",
         "- **Next:** big files.",
     ]
+
+
+class TestSpeedAndRepeats:
+    def test_projects_are_written_in_parallel_without_thinking(self, ai_on, team):
+        ai_on.ACTA_AI_CONCURRENCY = 2
+        workspace, project, *_ = team
+        others = [ProjectFactory(workspace=workspace, slug_prefix=f"P{n}") for n in range(3)]
+        for each in [project, *others]:
+            finish(each)
+        with answer("- **Done:** shipped.") as urlopen, mock.patch("apps.ai.project_updates._queue") as queue:
+            totals = project_updates.run()
+        assert totals["weekly"] == 4
+        assert ProjectUpdate.objects.filter(kind=ProjectUpdate.KIND_WEEKLY).count() == 4
+        sent = json.loads(urlopen.call_args_list[0][0][0].data.decode())
+        assert sent["chat_template_kwargs"]["enable_thinking"] is False
+        queue.assert_called_once_with("apps.common.scheduled.send_weekly_update_emails")
+
+    def test_the_same_week_is_never_published_twice(self, ai_on, team):
+        _, project, *_ = team
+        finish(project)
+        draft = project_updates.prepare_weekly(project)
+        assert project_updates.publish_weekly(draft, "- **Done:** one.") is not None
+        assert project_updates.publish_weekly(draft, "- **Done:** two.") is None
+        assert ProjectUpdate.objects.filter(kind=ProjectUpdate.KIND_WEEKLY).count() == 1
+
+    def test_the_command_finishes_everything_and_a_repeat_adds_nothing(self, ai_on, team, settings):
+        from django.core.management import call_command
+
+        settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+        ai_on.ACTA_AI_TIMEOUT = 10_000
+        _, project, *_ = team
+        finish(project)
+        with answer("- **Done:** shipped."):
+            call_command("write_ai_updates")
+            call_command("write_ai_updates")
+        assert ProjectUpdate.objects.filter(kind=ProjectUpdate.KIND_WEEKLY).count() == 1
+        assert WorkspaceUpdate.objects.count() == 1
+
+    def test_the_command_refuses_while_a_run_holds_the_lock(self, ai_on, team):
+        from django.core.management import CommandError, call_command
+
+        cache.add(project_updates.LOCK_KEY, True, 60)
+        with pytest.raises(CommandError):
+            call_command("write_ai_updates", no_email=True)

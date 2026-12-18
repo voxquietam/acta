@@ -27,6 +27,7 @@ already exists instead of remembering what it tried.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 import datetime
 import logging
@@ -36,7 +37,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 
@@ -627,13 +628,28 @@ def tidy_markdown(text: str) -> str:
 def _write(messages: list[dict], max_chars: int) -> str:
     """Ask the model, cap the answer and fix its list spacing.
 
+    The model only words what Acta already counted and judged (health
+    comes from the forecasts), so it is asked without thinking: the
+    answer comes many times sooner.
+
     Raises:
         client.AIUnavailable: Whatever the client raises.
     """
-    return tidy_markdown(split_labelled_bullets(trim_to_sentence(client.complete(messages), max_chars)))
+    answer = client.complete(messages, think=False)
+    return tidy_markdown(split_labelled_bullets(trim_to_sentence(answer, max_chars)))
 
 
-def publish(project, *, kind: str, body: str, health: str, facts: dict, since=None, milestone=None):
+def publish(
+    project,
+    *,
+    kind: str,
+    body: str,
+    health: str,
+    facts: dict,
+    since=None,
+    milestone=None,
+    unless: Q | None = None,
+):
     """Store an AI update and tell the project's own people.
 
     Args:
@@ -644,9 +660,12 @@ def publish(project, *, kind: str, body: str, health: str, facts: dict, since=No
         facts: What the update was computed from.
         since: Start of the stats window; the previous update when omitted.
         milestone: The milestone a milestone update is about.
+        unless: Filter of the project's updates that already cover this one.
+            Checked with the project row locked, so two runs that wrote the
+            same update at the same time publish it once.
 
     Returns:
-        The new :class:`ProjectUpdate`.
+        The new :class:`ProjectUpdate`, or ``None`` when ``unless`` matched.
     """
     from apps.notifications.services import notify_project_update_created
     from apps.projects.linking import link_task_keys
@@ -655,6 +674,10 @@ def publish(project, *, kind: str, body: str, health: str, facts: dict, since=No
     body = link_task_keys(body, project.workspace)
     stats = compute_update_stats(project, since=since or resolve_stats_window_start(project))
     with transaction.atomic():
+        if unless is not None:
+            Project.objects.select_for_update().filter(pk=project.pk).first()
+            if ProjectUpdate.objects.filter(unless, project=project).exists():
+                return None
         update = ProjectUpdate.objects.create(
             project=project,
             author=None,
@@ -667,6 +690,65 @@ def publish(project, *, kind: str, body: str, health: str, facts: dict, since=No
         )
         notify_project_update_created(update=update, actor=None, members_only=True)
     return update
+
+
+@dataclass
+class WeeklyDraft:
+    """What a weekly update is written from, gathered before the model is asked."""
+
+    project: Project
+    since: datetime.datetime
+    until: datetime.datetime
+    material: Material
+    health: str
+    reasons: list
+    messages: list
+
+
+def prepare_weekly(project, now: datetime.datetime | None = None) -> WeeklyDraft | None:
+    """Gather a project's week and build the prompt, without asking the model.
+
+    Args:
+        project: The project.
+        now: End of the window.
+
+    Returns:
+        The draft, or ``None`` when nothing happened since the previous update.
+    """
+    now = now or timezone.now()
+    since = window_start(project, now)
+    material = gather(project, since, now)
+    if not material.events:
+        return None
+    health, reasons = project_health(project)
+    return WeeklyDraft(
+        project=project,
+        since=since,
+        until=now,
+        material=material,
+        health=health,
+        reasons=reasons,
+        messages=_messages(weekly_prompt(project, material, health, reasons), project.lead),
+    )
+
+
+def publish_weekly(draft: WeeklyDraft, body: str) -> ProjectUpdate | None:
+    """Publish a weekly update the model wrote from ``draft``, unless the week already has one."""
+    monday = week_start_at(draft.until.astimezone(team_zone()))
+    return publish(
+        draft.project,
+        kind=ProjectUpdate.KIND_WEEKLY,
+        body=body,
+        health=draft.health,
+        since=draft.since,
+        unless=Q(kind=ProjectUpdate.KIND_WEEKLY, created_at__gte=monday),
+        facts={
+            "since": draft.since.isoformat(),
+            "until": draft.until.isoformat(),
+            "events": draft.material.events,
+            "health_reasons": draft.reasons,
+        },
+    )
 
 
 def write_weekly(project, now: datetime.datetime | None = None) -> ProjectUpdate | None:
@@ -682,26 +764,23 @@ def write_weekly(project, now: datetime.datetime | None = None) -> ProjectUpdate
     Raises:
         client.AIUnavailable: The model could not write it.
     """
-    now = now or timezone.now()
-    since = window_start(project, now)
-    material = gather(project, since, now)
-    if not material.events:
+    draft = prepare_weekly(project, now)
+    if draft is None:
         return None
-    health, reasons = project_health(project)
-    body = _write(_messages(weekly_prompt(project, material, health, reasons), project.lead), UPDATE_CHARS)
-    return publish(
-        project,
-        kind=ProjectUpdate.KIND_WEEKLY,
-        body=body,
-        health=health,
-        since=since,
-        facts={
-            "since": since.isoformat(),
-            "until": now.isoformat(),
-            "events": material.events,
-            "health_reasons": reasons,
-        },
-    )
+    return publish_weekly(draft, _write(draft.messages, UPDATE_CHARS))
+
+
+def _write_in_thread(messages: list[dict]) -> str:
+    """Run :func:`_write` in a worker thread and drop the thread's database connection."""
+    try:
+        return _write(messages, UPDATE_CHARS)
+    finally:
+        connection.close()
+
+
+def concurrency() -> int:
+    """Return how many weekly updates are written at once (``ACTA_AI_CONCURRENCY``, at least 1)."""
+    return max(1, int(getattr(settings, "ACTA_AI_CONCURRENCY", 2) or 1))
 
 
 def primary_project(milestone):
@@ -752,6 +831,7 @@ def write_milestone(milestone, kind: str, today: datetime.date | None = None) ->
         body=body,
         health=health,
         milestone=milestone,
+        unless=Q(kind=kind, milestone=milestone, facts__target_date=milestone.target_date.isoformat()),
         facts={
             "milestone_id": milestone.id,
             "target_date": milestone.target_date.isoformat(),
@@ -816,8 +896,17 @@ def write_roundup(workspace, local: datetime.datetime) -> WorkspaceUpdate | None
 def _weekly_pass(workspace, local, now, deadline) -> int:
     """Write the weekly update of every project that is due one.
 
+    Projects are gathered one by one on this thread (the database work),
+    and the model is asked for up to :func:`concurrency` of them at once,
+    so a slow model costs one answer's time per batch rather than per
+    project. Updates are published here, in project order.
+
     Returns:
         How many updates were written.
+
+    Raises:
+        client.AIUnavailable: The model failed; what was written stays.
+        OutOfTime: The budget ran out before every project was done.
     """
     start = week_start_at(local)
     done_this_week = set(
@@ -827,13 +916,31 @@ def _weekly_pass(workspace, local, now, deadline) -> int:
             created_at__gte=start,
         ).values_list("project_id", flat=True),
     )
-    written = 0
     projects = Project.objects.filter(workspace=workspace, archived=False).select_related("lead", "workspace")
-    for project in projects.exclude(id__in=done_this_week).order_by("id"):
-        if time.monotonic() > deadline:
-            raise OutOfTime
-        if write_weekly(project, now=now) is not None:
-            written += 1
+    pending = list(projects.exclude(id__in=done_this_week).order_by("id"))
+    written = 0
+    width = concurrency()
+    with ThreadPoolExecutor(max_workers=width, thread_name_prefix="ai-updates") as pool:
+        while pending:
+            if time.monotonic() > deadline:
+                raise OutOfTime
+            drafts = []
+            while pending and len(drafts) < width:
+                draft = prepare_weekly(pending.pop(0), now=now)
+                if draft is not None:
+                    drafts.append(draft)
+            futures = [pool.submit(_write_in_thread, draft.messages) for draft in drafts]
+            failure = None
+            for draft, future in zip(drafts, futures):
+                try:
+                    body = future.result()
+                except client.AIUnavailable as exc:
+                    failure = failure or exc
+                    continue
+                if publish_weekly(draft, body) is not None:
+                    written += 1
+            if failure is not None:
+                raise failure
     return written
 
 
@@ -943,15 +1050,20 @@ def run_workspace(workspace, now=None, deadline=None) -> dict:
     return counts
 
 
-def run(now=None) -> dict:
+def run(now=None, *, deadline: float | None = None, lock_seconds: int = LOCK_SECONDS, chain: bool = True) -> dict:
     """Write every AI update that is due, across all workspaces with AI on.
 
     The scheduled entry point. Never raises: a failing model, an exhausted
-    budget or a second run in parallel all end the run quietly, and the
-    next run picks up where this one stopped.
+    budget or a second run in parallel all end the run quietly. A run
+    that ran out of budget queues the next one at once rather than waiting
+    for the schedule, and a run that wrote the round-up queues the email.
 
     Args:
         now: Current time; tests pin it.
+        deadline: ``time.monotonic()`` after which no model call starts;
+            the django-q budget when omitted, ``math.inf`` for no limit.
+        lock_seconds: How long the run lock is held at most.
+        chain: Queue the follow-up jobs described above.
 
     Returns:
         Totals of what was written, plus ``stopped`` naming why the run
@@ -961,10 +1073,11 @@ def run(now=None) -> dict:
     if not enabled():
         totals["stopped"] = "off"
         return totals
-    if not cache.add(LOCK_KEY, True, LOCK_SECONDS):
+    if not cache.add(LOCK_KEY, True, lock_seconds):
         totals["stopped"] = "locked"
         return totals
-    deadline = run_deadline(time.monotonic())
+    if deadline is None:
+        deadline = run_deadline(time.monotonic())
     try:
         for workspace in Workspace.objects.filter(ai_enabled=True).select_related("owner").order_by("id"):
             if not switch.allowed_for(workspace):
@@ -982,4 +1095,26 @@ def run(now=None) -> dict:
                 totals[key] += value
     finally:
         cache.delete(LOCK_KEY)
+    if chain and totals["stopped"] == "budget":
+        _queue("apps.common.scheduled.write_ai_project_updates")
+    if chain and totals["roundup"]:
+        _queue("apps.common.scheduled.send_weekly_update_emails")
     return totals
+
+
+def _queue(func: str) -> None:
+    """Queue a scheduled job to run right away instead of at its next slot.
+
+    Used to carry on with the projects a run had no time for, and to send
+    the week's email as soon as its round-up exists. A broker failure is
+    only logged: the schedule picks the work up anyway.
+
+    Args:
+        func: Dotted path of the job.
+    """
+    try:
+        from django_q.tasks import async_task
+
+        async_task(func)
+    except Exception:  # noqa: BLE001 - the schedule is the fallback
+        logger.warning("ai updates: could not queue %s", func, exc_info=True)
