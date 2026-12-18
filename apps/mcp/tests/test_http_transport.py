@@ -196,8 +196,31 @@ class TestProtocol:
         assert status == 200
         result = body["result"]
         assert result["serverInfo"]["name"] == "acta"
-        assert result["protocolVersion"] == "2024-11-05"
+        assert result["protocolVersion"] == "2025-11-25"
         assert "tools" in result["capabilities"]
+        assert "prompts" in result["capabilities"]
+        assert "acta_search similar_to" in result["instructions"]
+
+    @pytest.mark.parametrize("version", ["2024-11-05", "2025-06-18", "2025-11-25"])
+    def test_initialize_answers_with_the_clients_version_when_supported(self, client, auth, version):
+        """An older client keeps the protocol it asked for."""
+        _, plain = auth
+        _, body = _post(
+            client,
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": version}},
+            token=plain,
+        )
+        assert body["result"]["protocolVersion"] == version
+
+    def test_initialize_answers_with_the_newest_for_an_unknown_version(self, client, auth):
+        """A version from the future gets ours, and the client decides."""
+        _, plain = auth
+        _, body = _post(
+            client,
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2099-01-01"}},
+            token=plain,
+        )
+        assert body["result"]["protocolVersion"] == "2025-11-25"
 
     def test_ping_returns_empty_result(self, client, auth):
         _, plain = auth
@@ -242,11 +265,22 @@ class TestTools:
             token=plain,
         )
         assert status == 200
-        names = {t["name"] for t in body["result"]["tools"]}
-        # Spot-check: ping + one read tool + one write tool present.
-        assert "acta_ping" in names
-        assert "acta_workspaces_list" in names
-        assert "acta_task_create" in names
+        tools = body["result"]["tools"]
+        names = {t["name"] for t in tools}
+        assert "acta_context" in names
+        assert "acta_task_save" in names
+        # The first catalogue is callable but no longer listed.
+        assert "acta_ping" not in names
+        assert "acta_task_create" not in names
+        reads = {t["name"] for t in tools if t["annotations"]["readOnlyHint"]}
+        assert reads == {
+            "acta_context",
+            "acta_get",
+            "acta_search",
+            "acta_activity",
+            "acta_focus",
+            "acta_project_health",
+        }
 
     def test_tools_call_acta_ping_returns_user_info(self, client, auth, user):
         _, plain = auth

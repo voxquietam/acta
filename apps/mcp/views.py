@@ -39,13 +39,22 @@ from apps.mcp.auth import (
     enforce_rate_limit,
 )
 from apps.mcp.context import mcp_request_scope
-from apps.mcp.server import _PING_TOOL, ACTA_MCP_VERSION
+from apps.mcp.prompts import PROMPTS, SERVER_INSTRUCTIONS, get_prompt
+from apps.mcp.server import ACTA_MCP_VERSION
 from apps.mcp.tools import CALLABLES, TOOLS, reject_unknown_arguments
 
-# Protocol version we advertise back to the client during ``initialize``.
-# Matches what ``mcp_serve`` (stdio) negotiates so the two transports
-# behave identically.
-MCP_PROTOCOL_VERSION = "2024-11-05"
+# Protocol versions this endpoint speaks, newest first. ``initialize``
+# answers with the client's own version when it is one of these and with
+# the newest otherwise, which is the negotiation the spec describes and
+# the one ``mcp_serve`` (stdio) gets from the SDK. Nothing here depends on
+# a session, so the stateless 2026 revision is a matter of adding it.
+MCP_PROTOCOL_VERSIONS = [
+    "2025-11-25",
+    "2025-06-18",
+    "2025-03-26",
+    "2024-11-05",
+]
+MCP_PROTOCOL_VERSION = MCP_PROTOCOL_VERSIONS[0]
 
 
 @csrf_exempt
@@ -57,6 +66,8 @@ async def mcp_http(request: HttpRequest) -> JsonResponse:
       - ``ping``                 keepalive; returns ``{}``
       - ``tools/list``           catalogue
       - ``tools/call``           invoke one tool, return content
+      - ``prompts/list``         the workflows in :mod:`apps.mcp.prompts`
+      - ``prompts/get``          expand one of them for the caller
       - ``notifications/*``      fire-and-forget; we ack with 202
 
     Auth runs before parsing the body so a malformed but unauthenticated
@@ -135,7 +146,7 @@ async def mcp_http(request: HttpRequest) -> JsonResponse:
     # Mark every ORM write under this request as MCP-driven so SSE
     # payloads carry ``via_mcp`` and the browser's self-filter applies
     # the swap instead of dropping the event.
-    with mcp_request_scope():
+    with mcp_request_scope(client=session.token.name):
         return JsonResponse(await _dispatch(session, method, params, req_id))
 
 
@@ -146,13 +157,18 @@ async def _dispatch(session: AuthenticatedSession, method: str | None, params: d
     forward-compatible clients can fall back gracefully.
     """
     if method == "initialize":
+        asked = params.get("protocolVersion")
         return {
             "jsonrpc": "2.0",
             "id": req_id,
             "result": {
-                "protocolVersion": MCP_PROTOCOL_VERSION,
-                "capabilities": {"tools": {"listChanged": False}},
-                "serverInfo": {"name": "acta", "version": ACTA_MCP_VERSION},
+                "protocolVersion": asked if asked in MCP_PROTOCOL_VERSIONS else MCP_PROTOCOL_VERSION,
+                "capabilities": {
+                    "tools": {"listChanged": False},
+                    "prompts": {"listChanged": False},
+                },
+                "serverInfo": {"name": "acta", "title": "Acta", "version": ACTA_MCP_VERSION},
+                "instructions": SERVER_INSTRUCTIONS,
             },
         }
 
@@ -160,15 +176,28 @@ async def _dispatch(session: AuthenticatedSession, method: str | None, params: d
         return {"jsonrpc": "2.0", "id": req_id, "result": {}}
 
     if method == "tools/list":
-        all_tools = [_PING_TOOL, *TOOLS]
         return {
             "jsonrpc": "2.0",
             "id": req_id,
-            "result": {"tools": [t.model_dump(exclude_none=True, by_alias=True) for t in all_tools]},
+            "result": {"tools": [t.model_dump(exclude_none=True, by_alias=True) for t in TOOLS]},
         }
 
     if method == "tools/call":
         return await _call_tool(session, params, req_id)
+
+    if method == "prompts/list":
+        return {
+            "jsonrpc": "2.0",
+            "id": req_id,
+            "result": {"prompts": [p.model_dump(exclude_none=True, by_alias=True) for p in PROMPTS]},
+        }
+
+    if method == "prompts/get":
+        try:
+            result = await sync_to_async(get_prompt)(session.user, params.get("name"), params.get("arguments"))
+        except ValueError as exc:
+            return _error(req_id, -32602, str(exc))
+        return {"jsonrpc": "2.0", "id": req_id, "result": result.model_dump(exclude_none=True, by_alias=True)}
 
     return _error(req_id, -32601, f"Method not found: {method!r}")
 

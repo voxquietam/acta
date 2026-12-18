@@ -1,12 +1,15 @@
-"""MCP server bootstrap for Acta.
+"""MCP server bootstrap for Acta (stdio transport).
 
-Builds the :class:`mcp.server.Server` instance and registers all
-tools. Wired up by ``manage.py mcp_serve`` so Django settings are
-loaded before any model import.
+Builds the :class:`mcp.server.Server` instance and registers the
+tools, the prompts and the server instructions. Wired up by
+``manage.py mcp_serve`` so Django settings are loaded before any model
+import. The HTTP transport in :mod:`apps.mcp.views` serves the same
+catalogue.
 
-Tool catalogue lives in :mod:`apps.mcp.tools`. ``acta_ping`` here is
-the connectivity / auth-check tool that doesn't fit the data-tool
-pattern (no DB read) so it stays inline.
+Tool catalogue lives in :mod:`apps.mcp.tools`, prompts and instructions
+in :mod:`apps.mcp.prompts`. ``acta_ping`` is the first catalogue's
+connectivity check; ``acta_context`` replaced it in the list, but the
+name still answers so old client configs keep working.
 """
 
 from __future__ import annotations
@@ -16,31 +19,15 @@ from typing import Any
 
 from asgiref.sync import sync_to_async
 from mcp.server import Server
-from mcp.types import TextContent, Tool
+from mcp.types import GetPromptResult, Prompt, TextContent, Tool
 
 from acta.version import get_version
 from apps.mcp.auth import AuthenticationError, RateLimitExceeded, authenticate_from_env, enforce_rate_limit
 from apps.mcp.context import mcp_request_scope
+from apps.mcp.prompts import PROMPTS, SERVER_INSTRUCTIONS, get_prompt
 from apps.mcp.tools import CALLABLES, TOOLS, reject_unknown_arguments
 
 ACTA_MCP_VERSION = get_version()
-
-
-_PING_TOOL = Tool(
-    name="acta_ping",
-    description=(
-        "Who am I? Returns the username and display name this session is "
-        "authenticated as, plus the Acta server version. Call this when the "
-        "user says 'me', 'my tasks' or 'assign it to me' and you do not yet "
-        "know which account is calling — do not infer identity from a member "
-        "roster. Also doubles as the connectivity / auth check."
-    ),
-    inputSchema={
-        "type": "object",
-        "properties": {},
-        "additionalProperties": False,
-    },
-)
 
 
 def build_server() -> Server:
@@ -53,12 +40,31 @@ def build_server() -> Server:
     message so a misconfigured MCP client config can be debugged
     without server logs.
     """
-    server = Server("acta")
+    server = Server("acta", version=ACTA_MCP_VERSION, instructions=SERVER_INSTRUCTIONS)
 
     @server.list_tools()
     async def list_tools() -> list[Tool]:
         """Return the catalogue of MCP tools Acta exposes."""
-        return [_PING_TOOL, *TOOLS]
+        return list(TOOLS)
+
+    @server.list_prompts()
+    async def list_prompts() -> list[Prompt]:
+        """Return the workflows Acta offers as prompts."""
+        return list(PROMPTS)
+
+    @server.get_prompt()
+    async def get_prompt_handler(name: str, arguments: dict[str, str] | None) -> GetPromptResult:
+        """Expand one prompt for the authenticated caller.
+
+        Args:
+            name: The prompt's name.
+            arguments: Its arguments as the client sent them.
+
+        Returns:
+            The expanded prompt.
+        """
+        session = await sync_to_async(_safe_authenticate)()
+        return await sync_to_async(get_prompt)(session.user, name, arguments)
 
     @server.call_tool()
     async def call_tool(name: str, arguments: dict[str, Any] | None) -> list[TextContent]:
@@ -100,7 +106,7 @@ def build_server() -> Server:
         # ``mcp_request_scope`` flag marks the SSE broadcasts so the
         # originating user's browser tab applies the swap (instead of
         # dropping it as a "self" event from a different MCP client).
-        with mcp_request_scope():
+        with mcp_request_scope(client=session.token.name):
             payload = await sync_to_async(handler)(session.user, args)
         return [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False, default=str))]
 

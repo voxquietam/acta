@@ -36,16 +36,18 @@ def _resolve_handlers(server):
 
 @pytest.mark.django_db(transaction=True)
 class TestMcpServer:
-    def test_list_tools_includes_ping(self):
+    def test_list_tools_shows_the_new_catalogue_only(self):
         server = build_server()
-        list_handler, _ = _resolve_handlers(server)
-        # Bypass the request envelope — the @list_tools decorator
-        # wraps a 0-arg coroutine that just returns the catalogue.
-        # We invoke the underlying function directly by reaching for
-        # the registered request handler's bound callable.
         result = asyncio.run(_invoke_list_tools(server))
         tool_names = {tool.name for tool in result}
-        assert "acta_ping" in tool_names
+        assert "acta_context" in tool_names
+        assert "acta_ping" not in tool_names
+
+    def test_server_carries_instructions(self):
+        """The working rules reach the client in ``initialize``."""
+        options = build_server().create_initialization_options()
+        assert "acta_search similar_to" in options.instructions
+        assert options.capabilities.prompts is not None
 
     def test_acta_ping_returns_version_and_user(self, monkeypatch):
         user = UserFactory(username="vox", first_name="Vox", last_name="Quietam")

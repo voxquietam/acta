@@ -235,6 +235,9 @@ def tasks_list(user: User, arguments: dict[str, Any]) -> Any:
         qs = qs.epics()
     elif kind != "all":
         qs = qs.work()
+    workspace = args.get("workspace")
+    if workspace:
+        qs = qs.filter(project__workspace__slug=workspace)
     project = args.get("project")
     if project:
         qs = qs.filter(project__slug_prefix=project)
@@ -269,6 +272,14 @@ def tasks_list(user: User, arguments: dict[str, Any]) -> Any:
         from django.db.models import Q
 
         qs = qs.filter(Q(title__icontains=q) | Q(description__icontains=q))
+    if "milestone_id" in args:
+        qs = qs.filter(milestone_id=args["milestone_id"])
+    label = args.get("label")
+    if label:
+        qs = qs.filter(labels__name__iexact=label).distinct()
+    updated_since = args.get("updated_since")
+    if updated_since:
+        qs = qs.filter(updated_at__gte=updated_since)
     if not args.get("include_archived", False):
         qs = qs.filter(archived_at__isnull=True)
 
@@ -354,8 +365,14 @@ def activity_list(user: User, arguments: dict[str, Any]) -> Any:
         qs = qs.filter(target_type=target_type)
 
     actor = args.get("actor")
-    if actor:
+    if actor == "me":
+        qs = qs.filter(actor=user)
+    elif actor:
         qs = qs.filter(actor__username=actor)
+
+    via = args.get("via")
+    if via:
+        qs = qs.filter(via=via)
 
     since = args.get("since")
     if since:
@@ -377,6 +394,8 @@ def activity_list(user: User, arguments: dict[str, Any]) -> Any:
             "project_slug_prefix": e.project.slug_prefix if e.project_id else None,
             "actor_username": e.actor.username if e.actor_id else None,
             "actor_display_name": e.actor.display_name if e.actor_id else None,
+            "via": e.via,
+            "client": e.client or None,
             "payload": e.payload,
             "created_at": e.created_at.isoformat(),
         }
@@ -549,6 +568,8 @@ def task_get(user: User, arguments: dict[str, Any]) -> Any:
             "target_id": e.target_id,
             "actor_username": e.actor.username if e.actor_id else None,
             "actor_display_name": e.actor.display_name if e.actor_id else None,
+            "via": e.via,
+            "client": e.client or None,
             "payload": e.payload,
             "created_at": e.created_at.isoformat(),
         }
