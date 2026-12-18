@@ -1,6 +1,7 @@
 {% load i18n %}
 {% load lucide %}
 {% load web_extras %}
+{% load agents_tags %}
 {% comment %}
 Inbox preview pane content. Rendered inside #inbox-preview on cold load
 and swapped (innerHTML) when a row is opened. Phase 0 shows the actor +
@@ -61,7 +62,10 @@ comment thread with mention highlight lands with the mentions phase.
     {% endif %}
     <span>· {{ n.created_at|timesince }} {% trans "ago" %}</span>
   </div>
-  {% if n.kind == 'project_update' and n.project_update %}
+  {% if n.kind == 'decision' %}
+  {% decision_for n as decision %}
+  {% if decision %}{% include "web/agents/_decision_card.html" %}{% elif n.preview %}<div class="rounded-lg border border-border bg-card p-3 text-[12.5px] text-muted-foreground">{{ n.preview }}</div>{% endif %}
+  {% elif n.kind == 'project_update' and n.project_update %}
   <div class="prose dark:prose-invert prose-sm max-w-none text-muted-foreground break-words">{{ n.project_update.body|markdown }}</div>
   {% elif n.comment %}
   {% if n.kind == 'mention' %}

@@ -1,0 +1,159 @@
+{% extends "base_app.html" %}
+{% load i18n %}
+{% load lucide %}
+{% load web_extras %}
+{% comment %}
+One agent session (ADR 0045). Left: what the agent said — plan, work log,
+summary, its questions. Right: what it actually changed, from the
+activity log, grouped by task, and the Undo panel with the exact list of
+inverse changes (and of what will stay) before the person confirms.
+{% endcomment %}
+
+{% block topbar_left %}
+<a href="{% wurl 'agents_overview' %}" hx-boost="true" hx-target="#app-content" hx-select="#app-content" hx-swap="outerHTML show:top" hx-push-url="true"
+   class="text-sm text-subtle-foreground hover:text-foreground">{% trans "Agents" %}</a>
+<span class="text-placeholder-foreground">/</span>
+<h1 class="text-base font-semibold text-foreground truncate">{% if session.title %}{{ session.title }}{% elif session.task %}{{ session.task.title }}{% else %}{{ session.display_title }}{% endif %}</h1>
+{% endblock %}
+
+{% block app_main %}
+<div class="max-w-6xl space-y-4">
+  <div class="flex items-center gap-2 flex-wrap text-xs text-subtle-foreground">
+    {% lucide "bot" "w-3.5 h-3.5" %}
+    <span>{{ session.user.display_name }}{% if session.client %} · {{ session.client }}{% endif %}</span>
+    {% if session.task %}<a href="{% task_url session.task %}" class="font-mono text-[11px] px-1 rounded bg-muted text-foreground">{{ session.task.slug }}</a>{% endif %}
+    <span>·</span>
+    <span>{% include "web/projects/_relative_time.html" with dt=session.started_at %}</span>
+    <span>·</span>
+    {% if session.reverted_at %}
+    <span class="text-rose-300">{% blocktrans with who=session.reverted_by.display_name %}Undone by {{ who }}{% endblocktrans %}</span>
+    {% elif session.status == "running" %}
+    <span class="text-emerald-300">{% trans "Running" %}</span>
+    {% else %}
+    <span>{{ session.get_status_display }}</span>
+    {% endif %}
+    {% if session.implicit %}<span class="text-placeholder-foreground">· {% trans "the agent did not describe this work" %}</span>{% endif %}
+  </div>
+
+  {% if revert_done %}
+  <div class="bg-card border border-emerald-500/30 rounded-lg p-4 text-sm text-muted-foreground">
+    {% blocktrans count counter=revert_done.steps|length %}Undone: {{ counter }} change put back.{% plural %}Undone: {{ counter }} changes put back.{% endblocktrans %}
+    {% if revert_done.skipped %}{% blocktrans count counter=revert_done.skipped|length %}{{ counter }} left as it was, see below.{% plural %}{{ counter }} left as they were, see below.{% endblocktrans %}{% endif %}
+  </div>
+  {% endif %}
+
+  <div class="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-4 items-start">
+    <div class="space-y-4">
+      {% if session.plan %}
+      <div class="bg-card border border-border rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "Plan" %} <span class="font-mono normal-case">{{ plan_done }}/{{ session.plan|length }}</span></div>
+        <ul class="mt-1 space-y-1">
+          {% for step in session.plan %}
+          <li class="flex items-start gap-1.5 text-sm {% if step.done %}text-subtle-foreground line-through{% else %}text-muted-foreground{% endif %}">
+            {% if step.done %}{% lucide "circle-check" "w-4 h-4 shrink-0 text-emerald-400 mt-0.5" %}{% else %}{% lucide "circle" "w-4 h-4 shrink-0 text-placeholder-foreground mt-0.5" %}{% endif %}
+            <span class="break-words">{{ step.text }}</span>
+          </li>
+          {% endfor %}
+        </ul>
+      </div>
+      {% endif %}
+
+      {% if session.summary %}
+      <div class="bg-card border border-border rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "Summary" %}</div>
+        <div class="mt-1 prose-acta text-sm text-muted-foreground break-words">{{ session.summary|markdown }}</div>
+      </div>
+      {% endif %}
+
+      <div class="bg-card border border-border rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "Work log" %}</div>
+        {% if entries %}
+        <ol class="mt-1 space-y-2">
+          {% for entry in entries %}
+          {% include "web/agents/_entry.html" %}
+          {% endfor %}
+        </ol>
+        {% else %}
+        <p class="mt-1 text-sm text-placeholder-foreground">{% trans "The agent wrote nothing to its log. Its changes are on the right." %}</p>
+        {% endif %}
+      </div>
+
+      {% for decision in session_decisions %}
+      {% include "web/agents/_decision_card.html" %}
+      {% endfor %}
+    </div>
+
+    <div class="space-y-4">
+      {% if revert_plan %}
+      <div class="bg-card border border-border rounded-lg p-4 space-y-2" x-data="{ open: false }">
+        <div class="flex items-center gap-2">
+          <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground flex-1">{% trans "Undo this session" %}</div>
+          <button type="button" @click="open = !open" class="text-xs text-subtle-foreground hover:text-foreground">
+            <span x-show="!open">{% trans "Show what will change" %}</span><span x-show="open" x-cloak>{% trans "Hide" %}</span>
+          </button>
+        </div>
+        <p class="text-sm text-muted-foreground">
+          {% blocktrans count counter=revert_plan.steps|length %}{{ counter }} change will be put back.{% plural %}{{ counter }} changes will be put back.{% endblocktrans %}
+          {% if revert_plan.skipped %}{% blocktrans count counter=revert_plan.skipped|length %}{{ counter }} cannot be and will stay.{% plural %}{{ counter }} cannot be and will stay.{% endblocktrans %}{% endif %}
+        </p>
+        <div x-show="open" x-cloak class="space-y-2">
+          {% if revert_plan.steps %}
+          <ul class="space-y-1">
+            {% for step in revert_plan.steps %}
+            <li class="text-xs text-muted-foreground flex gap-1.5"><span class="font-mono text-foreground shrink-0">{{ step.label }}</span><span>{{ step.description }}</span></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+          {% if revert_plan.skipped %}
+          <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground pt-1">{% trans "Will stay as it is" %}</div>
+          <ul class="space-y-1">
+            {% for step in revert_plan.skipped %}
+            <li class="text-xs text-subtle-foreground flex gap-1.5"><span class="font-mono shrink-0">{{ step.label }}</span><span>{{ step.description }}</span></li>
+            {% endfor %}
+          </ul>
+          {% endif %}
+        </div>
+        {% if revert_plan.steps %}
+        <form hx-post="{% wurl 'agent_session_revert' pk=session.id %}" hx-target="#app-content" hx-select="#app-content" hx-swap="outerHTML"
+              hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+              hx-confirm="{% trans 'Undo everything this agent session changed? The undo itself is logged and can be redone by hand.' %}">
+          <button type="submit" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs bg-card border border-border text-muted-foreground hover:text-rose-400 hover:border-rose-500/40 transition">
+            {% lucide "rotate-ccw" "w-3.5 h-3.5" %}{% trans "Undo this session" %}
+          </button>
+        </form>
+        {% endif %}
+      </div>
+      {% elif revert_done and revert_done.skipped %}
+      <div class="bg-card border border-border rounded-lg p-4 space-y-1">
+        <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "Left as it was" %}</div>
+        {% for step in revert_done.skipped %}
+        <div class="text-xs text-subtle-foreground flex gap-1.5"><span class="font-mono shrink-0">{{ step.label }}</span><span>{{ step.description }}</span></div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      <div class="bg-card border border-border rounded-lg p-4">
+        <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">
+          {% blocktrans count counter=change_count %}{{ counter }} change{% plural %}{{ counter }} changes{% endblocktrans %}
+        </div>
+        {% for group in event_groups %}
+        <div class="mt-2">
+          {% if group.task %}
+          <a href="{% task_url group.task %}" class="text-xs text-foreground hover:underline flex items-center gap-1.5 min-w-0">
+            <span class="font-mono text-[11px] px-1 rounded bg-muted shrink-0">{{ group.task.slug }}</span><span class="truncate">{{ group.task.title }}</span>
+          </a>
+          {% endif %}
+          <ul class="mt-1 border-l border-border ml-1">
+            {% for event in group.events %}
+            {% include "web/projects/_activity_event.html" with event=event hide_actor=True %}
+            {% endfor %}
+          </ul>
+        </div>
+        {% empty %}
+        <p class="mt-1 text-sm text-placeholder-foreground">{% trans "This session changed nothing." %}</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

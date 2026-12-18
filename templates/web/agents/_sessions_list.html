@@ -1,0 +1,62 @@
+{% load i18n %}
+{% load lucide %}
+{% load web_extras %}
+{% comment %}
+Agent sessions of the workspace, newest first, with the filter chips.
+Swapped whole (#agent-sessions, outerHTML) when a chip is clicked. A row
+says who the agent worked for, through which client, on what, how many
+changes it made, and whether the session is still running or was undone.
+{% endcomment %}
+<section id="agent-sessions" class="space-y-3">
+  <div class="flex items-center gap-3 flex-wrap">
+    <span class="text-[10px] uppercase tracking-wider text-placeholder-foreground font-medium">{% trans "Agent sessions" %}</span>
+    <span class="flex-1"></span>
+    <div class="inline-flex items-center gap-0.5 p-0.5 bg-card border border-border rounded-md">
+      {% for key in session_filters %}
+      <a href="?filter={{ key }}" hx-get="?filter={{ key }}&part=sessions" hx-target="#agent-sessions" hx-swap="outerHTML" hx-push-url="?filter={{ key }}"
+         class="px-2.5 py-1 rounded text-[11px] font-medium transition {% if key == session_filter %}bg-brand-500/15 text-brand-300 ring-1 ring-inset ring-brand-500/35{% else %}text-subtle-foreground hover:text-foreground{% endif %}">
+        {% if key == "all" %}{% trans "All" %}{% elif key == "mine" %}{% trans "Mine" %}{% elif key == "running" %}{% trans "Running" %}{% else %}{% trans "Undone" %}{% endif %}
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+  {% if sessions %}
+  <ul class="bg-card border border-border rounded-lg divide-y divide-border">
+    {% for s in sessions %}
+    <li>
+      <a href="{% wurl 'agent_session_detail' pk=s.id %}"
+         hx-boost="true" hx-target="#app-content" hx-select="#app-content" hx-swap="outerHTML show:top" hx-push-url="true"
+         class="flex items-center gap-3 px-4 py-2.5 hover:bg-muted/50 transition min-w-0">
+        {% if s.reverted_at %}
+        {% lucide "rotate-ccw" "w-4 h-4 shrink-0 text-placeholder-foreground" %}
+        {% elif s.status == "running" %}
+        <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0 mx-1"></span>
+        {% elif s.status == "failed" %}
+        {% lucide "circle-x" "w-4 h-4 shrink-0 text-rose-400" %}
+        {% elif s.status == "cancelled" %}
+        {% lucide "circle-slash" "w-4 h-4 shrink-0 text-placeholder-foreground" %}
+        {% else %}
+        {% lucide "circle-check" "w-4 h-4 shrink-0 text-emerald-400" %}
+        {% endif %}
+        <span class="flex-1 min-w-0">
+          <span class="block text-sm text-foreground truncate {% if s.reverted_at %}line-through text-subtle-foreground{% endif %}">
+            {% if s.task %}<span class="font-mono text-xs px-1 rounded bg-muted mr-1">{{ s.task.slug }}</span>{% endif %}{% if s.title %}{{ s.title }}{% elif s.task %}{{ s.task.title }}{% else %}{{ s.display_title }}{% endif %}
+          </span>
+          <span class="block text-xs text-subtle-foreground truncate">
+            {{ s.user.display_name }}{% if s.client %} · {{ s.client }}{% endif %}
+            · {% blocktrans count counter=s.change_count %}{{ counter }} change{% plural %}{{ counter }} changes{% endblocktrans %}
+            {% if s.open_questions %}· <span class="text-amber-300">{% blocktrans count counter=s.open_questions %}{{ counter }} open question{% plural %}{{ counter }} open questions{% endblocktrans %}</span>{% endif %}
+            {% if s.reverted_at %}· {% blocktrans with who=s.reverted_by.display_name %}undone by {{ who }}{% endblocktrans %}{% endif %}
+          </span>
+        </span>
+        <span class="text-[10px] text-placeholder-foreground shrink-0">{% include "web/projects/_relative_time.html" with dt=s.started_at %}</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <div class="bg-card border border-border rounded-lg p-4 text-sm text-placeholder-foreground">
+    {% trans "No agent sessions yet. They appear here as soon as an AI client changes something through the MCP server." %}
+  </div>
+  {% endif %}
+</section>

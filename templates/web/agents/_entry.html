@@ -1,0 +1,25 @@
+{% load i18n %}
+{% load lucide %}
+{% load web_extras %}
+{% comment %}
+One line of an agent's work log (AgentSessionEntry): an icon for its
+kind, the text as Markdown, its link and pass/fail when given, the time.
+{% endcomment %}
+<li class="flex items-start gap-2 text-sm min-w-0">
+  <span class="mt-0.5 shrink-0 {% if entry.ok is False or entry.kind == 'error' %}text-rose-400{% elif entry.ok %}text-emerald-400{% elif entry.kind == 'question' %}text-amber-400{% else %}text-subtle-foreground{% endif %}">
+    {% if entry.kind == "pr" %}{% lucide "git-pull-request" "w-4 h-4" %}
+    {% elif entry.kind == "commit" %}{% lucide "git-commit-horizontal" "w-4 h-4" %}
+    {% elif entry.kind == "test" %}{% lucide "flask-conical" "w-4 h-4" %}
+    {% elif entry.kind == "result" %}{% lucide "circle-check-big" "w-4 h-4" %}
+    {% elif entry.kind == "error" %}{% lucide "circle-alert" "w-4 h-4" %}
+    {% elif entry.kind == "question" %}{% lucide "message-circle" "w-4 h-4" %}
+    {% elif entry.kind == "answer" %}{% lucide "message-square" "w-4 h-4" %}
+    {% elif entry.kind == "step" %}{% lucide "arrow-right" "w-4 h-4" %}
+    {% else %}{% lucide "notebook-pen" "w-4 h-4" %}{% endif %}
+  </span>
+  <div class="flex-1 min-w-0">
+    <div class="prose-acta text-muted-foreground break-words">{{ entry.text|markdown }}</div>
+    {% if entry.url %}<a href="{{ entry.url }}" target="_blank" rel="noopener" class="text-xs text-brand-400 hover:underline break-all">{{ entry.url }}</a>{% endif %}
+  </div>
+  <span class="text-[10px] text-placeholder-foreground shrink-0 font-mono" data-tooltip="{{ entry.created_at|date:'M j, Y, H:i' }}">{{ entry.created_at|date:"H:i" }}</span>
+</li>

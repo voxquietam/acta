@@ -545,6 +545,7 @@ _EVENT_LABELS = {
     "task.archived": _("archived the task"),
     "task.unarchived": _("unarchived the task"),
     "task.link_added": _("added a link"),
+    "task.code_linked": _("linked code"),
     "task.link_removed": _("removed a link"),
     "task.deleted": _("deleted the task"),
     "comment.created": _("added a comment"),
@@ -854,6 +855,7 @@ def labels_payload(labels) -> str:
 #: thirty identical grey lines.
 _EVENT_ICONS = {
     "task.created": "plus",
+    "task.code_linked": "git-commit-horizontal",
     "task.assigned": "user",
     "task.labels_changed": "tag",
     "task.due_changed": "calendar",

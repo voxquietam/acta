@@ -1,0 +1,57 @@
+{% load i18n %}
+{% load lucide %}
+{% load web_extras %}
+{% comment %}
+Body of the task rail's "Agent work" panel: the agent sessions tied to
+this task (status, client, plan progress, last log lines, link to the
+session page), its open agent questions, and the commits / pull requests that name it. Kept apart
+from the comments so people's discussion and agents' logs don't mix.
+{% endcomment %}
+<div class="bg-card border border-border rounded-lg p-4 mt-4 space-y-3">
+  {% for decision in questions %}
+  {% include "web/agents/_decision_card.html" %}
+  {% endfor %}
+  {% if agent_sessions %}
+  <div>
+    <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "Agent work" %}</div>
+    <ul class="mt-1 space-y-2">
+      {% for s in agent_sessions %}
+      <li class="text-xs">
+        <a href="{% wurl 'agent_session_detail' pk=s.id %}" class="flex items-center gap-1.5 min-w-0 text-muted-foreground hover:text-foreground">
+          {% if s.reverted_at %}{% lucide "rotate-ccw" "w-3.5 h-3.5 shrink-0 text-placeholder-foreground" %}
+          {% elif s.status == "running" %}<span class="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0 mx-1"></span>
+          {% elif s.status == "failed" %}{% lucide "circle-x" "w-3.5 h-3.5 shrink-0 text-rose-400" %}
+          {% else %}{% lucide "bot" "w-3.5 h-3.5 shrink-0" %}{% endif %}
+          <span class="truncate {% if s.reverted_at %}line-through{% endif %}">{{ s.title|default:s.client|default:"MCP" }}</span>
+          <span class="ml-auto shrink-0 text-[10px] text-placeholder-foreground">{% include "web/projects/_relative_time.html" with dt=s.started_at %}</span>
+        </a>
+        {% with entries=s.entries.all %}
+        {% if entries %}
+        <ul class="mt-1 ml-5 space-y-0.5">
+          {% for entry in entries|slice:"-3:" %}
+          <li class="text-subtle-foreground truncate {% if entry.ok is False or entry.kind == 'error' %}text-rose-300{% endif %}">{{ entry.text|truncatechars:120 }}</li>
+          {% endfor %}
+        </ul>
+        {% endif %}
+        {% endwith %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+  {% if code_links %}
+  <div>
+    <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "Code" %}</div>
+    <ul class="mt-1 space-y-1">
+      {% for link in code_links %}
+      <li class="flex items-center gap-1.5 text-xs min-w-0">
+        {% if link.kind == "pr" %}{% lucide "git-pull-request" "w-3.5 h-3.5 shrink-0 text-subtle-foreground" %}{% else %}{% lucide "git-commit-horizontal" "w-3.5 h-3.5 shrink-0 text-subtle-foreground" %}{% endif %}
+        <a href="{{ link.url }}" target="_blank" rel="noopener" class="font-mono text-[11px] text-muted-foreground hover:text-foreground shrink-0">{{ link.short_ref }}</a>
+        <span class="text-subtle-foreground truncate" title="{{ link.repo }}{% if link.branch %} · {{ link.branch }}{% endif %}">{{ link.title }}</span>
+        <span class="ml-auto shrink-0 text-[10px] px-1.5 rounded {% if link.state == 'merged' or link.state == 'landed' %}bg-violet-500/15 text-violet-300{% elif link.state == 'closed' %}bg-muted text-placeholder-foreground{% else %}bg-muted text-subtle-foreground{% endif %}">{{ link.get_state_display }}</span>
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  {% endif %}
+</div>
