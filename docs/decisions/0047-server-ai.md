@@ -95,7 +95,7 @@ a failure.
 
 ## Consequences
 
-- Deploy needs migration `workspaces.0012` and, to turn it on, one line in
+- Deploy needs migrations `workspaces.0012` and `accounts.0011` and, to turn it on, one line in
   `.env`: `ACTA_AI_MODEL=<model>` (URL and key are reused). Without it
   nothing changes.
 - With several web workers the pools are per process; the cache (Redis)
@@ -104,5 +104,10 @@ a failure.
   process.
 - A restart loses in-flight jobs; their `pending` marker expires after
   150 s and the next view starts them again.
-- Prompts are English with "write in {language}" so answers follow the
-  reader's UI language; the cache key includes it.
+- Prompts are English. The answer language is a per-person setting
+  (`User.ai_language`, Account settings → "AI answer language"): empty, the
+  default, follows the language of the material itself — a Ukrainian task
+  gets a Ukrainian TL;DR even for a reader with an English UI, and the UI
+  language is only the fallback for material with no prose of its own;
+  otherwise the pinned language. The rule is part of the prompt, so the
+  cache key includes it. Migration `accounts.0011`.
