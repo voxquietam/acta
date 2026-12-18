@@ -33,7 +33,6 @@ below.
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BOT_USERNAME` / `TELEGRAM_WEBHOOK_SECRET` | the Telegram notification bot |
 | `ACTA_EMBEDDING_URL` / `ACTA_EMBEDDING_MODEL` / `ACTA_EMBEDDING_API` / `ACTA_EMBEDDING_API_KEY` *(optional)* | "this already exists" suggestions — an Ollama host or an OpenAI-compatible gateway (URL ending in `/v1`, key sent as `Bearer`) plus a **multilingual** model (default `bge-m3`). Empty = feature off. After setting it, run `manage.py backfill_embeddings`; see ADR 0034 |
 | `UVICORN_WORKERS` / `DB_POOL_SIZE` *(optional)* | web worker processes (default **3**) and Postgres connections each one may hold (default **10**); see "Workers and database connections" |
-| `ACTA_GITHUB_WEBHOOK_SECRET` / `ACTA_GITHUB_DONE_BRANCHES` *(optional)* | commits and pull requests that name a task move it (ADR 0045). The secret is the one you type into the GitHub webhook; unset = the endpoint answers 404. Done branches default to `main,master,dev`. See "GitHub webhook" |
 | `ACTA_AGENT_SESSION_IDLE_MINUTES` *(optional)* | minutes without a call after which an agent's session is closed (default **120**) |
 | `TELEGRAM_DEPLOY_CHAT_ID` *(optional)* | narrows the pre-deploy heads-up to **one** chat; unset = broadcast to every linked account (see "Deploy heads-up") |
 
@@ -408,28 +407,6 @@ listed here so the runbook covers the full picture:
   `make deploy`) and the cron-ready `make backup-daily`; an external
   copy to off-host storage (R2 / second VM) is the next step. See
   the Backups section below.
-
-## GitHub webhook
-
-Links commits and pull requests to tasks and moves their status
-(ADR 0045). Once per repository:
-
-1. Pick a long random secret (`openssl rand -hex 32`) and set it as
-   `ACTA_GITHUB_WEBHOOK_SECRET` in the prod `.env`; redeploy.
-2. GitHub → the repository → Settings → Webhooks → Add webhook:
-   - Payload URL: `https://<acta-host>/integrations/github/webhook/?workspace=<slug>`
-     (`?workspace=` is optional; it pins keys to one workspace when two
-     share a project prefix);
-   - Content type: `application/json`;
-   - Secret: the same value;
-   - Events: *Pushes* and *Pull requests*.
-3. GitHub sends a ping; Recent Deliveries should show `202`. A `401`
-   means the secrets differ, a `404` that the variable is not set.
-
-Rows the webhook writes show "GitHub" as the actor in the activity feed.
-Status only ever moves forward, and a project's required-field rules
-still apply.
-
 
 ## Backups
 

@@ -1,4 +1,4 @@
-# ADR 0045: Agent sessions — a work log, undo, questions for people, commits on tasks
+# ADR 0045: Agent sessions — a work log, undo, questions for people
 
 **Status:** accepted
 **Date:** 2026-12-18
@@ -17,9 +17,8 @@ cannot do is answer the questions a person has after an agent worked:
   undoing each change by hand.
 - *Where do I answer it?* An agent that needed a decision either guessed
   or stopped in a chat only its owner could see.
-- *Which code is this?* The team rebases straight onto `dev` and rarely
-  opens pull requests, so a task did not know its commits and its status
-  lagged behind the code.
+- *Which code is this?* A task did not know its commits, and the team
+  does not want task keys in git to find them.
 
 Constraints: Acta stays internal; clients are Claude Code, Claude
 Desktop and sometimes Cursor, so everything must work through MCP with
@@ -104,35 +103,26 @@ agent reads it with `check`. The session page and the task show the
 question and its answer read-only. The asking agent is told to go on
 with other work or end its turn rather than wait.
 
-### 5. Commits and pull requests move tasks (`apps/github`)
+### 5. Commits are linked from the work log, never from git
 
-A signed webhook (`/integrations/github/webhook/`, HMAC with
-`ACTA_GITHUB_WEBHOOK_SECRET`; 404 while unset) takes `push` and
-`pull_request` events. Commits come first because that is how the team
-works:
-
-- a task key in a commit message or branch name links the commit to the
-  task (`CodeLink`, event `task.code_linked`) and moves a task that has
-  not started to In progress;
-- `fixes` / `closes` / `resolves KEY` moves it to Done once the commit
-  reaches an integration branch (`ACTA_GITHUB_DONE_BRANCHES`, default
-  `main,master,dev`, plus the repository's default branch);
-- a rebased commit is recognised by its subject, so it updates the link
-  instead of adding a second one;
-- pull requests: draft → In progress, open → In review, merged → Done.
-
-Status only moves forward and respects the project's transition rules;
-the rows are written with `via = github` and no actor. Keys are resolved
-per workspace; `?workspace=<slug>` on the URL pins one when two
-workspaces share a prefix. Agents link code from the work log with
-`kind: commit|pr` and a GitHub URL.
+Task keys stay out of git: no keys in commit messages, branch names or
+code, because the tracker may change one day and the history must not
+depend on it. The link lives only in Acta. After a commit the agent logs
+it (`acta_session log`, `kind: commit`, the hash and subject as text, the
+GitHub URL when there is one); the plugin's PostToolUse hook reminds it
+after every `git commit`. The task's *Agent work* panel lists the
+commits and pull requests logged in its sessions, and `acta_get` returns
+them as `code`, so the next agent sees which code belongs to the task.
+Status is never moved by code events; the agent changes it only when
+the person says so.
 
 ### 6. A Claude Code plugin in this repository
 
 `.claude-plugin/marketplace.json` and `plugins/acta/` make the repository
 a plugin marketplace: the Acta MCP server (address and token asked at
-install, the token kept in the keychain), the task loop as a skill, and
-a SessionStart hook that recognises a task key in the branch name. It is
+install, the token kept in the keychain), the task loop as a skill, a
+SessionStart hook that tells Claude when agents' questions wait on the
+user, and a PostToolUse hook that has it log each commit (§5). It is
 installed with `/plugin marketplace add voxquietam/acta`. Claude Desktop
 and Cursor get the same loop from the server instructions and prompts.
 
@@ -157,15 +147,17 @@ sessions that ended without one, behind a setting.
   Acta.** Built first and dropped before release at the owner's call:
   people work in their AI client, so a push to Telegram or a card in Acta
   is noise in a place they do not look.
-- **A GitHub App.** Not needed for an internal tool: a repository
-  webhook with a shared secret is enough and needs no OAuth.
+- **A GitHub webhook that reads task keys in commits** (`fixes KEY`
+  closes the task, any mention moves it to In progress). Built first and
+  removed before release at the owner's call: it needs keys in commit
+  messages, which ties the git history to this tracker, and it turned
+  Acta into a ticket workflow that moves on its own.
 
 ## Consequences
 
-- Migrations `agents.0001`, `github.0001` and `activity.0008` (nullable
-  foreign key).
+- Migrations `agents.0001` and `activity.0008` (nullable foreign key).
 - `setup_scheduled_jobs` adds *close idle agent sessions*.
-- Operators set `ACTA_GITHUB_WEBHOOK_SECRET` and add the webhook in
-  GitHub to turn on §5; without it the endpoint answers 404.
+- Commits made by hand, outside an agent session, are not linked to any
+  task.
 - Activity rows written before this have no session and cannot be undone
   as a group.

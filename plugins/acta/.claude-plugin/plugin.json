@@ -2,7 +2,7 @@
   "name": "acta",
   "displayName": "Acta",
   "version": "1.0.0",
-  "description": "Work on Acta tasks from Claude Code: the Acta MCP server, the find-start-log-finish loop as a skill, and a session hook that brings up agents' questions waiting on you.",
+  "description": "Work on Acta tasks from Claude Code: the Acta MCP server, the find-start-log-finish loop as a skill, and hooks that bring up agents' questions waiting on you and log each commit on its task.",
   "author": {
     "name": "Acta team"
   },

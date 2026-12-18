@@ -57,20 +57,20 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   client shows it the next time it opens Acta (`acta_context` lists
   `questions_for_you`) and records the answer; the asking agent reads it
   back. No inbox or Telegram noise.
-- **Commits move tasks.** With the GitHub webhook set up, a commit that
-  names a task links to it and moves it to In progress; `fixes KEY` moves
-  it to Done when it reaches `dev`, `master` or `main`. Pull requests move
-  tasks to In review and Done.
+- **Commits on tasks, without task keys in git.** Agents log each commit
+  in their work log; the task lists them under *Code*, and the next agent
+  gets them from `acta_get`. Commit messages and branches stay free of
+  tracker keys.
 - **Claude Code plugin.** `/plugin marketplace add voxquietam/acta`, then
   `/plugin install acta@acta`: the MCP server, the task loop as a skill,
-  and a hook that picks up the task your branch names.
+  a hook that brings up agents' questions waiting on you, and one that
+  has Claude log each commit on its task.
 
 ### Upgrade notes
 
-- Migrations `agents.0001`, `github.0001` and `activity.0008`. Re-run `setup_scheduled_jobs` (`make deploy` does)
-  for the *close idle agent sessions* schedule. To turn on commits on
-  tasks, set `ACTA_GITHUB_WEBHOOK_SECRET` and add the webhook
-  (`docs/operations.md`, "GitHub webhook").
+- Migrations `agents.0001` and `activity.0008`. Re-run
+  `setup_scheduled_jobs` (`make deploy` does) for the *close idle agent
+  sessions* schedule.
 - Migration `activity.0007` (two columns with defaults; fast).
 - MCP clients pick up the new tool list on reconnect. Skills or saved
   prompts that name old tools (`acta_task_create`, `acta_tasks_list`, ...)

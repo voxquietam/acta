@@ -469,16 +469,13 @@ the log.
 
 ### Commits on tasks
 
-With the GitHub webhook set up (`docs/operations.md`), a commit that
-names a task key is linked to the task and moves it to In progress, and
-`fixes KEY` (or `closes`, `resolves`) moves it to Done when the commit
-reaches `dev`, `master` or `main`. Agents should put the key in every
-commit and `fixes KEY` in the one that finishes the task. (The server
-instructions no longer ask agents to do this: the team keeps task keys
-out of git, so agents log commits by hash in their work log instead.
-The webhook stays off until that is settled.) `acta_get` on a
-task lists its linked commits and recent agent sessions.
-
+Task keys never go into git: not in commit messages, branch names or
+code. The link between a task and its code lives in Acta. After each
+commit the agent logs it with `acta_session log kind=commit` (hash and
+subject, plus the GitHub URL); the Claude Code plugin's hook reminds it
+after every `git commit`. The task's *Agent work* panel lists those
+commits, and `acta_get` on a task returns them as `code` along with its
+recent agent sessions.
 
 ## Security
 
