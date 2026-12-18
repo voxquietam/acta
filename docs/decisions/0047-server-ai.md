@@ -150,3 +150,18 @@ and switches as everything else, and remove themselves when empty.
   language is only the fallback for material with no prose of its own;
   otherwise the pinned language. The rule is part of the prompt, so the
   cache key includes it. Migration `accounts.0011`.
+
+## Slow answers, failure notes and personal switches
+
+- A thinking model reading a long prompt can take minutes. A single read
+  timeout no longer opens the circuit breaker (three in a row do), a 429 is
+  retried twice inside the call, and a "busy" breaker keeps the extras on:
+  background jobs wait it out. Calls get 150 s and 12k tokens by default;
+  a panel polls for about six minutes, slowing from 2 s to 5 s.
+- Insight cards no longer vanish silently. A failure or an empty result
+  leaves one muted line naming the card and the reason (took too long,
+  busy, not reachable, found nothing), with "try again" where it helps.
+  Smaller panels (TL;DR, summaries) still disappear, as before.
+- Each person can switch off any AI feature for themself in account
+  settings (`User.ai_off`, keys in `apps.ai.switch.FEATURES`). The server
+  and the workspace switch still win.
