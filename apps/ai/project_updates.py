@@ -647,9 +647,8 @@ def publish(project, *, kind: str, body: str, health: str, facts: dict, since=No
         The new :class:`ProjectUpdate`.
     """
     from apps.notifications.services import notify_project_update_created
-    from apps.projects.stats import compute_update_stats, resolve_stats_window_start
-
     from apps.projects.linking import link_task_keys
+    from apps.projects.stats import compute_update_stats, resolve_stats_window_start
 
     body = link_task_keys(body, project.workspace)
     stats = compute_update_stats(project, since=since or resolve_stats_window_start(project))
