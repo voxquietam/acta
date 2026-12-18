@@ -45,17 +45,24 @@ class TestSetupScheduledJobs:
             "apps.common.scheduled.sync_calendar_feeds",
             # Closes agent sessions nobody wrote to for a while (ADR 0045).
             "apps.common.scheduled.close_idle_agent_sessions",
+            # AI project updates and the weekly update email (ADR 0009).
+            "apps.common.scheduled.write_ai_project_updates",
+            "apps.common.scheduled.send_weekly_update_emails",
         }
         minute_funcs = [
             "apps.common.scheduled.flush_telegram_quiet_digests",
             "apps.common.scheduled.sync_calendar_feeds",
             "apps.common.scheduled.close_idle_agent_sessions",
+            "apps.common.scheduled.write_ai_project_updates",
+            "apps.common.scheduled.send_weekly_update_emails",
         ]
         daily = Schedule.objects.exclude(func__in=minute_funcs)
         assert all(s.schedule_type == Schedule.DAILY for s in daily)
         minute = Schedule.objects.filter(func__in=minute_funcs)
         assert all(s.schedule_type == Schedule.MINUTES for s in minute)
         assert minute.get(func="apps.common.scheduled.sync_calendar_feeds").minutes == 10
+        assert minute.get(func="apps.common.scheduled.write_ai_project_updates").minutes == 15
+        assert minute.get(func="apps.common.scheduled.send_weekly_update_emails").minutes == 15
         # re-running must not duplicate
         call_command("setup_scheduled_jobs")
         assert Schedule.objects.count() == len(set(Schedule.objects.values_list("func", flat=True)))
