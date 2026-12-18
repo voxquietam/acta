@@ -123,7 +123,7 @@ def task_tldr_fragment(request, slug_prefix, number):
         request,
         kind="tldr",
         workspace=task.project.workspace,
-        build=lambda: features.prepare_task_tldr(task),
+        build=lambda: features.prepare_task_tldr(task, user=request.user),
         ready=lambda text: render(request, "web/ai/_tldr.html", {"text": text}),
         label=_("Summarising…"),
     )
@@ -147,7 +147,7 @@ def task_discussion_fragment(request, slug_prefix, number):
         request,
         kind="discussion",
         workspace=task.project.workspace,
-        build=lambda: features.prepare_discussion(task),
+        build=lambda: features.prepare_discussion(task, user=request.user),
         ready=lambda text: render(
             request,
             "web/ai/_discussion.html",
@@ -185,7 +185,13 @@ def milestone_ai_fragment(request, pk):
             risk_count=len(risk_rows),
             closed=milestone.is_closed,
         )
-        return features.prepare_milestone_tldr(milestone, burndown=chart, risk_rows=risk_rows, level=carry["level"])
+        return features.prepare_milestone_tldr(
+            milestone,
+            burndown=chart,
+            risk_rows=risk_rows,
+            level=carry["level"],
+            user=request.user,
+        )
 
     def ready(value):
         """Render the summary under the badge the arithmetic chose."""
@@ -258,6 +264,7 @@ def create_suggestions_fragment(request):
             description=request.GET.get("description") or "",
             project=project,
             matches=matches,
+            user=request.user,
         )
 
     def ready(value):

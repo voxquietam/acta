@@ -58,7 +58,8 @@ LANGUAGE_NAMES = {
 SYSTEM = (
     "You are the assistant inside Acta, a task tracker. Use only the data you are given. "
     "Never invent tasks, people, dates or decisions. Be concrete and brief. "
-    "Write in {language}. Do not repeat the question, do not add a preamble."
+    "{language_rule} Keep names, task keys and code exactly as written. "
+    "Do not repeat the question, do not add a preamble."
 )
 
 
@@ -76,17 +77,43 @@ def language_name() -> str:
     return LANGUAGE_NAMES.get(code, "English")
 
 
-def _messages(user_prompt: str) -> list[dict]:
+def language_rule(user=None) -> str:
+    """Return the sentence that tells the model which language to answer in.
+
+    A person may pin a language in their account settings
+    (``User.ai_language``). Otherwise the answer follows the material
+    itself — a Ukrainian task gets a Ukrainian summary even for someone
+    whose interface is English — and the interface language is only the
+    fallback for material with no prose of its own.
+
+    Args:
+        user: The reader, or ``None``.
+
+    Returns:
+        One instruction sentence.
+    """
+    pinned = LANGUAGE_NAMES.get(getattr(user, "ai_language", "") or "")
+    if pinned:
+        return f"Always answer in {pinned}, whatever language the material is in."
+    return (
+        "Answer in the language the material itself is written in: the task's or milestone's title, "
+        "description and comments, or the words of a search request. Only when that material has no "
+        f"prose of its own, answer in {language_name()}."
+    )
+
+
+def _messages(user_prompt: str, user=None) -> list[dict]:
     """Wrap a feature prompt with the shared system message.
 
     Args:
         user_prompt: The feature's own instructions and data.
+        user: The reader, whose language setting picks the answer language.
 
     Returns:
         OpenAI-style messages.
     """
     return [
-        {"role": "system", "content": SYSTEM.format(language=language_name())},
+        {"role": "system", "content": SYSTEM.format(language_rule=language_rule(user))},
         {"role": "user", "content": user_prompt},
     ]
 
@@ -205,17 +232,18 @@ def task_worth_tldr(task, *, comment_count: int, subtask_count: int) -> bool:
     )
 
 
-def prepare_task_tldr(task) -> Prepared | None:
+def prepare_task_tldr(task, *, user=None) -> Prepared | None:
     """Build the TL;DR prompt for a task or an epic.
 
     Args:
         task: The task (``project``, ``assignee`` loaded or loadable).
+        user: The reader, for the answer language.
 
     Returns:
         The prepared prompt, or ``None`` when there is too little to say.
     """
     if task.kind == Task.KIND_EPIC:
-        return _prepare_epic_tldr(task)
+        return _prepare_epic_tldr(task, user=user)
     today = timezone.localdate()
     comments = list(task.comments.select_related("author").order_by("-created_at")[:MAX_COMMENTS])
     comments.reverse()
@@ -245,15 +273,16 @@ def prepare_task_tldr(task) -> Prepared | None:
     if comments:
         lines += ["", f"Comments ({comment_count} in total, latest shown):"] + _comment_lines(comments)
     prompt = TLDR_INSTRUCTIONS.format(what="task") + "\n\n" + "\n".join(lines)
-    messages = _messages(prompt)
+    messages = _messages(prompt, user)
     return Prepared(runner.key_for("tldr", messages), _text_job(messages, max_chars=600))
 
 
-def _prepare_epic_tldr(epic) -> Prepared | None:
+def _prepare_epic_tldr(epic, *, user=None) -> Prepared | None:
     """Build the TL;DR prompt for an epic from the work it collects.
 
     Args:
         epic: An epic task.
+        user: The reader, for the answer language.
 
     Returns:
         The prepared prompt, or ``None`` for an epic with no work yet.
@@ -300,7 +329,7 @@ def _prepare_epic_tldr(epic) -> Prepared | None:
     if comments:
         lines += ["", "Latest comments on the epic:"] + _comment_lines(comments)
     prompt = TLDR_INSTRUCTIONS.format(what="epic") + "\n\n" + "\n".join(lines)
-    messages = _messages(prompt)
+    messages = _messages(prompt, user)
     return Prepared(runner.key_for("tldr", messages), _text_job(messages, max_chars=600))
 
 
@@ -342,7 +371,14 @@ def milestone_risk(*, warning: dict | None, burndown: dict | None, risk_count: i
     return ""
 
 
-def prepare_milestone_tldr(milestone, *, burndown: dict | None, risk_rows: list, level: str) -> Prepared | None:
+def prepare_milestone_tldr(
+    milestone,
+    *,
+    burndown: dict | None,
+    risk_rows: list,
+    level: str,
+    user=None,
+) -> Prepared | None:
     """Build the milestone summary prompt, with the "what slows it" ask.
 
     Args:
@@ -350,6 +386,7 @@ def prepare_milestone_tldr(milestone, *, burndown: dict | None, risk_rows: list,
         burndown: ``services.burndown(milestone)``.
         risk_rows: ``services.at_risk(milestone)`` rows.
         level: From :func:`milestone_risk`.
+        user: The reader, for the answer language.
 
     Returns:
         The prepared prompt, or ``None`` when no work is attached.
@@ -400,7 +437,7 @@ def prepare_milestone_tldr(milestone, *, burndown: dict | None, risk_rows: list,
         else "empty string"
     )
     prompt = MILESTONE_INSTRUCTIONS.format(slowdown_rule=slowdown_rule) + "\n\n" + "\n".join(lines)
-    messages = _messages(prompt)
+    messages = _messages(prompt, user)
 
     def job() -> dict:
         """Ask for the summary and keep only its two strings."""
@@ -424,11 +461,12 @@ DISCUSSION_INSTRUCTIONS = (
 )
 
 
-def prepare_discussion(task) -> Prepared | None:
+def prepare_discussion(task, *, user=None) -> Prepared | None:
     """Build the "what was decided" prompt for a task's comments.
 
     Args:
         task: The task.
+        user: The reader, for the answer language.
 
     Returns:
         The prepared prompt, or ``None`` for a short discussion.
@@ -443,7 +481,7 @@ def prepare_discussion(task) -> Prepared | None:
         "",
         "Comments, oldest first:",
     ] + _comment_lines(comments)
-    messages = _messages(DISCUSSION_INSTRUCTIONS + "\n\n" + "\n".join(lines))
+    messages = _messages(DISCUSSION_INSTRUCTIONS + "\n\n" + "\n".join(lines), user)
     return Prepared(runner.key_for("discussion", messages), _text_job(messages, max_chars=900))
 
 
@@ -463,7 +501,14 @@ CREATE_INSTRUCTIONS = (
 )
 
 
-def prepare_create_suggestions(*, title: str, description: str, project, matches: list) -> Prepared | None:
+def prepare_create_suggestions(
+    *,
+    title: str,
+    description: str,
+    project,
+    matches: list,
+    user=None,
+) -> Prepared | None:
     """Build the create-dialog prompt: project, priority, labels, "why similar".
 
     Args:
@@ -471,6 +516,7 @@ def prepare_create_suggestions(*, title: str, description: str, project, matches
         description: Description typed so far.
         project: The project currently picked.
         matches: Similar tasks (with ``project`` loaded), closest first.
+        user: The person filing it, for the answer language.
 
     Returns:
         The prepared prompt, or ``None`` when the title is too short.
@@ -495,7 +541,7 @@ def prepare_create_suggestions(*, title: str, description: str, project, matches
         lines += ["", "Similar existing tasks:"] + [
             f"{t.slug} [{_status(t.status)}] {_clip(t.title, 160)} (project {t.project.slug_prefix})" for t in matches
         ]
-    messages = _messages(CREATE_INSTRUCTIONS + "\n\n" + "\n".join(lines))
+    messages = _messages(CREATE_INSTRUCTIONS + "\n\n" + "\n".join(lines), user)
     known_prefixes = {p.slug_prefix for p in projects}
     known_labels = {name.lower(): name for name in labels}
     known_slugs = {t.slug for t in matches}
@@ -582,7 +628,7 @@ def prepare_search(query: str, *, workspace, user) -> Prepared | None:
     if labels:
         lines.append("Labels: " + ", ".join(name for _id, name in labels))
     lines += ["", f"Request: {_clip(query, 300)}"]
-    messages = _messages(SEARCH_INSTRUCTIONS + "\n\n" + "\n".join(lines))
+    messages = _messages(SEARCH_INSTRUCTIONS + "\n\n" + "\n".join(lines), user)
     by_prefix = {prefix.upper(): pk for pk, prefix, _name in projects}
     by_username = {m.username.lower(): m.pk for m in members}
     by_label = {name.lower(): pk for pk, name in labels}

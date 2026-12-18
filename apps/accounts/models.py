@@ -42,6 +42,19 @@ class User(AbstractUser):
         choices=settings.LANGUAGES,
         help_text="Preferred UI language. Overrides browser cookie and Accept-Language",
     )
+    AI_LANGUAGE_CHOICES = [
+        ("", _("Same as the task")),
+        ("uk", "Українська"),
+        ("en", "English"),
+        ("ru", "Русский"),
+    ]
+    ai_language = models.CharField(
+        max_length=8,
+        blank=True,
+        default="",
+        choices=AI_LANGUAGE_CHOICES,
+        help_text="Language the AI extras answer this user in. Empty means the language the task itself is written in",
+    )
     favourite_projects = models.ManyToManyField(
         "projects.Project",
         blank=True,

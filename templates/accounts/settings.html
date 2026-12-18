@@ -107,6 +107,33 @@ Card / header / label / button styling matches ``web/workspaces/settings.html``.
             </form>
           </div>
 
+          {% comment %}
+          Language of the AI extras (ADR 0047). Shown only when the server
+          has a chat model; empty follows the task's own language. Saved
+          without a reload: the next summary simply asks in the new one.
+          {% endcomment %}
+          {% if ai_configured %}
+          <div class="flex items-center justify-between gap-3 py-3">
+            <div class="min-w-0">
+              <div class="text-sm text-foreground">{% trans "AI answer language" %}</div>
+              <div class="text-[11px] text-placeholder-foreground">{% trans "TL;DR, discussion summaries and suggestions. By default they follow the language the task is written in." %}</div>
+            </div>
+            <form method="post" action="{% url 'accounts:settings' %}"
+                  hx-post="{% url 'accounts:settings' %}"
+                  hx-trigger="change from:select[name=ai_language]"
+                  hx-swap="none"
+                  class="shrink-0">
+              {% csrf_token %}
+              <select name="ai_language"
+                      class="text-xs px-2 py-1.5 rounded-md border border-border bg-card text-foreground focus:outline-none focus:border-brand-500 transition">
+                {% for code, label in ai_languages %}
+                <option value="{{ code }}" {% if code == request.user.ai_language %}selected{% endif %}>{{ label }}</option>
+                {% endfor %}
+              </select>
+            </form>
+          </div>
+          {% endif %}
+
           <div class="flex items-center justify-between gap-3 py-3">
             <div class="min-w-0">
               <div class="text-sm text-foreground">{% trans "Password" %}</div>

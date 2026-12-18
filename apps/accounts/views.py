@@ -23,6 +23,7 @@ from allauth.account.views import SignupView
 
 from apps.accounts.adapters import INVITE_SESSION_KEY, claim_invite_for_user, resolve_invite_from_request
 from apps.accounts.models import ApiToken
+from apps.ai import client as ai_client
 from apps.attachments.services import set_user_avatar
 
 
@@ -205,6 +206,12 @@ def user_settings(request):
                     return HttpResponseRedirect(reverse("accounts:settings"))
                 user.username = username_raw
                 updates.append("username")
+        if "ai_language" in request.POST:
+            ai_language = (request.POST.get("ai_language") or "").strip()
+            allowed_ai = {code for code, _ in get_user_model().AI_LANGUAGE_CHOICES}
+            if ai_language in allowed_ai and user.ai_language != ai_language:
+                user.ai_language = ai_language
+                updates.append("ai_language")
         lang_changed = False
         if "language" in request.POST:
             lang = (request.POST.get("language") or "").strip()
@@ -252,6 +259,8 @@ def user_settings(request):
         "accounts/settings.html",
         {
             "languages": list(settings.LANGUAGES),
+            "ai_languages": get_user_model().AI_LANGUAGE_CHOICES,
+            "ai_configured": ai_client.configured(),
             "api_tokens": list(user.api_tokens.order_by("revoked_at", "-created_at")),
             "created_api_token_secret": created_secret,
             "created_api_token_name": created_name,

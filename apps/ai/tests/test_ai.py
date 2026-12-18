@@ -315,6 +315,56 @@ class TestTaskTldr:
 
 
 @pytest.mark.django_db
+class TestLanguage:
+    @ON
+    def test_answer_follows_the_task_not_the_interface(self, setup):
+        _, project, _ = setup
+        task = TaskFactory(project=project, title="Імпорт вступників", description=LONG)
+        with mock.patch.object(client, "complete", return_value="ok") as complete:
+            features.prepare_task_tldr(task).job()
+        system = complete.call_args.args[0][0]["content"]
+        assert "language the material itself is written in" in system
+        assert "Only when that material has no prose of its own, answer in English" in system
+
+    @ON
+    def test_a_pinned_language_wins(self, setup):
+        _, project, user = setup
+        user.ai_language = "uk"
+        task = TaskFactory(project=project, title="Import applicants", description=LONG)
+        with mock.patch.object(client, "complete", return_value="ok") as complete:
+            features.prepare_task_tldr(task, user=user).job()
+        assert "Always answer in Ukrainian" in complete.call_args.args[0][0]["content"]
+
+    @ON
+    def test_the_setting_changes_the_cache_key(self, setup):
+        _, project, user = setup
+        task = TaskFactory(project=project, description=LONG)
+        auto = features.prepare_task_tldr(task, user=user).key
+        user.ai_language = "en"
+        assert features.prepare_task_tldr(task, user=user).key != auto
+
+    @ON
+    def test_saved_from_account_settings(self, client, setup):
+        _, _, user = setup
+        client.force_login(user)
+        assert "AI answer language" in client.get("/accounts/settings/").content.decode()
+        client.post("/accounts/settings/", {"ai_language": "ru"})
+        user.refresh_from_db()
+        assert user.ai_language == "ru"
+        client.post("/accounts/settings/", {"ai_language": "xx"})
+        user.refresh_from_db()
+        assert user.ai_language == "ru"
+        client.post("/accounts/settings/", {"ai_language": ""})
+        user.refresh_from_db()
+        assert user.ai_language == ""
+
+    def test_setting_hidden_without_a_model(self, client, setup):
+        _, _, user = setup
+        client.force_login(user)
+        assert "AI answer language" not in client.get("/accounts/settings/").content.decode()
+
+
+@pytest.mark.django_db
 class TestDiscussion:
     @ON
     def test_offered_only_on_a_long_thread(self, client, setup):
