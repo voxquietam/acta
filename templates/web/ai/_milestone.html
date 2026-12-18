@@ -3,7 +3,9 @@
 {% comment %}
 Milestone summary (ADR 0047). The badge comes from the forecast's own
 arithmetic (apps.ai.features.milestone_risk); the model only writes the
-two sentences and, when the badge is not green, what slows it down.
+advice. The chips under the badge are Acta's own counts
+(apps.milestones.pace) — pace needed vs current, blocked, unassigned,
+overloaded people — the same numbers the advice was written from.
 {% endcomment %}
 <section class="bg-card border border-border rounded-lg p-4">
   <div class="flex items-center gap-2">
@@ -23,7 +25,31 @@ two sentences and, when the badge is not green, what slows it down.
     </span>
     {% endif %}
   </div>
-  <div class="acta-ai-text text-sm mt-1.5">{% ai_text tldr %}</div>
+  {% if facts %}
+  <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]"
+       data-tooltip="{% trans 'Counted by Acta from the tasks, not by AI.' %}" data-tooltip-pos="below">
+    {% if facts.times_faster and facts.times_faster >= 1.2 %}
+    <span class="px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-400">{% blocktrans with x=facts.times_faster %}Needs {{ x }}× the current pace{% endblocktrans %}</span>
+    {% elif facts.times_faster %}
+    <span class="px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300">{% trans "Current pace makes the date" %}</span>
+    {% elif facts.open and not facts.weeks_at_pace %}
+    <span class="px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-400">{% trans "Nothing closed in 4 weeks" %}</span>
+    {% endif %}
+    {% if facts.weeks_at_pace %}
+    <span class="px-1.5 py-0.5 rounded-md bg-muted text-subtle-foreground">{% blocktrans with w=facts.weeks_at_pace left=facts.weeks_left %}{{ w }} wk of work at this pace · {{ left }} wk left{% endblocktrans %}</span>
+    {% endif %}
+    {% if facts.blocked %}
+    <span class="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400">{% blocktrans count counter=facts.blocked %}{{ counter }} blocked{% plural %}{{ counter }} blocked{% endblocktrans %}</span>
+    {% endif %}
+    {% if facts.unassigned %}
+    <span class="px-1.5 py-0.5 rounded-md bg-muted text-subtle-foreground">{% blocktrans count counter=facts.unassigned %}{{ counter }} without an assignee{% plural %}{{ counter }} without an assignee{% endblocktrans %}</span>
+    {% endif %}
+    {% if facts.overloaded %}
+    <span class="px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400">{% trans "Overloaded:" %} {{ facts.overloaded|join:", " }}</span>
+    {% endif %}
+  </div>
+  {% endif %}
+  <div class="acta-ai-text text-sm mt-2">{% ai_text tldr %}</div>
   {% if slowdown %}
   <p class="text-sm text-muted-foreground leading-snug mt-1.5">
     <span class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "What slows it" %}</span>

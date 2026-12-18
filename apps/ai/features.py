@@ -26,6 +26,7 @@ from django.utils import timezone, translation
 
 from apps.ai import client, runner
 from apps.labels.models import Label
+from apps.milestones import pace
 from apps.milestones.models import Milestone
 from apps.projects.models import Project
 from apps.tasks.models import Task
@@ -60,7 +61,8 @@ SYSTEM = (
     "You are the assistant inside Acta, a task tracker. Use only the data you are given. "
     "Never invent tasks, people, dates or decisions. Be concrete and brief. "
     "{language_rule} Keep names, task keys and code exactly as written, and wrap code, field, "
-    "file and function names in backticks. Do not repeat the question, do not add a preamble."
+    "file and function names in backticks, but never task keys. Do not repeat the question, "
+    "do not add a preamble."
 )
 
 
@@ -366,9 +368,17 @@ def _prepare_epic_tldr(epic, *, user=None) -> Prepared | None:
 
 
 MILESTONE_INSTRUCTIONS = (
-    "Summarise this milestone for its owner. Answer with a JSON object only, no code fence: "
-    '{{"tldr": "2-3 short sentences: where it stands and what comes next", '
-    '"slowdown": "{slowdown_rule}"}}'
+    "Advise the owner of this milestone. The numbers under 'Counted by Acta' are exact: quote them, "
+    "never recompute or invent others. Answer with 3-5 Markdown bullets, 110 words at most in all, "
+    "each starting with a bold label in the answer language: '- **Status:**' where it stands, in one "
+    "sentence; '- **Pace:**' whether the current pace makes the date and, if not, how many times "
+    "faster it has to go; '- **People:**' only if someone is overloaded or work is unassigned, "
+    "naming them; '- **Blocks:**' only if blocked or late tasks hold it up, naming the key ones; "
+    "'- **Do:**' one or two concrete actions that follow from the numbers, such as cutting scope "
+    "(name tasks that could move out), moving the date (say to when), adding hands, moving work "
+    "from an overloaded person to someone with room, unblocking a named task, or letting someone "
+    "rest when they carry too much. If everything is on track, say so and skip what is not needed. "
+    "No headings, no other text."
 )
 
 
@@ -408,13 +418,18 @@ def prepare_milestone_tldr(
     level: str,
     user=None,
 ) -> Prepared | None:
-    """Build the milestone summary prompt, with the "what slows it" ask.
+    """Build the milestone advice prompt from counted pace, load and blockers.
+
+    Acta counts (:mod:`apps.milestones.pace`); the model reads the numbers
+    and says what to do. The numbers travel with the answer so the card
+    can show exactly what the advice was based on.
 
     Args:
         milestone: The milestone.
         burndown: ``services.burndown(milestone)``.
         risk_rows: ``services.at_risk(milestone)`` rows.
-        level: From :func:`milestone_risk`.
+        level: From :func:`milestone_risk`; the badge, which the advice
+            does not need since it reads the same numbers.
         user: The reader, for the answer language.
 
     Returns:
@@ -433,19 +448,27 @@ def prepare_milestone_tldr(
         .select_related("assignee", "project")
         .distinct()[:10],
     )
+    blocked_count = (
+        Task.objects.filter(pk__in=[t.pk for t in open_work])
+        .filter(blocked_by__isnull=False)
+        .exclude(blocked_by__status__in=[Task.STATUS_DONE, Task.STATUS_CANCELLED])
+        .distinct()
+        .count()
+    )
+    facts = pace.pace_facts(milestone, counted, blocked_count, today=today)
     lines = [
         f"Today: {today.isoformat()}",
-        f"Milestone: {milestone.name}; target date {milestone.target_date.isoformat()} "
-        f"({(milestone.target_date - today).days} days from today)",
+        f"Milestone: {milestone.name}; target date {milestone.target_date.isoformat()}",
         f"Progress: {len(done)} of {len(counted)} done",
-    ]
+        "",
+        "Counted by Acta:",
+    ] + pace.facts_lines(facts)
     fc = (burndown or {}).get("forecast") or {}
     if fc.get("state") == "ready":
         lines.append(
             f"Forecast from recent pace: {fc.get('chance')}% chance to make the date; "
             f"median finish {fc['p50'].isoformat() if fc.get('p50') else 'never at this pace'}; "
-            f"closing about {fc.get('per_day')} a day"
-            + (f", new work arriving about {fc['arrive_per_day']} a day" if fc.get("arrive_per_day") else ""),
+            f"likely latest finish {fc['p85'].isoformat() if fc.get('p85') else 'never at this pace'}",
         )
     if milestone.description:
         lines += ["", "Goal:", _clip(milestone.description, 800)]
@@ -459,22 +482,25 @@ def prepare_milestone_tldr(
         lines += ["", "Open work:"] + [_task_line(t, today) for t in open_work[:MAX_ROWS]]
         if len(open_work) > MAX_ROWS:
             lines.append(f"… and {len(open_work) - MAX_ROWS} more open")
-    slowdown_rule = (
-        "1-2 sentences naming what concretely slows it: blocked or idle tasks, late tasks, unassigned "
-        "work, scope growing faster than it closes"
-        if level in ("risk", "watch")
-        else "empty string"
-    )
-    prompt = MILESTONE_INSTRUCTIONS.format(slowdown_rule=slowdown_rule) + "\n\n" + "\n".join(lines)
+    prompt = MILESTONE_INSTRUCTIONS + "\n\n" + "\n".join(lines)
     messages = _messages(prompt, user)
+    text_job = _text_job(messages, max_chars=900, think=True)
+    shown = {
+        name: facts[name]
+        for name in (
+            "open",
+            "times_faster",
+            "weeks_at_pace",
+            "weeks_left",
+            "blocked",
+            "unassigned",
+            "overloaded",
+        )
+    }
 
     def job() -> dict:
-        """Ask for the summary and keep only its two strings."""
-        answer = client.parse_json(client.complete(messages, think=False))
-        tldr = str(answer.get("tldr") or "").strip()[:600]
-        if not tldr:
-            raise client.AIUnavailable("milestone summary came back empty")
-        return {"tldr": tldr, "slowdown": str(answer.get("slowdown") or "").strip()[:400]}
+        """Ask for the advice and keep it with the numbers it was based on."""
+        return {"tldr": text_job(), "facts": shown}
 
     return Prepared(runner.key_for("milestone", messages), job)
 

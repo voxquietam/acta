@@ -9404,3 +9404,31 @@ msgstr[3] "%(counter)s задач за період, згруповано за �
 
 msgid "Updated just now"
 msgstr "Оновлено щойно"
+
+msgid "Counted by Acta from the tasks, not by AI."
+msgstr "Пораховано Acta із задач, не ШІ."
+
+#, python-format
+msgid "Needs %(x)s× the current pace"
+msgstr "Треба в %(x)s раза швидше"
+
+msgid "Current pace makes the date"
+msgstr "Поточний темп встигає"
+
+msgid "Nothing closed in 4 weeks"
+msgstr "За 4 тижні нічого не закрито"
+
+#, python-format
+msgid "%(w)s wk of work at this pace · %(left)s wk left"
+msgstr "%(w)s тиж. роботи в цьому темпі · лишилось %(left)s тиж."
+
+#, python-format
+msgid "%(counter)s without an assignee"
+msgid_plural "%(counter)s without an assignee"
+msgstr[0] "%(counter)s без виконавця"
+msgstr[1] "%(counter)s без виконавця"
+msgstr[2] "%(counter)s без виконавця"
+msgstr[3] "%(counter)s без виконавця"
+
+msgid "Overloaded:"
+msgstr "Перевантажені:"

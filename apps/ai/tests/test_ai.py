@@ -481,11 +481,13 @@ class TestMilestone:
         client.force_login(user)
         page = client.get(f"/milestones/{milestone.pk}/").content.decode()
         assert f"/milestones/{milestone.pk}/ai/" in page
-        reply = json.dumps({"tldr": "One task left.", "slowdown": "Nobody owns it."})
-        with answer(reply), mock.patch.object(features, "milestone_risk", return_value="risk"):
+        reply = "- **Status:** One task left.\n- **Do:** give it an owner."
+        with answer(reply) as call, mock.patch.object(features, "milestone_risk", return_value="risk"):
             body = client.get(f"/milestones/{milestone.pk}/ai/").content.decode()
-        assert "One task left." in body
-        assert "Nobody owns it." in body
+        prompt = json.loads(call.call_args.args[0].data)["messages"][1]["content"]
+        assert "Counted by Acta:" in prompt and "unassigned open tasks: 1" in prompt
+        assert "<strong>Status:</strong> One task left." in body
+        assert "1 without an assignee" in body
         assert "At risk" in body
 
 

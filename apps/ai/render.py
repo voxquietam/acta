@@ -43,6 +43,9 @@ TASK_KEY = re.compile(r"(?<![\w/-])([A-Z][A-Z0-9]{0,11}-\d{1,6})(?![\w-])")
 
 _TAG_OR_TEXT = re.compile(r"(<[^>]+>)")
 
+#: A code span holding nothing but a task key: models put keys in backticks.
+_CODE_KEY = re.compile(r"<code>([A-Z][A-Z0-9]{0,11}-\d{1,6})</code>")
+
 _BULLET = re.compile(r"^\s*(?:[-*•–]|\d+[.)])\s+")
 
 
@@ -132,6 +135,7 @@ def _link_keys(html: str, link: Callable[[str], str | None]) -> str:
     Returns:
         The HTML with known keys linked.
     """
+    html = _CODE_KEY.sub(lambda match: _anchor(match.group(1), link, code=True), html)
     out = []
     in_code = False
     for part in _TAG_OR_TEXT.split(html):
@@ -148,17 +152,18 @@ def _link_keys(html: str, link: Callable[[str], str | None]) -> str:
     return "".join(out)
 
 
-def _anchor(key: str, link: Callable[[str], str | None]) -> str:
+def _anchor(key: str, link: Callable[[str], str | None], *, code: bool = False) -> str:
     """Return a link for ``key``, or the key itself when it has no URL.
 
     Args:
         key: A task key.
         link: Maps a key to a URL or ``None``.
+        code: The key came as a code span; an unknown one stays one.
 
     Returns:
         HTML for the key.
     """
     url = link(key)
     if not url:
-        return key
+        return f"<code>{key}</code>" if code else key
     return f'<a class="acta-task-mention" href="{escape(url)}">{key}</a>'

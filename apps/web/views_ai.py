@@ -418,6 +418,7 @@ def milestone_ai_fragment(request, pk):
             {
                 "tldr": value.get("tldr", ""),
                 "slowdown": value.get("slowdown", "") if level in ("risk", "watch") else "",
+                "facts": value.get("facts") or {},
                 "level": level,
             },
         )

@@ -23,14 +23,19 @@ class TestRender:
         assert "<script" not in html and "<a" not in html and "<img" not in html
         assert "click" in html
 
-    def test_keys_are_linked_only_where_allowed_and_not_in_code(self):
+    def test_keys_are_linked_only_where_allowed_and_not_inside_code(self):
         html = render.render(
-            "See EDBO-12 and HRW-3, not `EDBO-12`.",
+            "See EDBO-12 and HRW-3, not `run(EDBO-12)`.",
             link={"EDBO-12": "/w/x/EDBO/12/"}.get,
         )
         assert html.count('href="/w/x/EDBO/12/"') == 1
         assert "HRW-3" in html and 'href="/w/x/HRW' not in html
-        assert "<code>EDBO-12</code>" in html
+        assert "<code>run(EDBO-12)</code>" in html
+
+    def test_a_key_alone_in_backticks_is_a_link_when_known(self):
+        html = render.render("Unblock `EDBO-12` and `HRW-3`.", link={"EDBO-12": "/w/x/EDBO/12/"}.get)
+        assert '<a class="acta-task-mention" href="/w/x/EDBO/12/">EDBO-12</a>' in html
+        assert "<code>HRW-3</code>" in html
 
     def test_inline_keeps_only_inline_tags(self):
         html = render.render("- a **b** `c`\n\nnext", inline=True)
