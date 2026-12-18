@@ -8891,3 +8891,15 @@ msgstr "На цьому сервері не налаштовано чат-мод
 #: templates/web/workspaces/_settings_ai.html
 msgid "The model did not answer a moment ago. Acta stops asking for a couple of minutes, then tries again."
 msgstr "Модель щойно не відповіла. Acta кілька хвилин не звертатиметься до неї, потім спробує знову."
+
+#: apps/accounts/models.py
+msgid "Same as the task"
+msgstr "Як написано в задачі"
+
+#: templates/accounts/settings.html
+msgid "AI answer language"
+msgstr "Мова відповідей ШІ"
+
+#: templates/accounts/settings.html
+msgid "TL;DR, discussion summaries and suggestions. By default they follow the language the task is written in."
+msgstr "Коротко, підсумки обговорень і підказки. За замовчуванням — тією мовою, якою написана задача."
