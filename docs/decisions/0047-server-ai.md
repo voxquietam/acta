@@ -107,6 +107,31 @@ the filter form so a dock change keeps them, are named in words on the
 AI banner, and are dropped by its ✕ or the dock's Clear. A filter the
 person cannot see never stays on silently.
 
+### Insights: only what reading the text can tell
+
+Nine cards follow one rule: the model is asked only what plain code
+cannot compute, i.e. what text means; anything countable stays code and
+the model's picks are validated against real ids (`apps/ai/insights.py`,
+`apps/web/views_ai_insights.py`).
+
+- Dashboard: *hidden links* (embeddings pick close pairs of open tasks
+  in different projects that are not linked yet; the model keeps the
+  real ones as same work / affects / related), *what the work was about*
+  (the model names 3-5 themes for the range's tasks; counts and shares
+  are computed from the keys it returned), *goal vs actual work* (each
+  open milestone's description against its tasks and logged commits).
+- My Work: *before you start* (gaps to ask about and split suggestions
+  for the reader's next to-do/ready tasks) and, on the task page, *how
+  was similar work done before* (on demand, from the closest finished
+  tasks and their comments).
+- Inbox: *urgent by the wording* (unread notifications), *probably for
+  you* (recent questions nobody tagged the reader in; code prefilters
+  by "?", author and mentions, the model judges the area) and *agreed in
+  comments, missing from the task*.
+
+Cards load when scrolled into view, go through the same runner, cache
+and switches as everything else, and remove themselves when empty.
+
 ## Consequences
 
 - Deploy needs migrations `workspaces.0012` and `accounts.0011` and, to turn it on, one line in
