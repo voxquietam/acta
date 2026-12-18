@@ -3,9 +3,11 @@
 Acta ships a [Model Context Protocol](https://modelcontextprotocol.io/)
 server so AI clients (Claude Desktop, Cursor, Cline, any MCP-aware
 tool) can read **and** write everything the authenticated Acta user
-can do in the web UI — list / create / update / archive / delete
-tasks, post comments, manage labels, query the activity log for
-analytics.
+can do in the web UI — find, create and change tasks, post comments,
+manage milestones, projects and labels — and ask what Acta concludes
+from it: what to do next, how a project is doing, what changed this
+week. It also hands the client its working rules and a few ready-made
+workflows (stand-up, start a task, plan from a spec).
 
 There are two transports — pick the one that matches your situation.
 
@@ -133,7 +135,7 @@ grant for; if that is the wrong one, press **Not you?** to sign out and
 come straight back to the same consent screen, where you can sign in as
 the other account and approve.
 
-Afterwards, `acta_ping` on the new connector reports the `user` it
+Afterwards, `acta_context` on the new connector reports the user (`you`) it
 authenticated as — worth a glance the first time.
 
 ### Troubleshooting
@@ -300,65 +302,116 @@ Cursor stores its MCP config in **Settings → Tools & MCP**.
 
 ## Tools
 
-| Tool                                       | Purpose                                                    |
-|--------------------------------------------|------------------------------------------------------------|
-| **read**                                                                                                |
-| `acta_ping`                                | Who am I? Returns the authenticated username + version.    |
-| `acta_workspaces_list`                     | List workspaces the user can see.                          |
-| `acta_projects_list`                       | List projects (filter: workspace, archived).               |
-| `acta_tasks_list`                          | List tasks with filters (status, priority, assignee, etc.) |
-| `acta_task_get`                            | Full payload for one task — meta + subtasks + comments + activity + links. |
-| `acta_tasks_find_similar`                  | Tasks that already say something close to this text — by meaning, across languages. Call it before creating. |
-| `acta_activity_list`                       | Flat activity events with filters (workspace, project, task, type, actor, time range). |
-| `acta_comments_list`                       | Flat comments with filters (workspace, project, task, author, search). |
-| `acta_labels_list`                         | List labels.                                               |
-| **write**                                                                                               |
-| `acta_task_create`                         | Create one task. Validation matches the web UI.            |
-| `acta_task_update`                         | PATCH one task (partial; pass `null` to clear). Includes `parent_slug` — re-parent an existing task, or `null` to promote it. |
-| `acta_task_archive`                        | Soft-delete (set `archived_at`).                           |
-| `acta_task_link`                           | Link two tasks (`blocks` / `blocked_by` / `related`).      |
-| `acta_task_unlink`                         | Remove a link between two tasks.                           |
-| `acta_task_delete`                         | Hard-delete (irreversible — prefer archive).               |
-| `acta_comment_create`                      | Post a Markdown comment.                                   |
-| `acta_label_create` / `_update` / `_delete`| Label CRUD.                                                |
-| `acta_tasks_bulk_create`                   | Create N tasks atomically (any failure rolls back).        |
-| `acta_tasks_bulk_update`                   | Update N tasks atomically — same per-item shape, so a whole family can be re-parented in one call. |
-| `acta_tasks_bulk_archive`                  | Archive N tasks atomically.                                |
-| `acta_tasks_bulk_delete`                   | Delete N tasks atomically.                                 |
+Twelve tools, grouped by object and outcome rather than one per web
+button (MCP 2.0, ADR 0044). The whole catalogue is about 3 thousand
+tokens; the first one was 43 tools and about 11 thousand, paid in every
+chat for every Acta server connected. Read tools carry
+`readOnlyHint: true`, so clients can run them without asking each time.
+
+| Tool | What it does |
+|------|--------------|
+| **read** | |
+| `acta_context` | Who am I, the server version, every workspace with its projects (prefix, name, first line of the description, lead). With `workspace`: also members (`is_you`), labels, label groups, open milestones. |
+| `acta_get` | One object in full by `ref`: a task key (`ACTA-128`), a project prefix (`ACTA`), `milestone:12`, or an Acta URL of any of them. A task brings description, subtasks, links, comments, epic progress and the last `activity_limit` events (default 20). |
+| `acta_search` | `entity` = `tasks` (default), `comments` or `milestones`, with filters (`project`, `workspace`, `status`, `assignee`, `epic`, `milestone`, `label`, `q`, `since`, ...). `similar_to=<text or key>` runs the duplicate check instead. |
+| `acta_activity` | The audit log with filters, including `via=mcp` for changes made by agents. `summary=true` returns a digest: counts by type, person and surface, plus the tasks created, completed, moved and discussed in the window (default the last 7 days). |
+| `acta_focus` | Someone's open work ranked the way My Work ranks it, with the reasons, plus what is free to pick up next, milestones at risk and housekeeping counts. |
+| `acta_project_health` | Open work by status (overdue, unassigned, unsized), cycle and lead time, weekly throughput, time per status, WIP, reopen rate, the latest status post, and the Monte Carlo forecast of each open milestone. |
+| **write** | |
+| `acta_task_save` | Create a task (no `slug`) or change one (with `slug`; `null` clears). The same call can add and remove links (`link`, `unlink`), set the milestone, archive or restore, and post a `comment`, all in one transaction. `kind` converts between task and epic and is a dry run until `confirm=true`. |
+| `acta_tasks_bulk` | `action` = `create` / `update` (items shaped like `acta_task_save`), `archive`, `delete`, `set_milestone` (by `slugs`). All or nothing. `delete` is a dry run until `confirm=true`. |
+| `acta_comment` | `action` = `create` / `update` / `delete`. |
+| `acta_milestone` | `action` = `create` / `update` / `close` / `reopen` / `delete`. |
+| `acta_project` | `action` = `create` / `update` / `post_update` (a status post with health). |
+| `acta_label` | `action` = `create` / `update` / `delete` / `create_group`. |
+
+A multi-action tool refuses a field the chosen action does not read
+(`acta_comment action=delete body=...`) instead of ignoring it, for the
+same reason every schema refuses unknown arguments: a caller cannot tell
+a silently dropped field from one that took effect.
+
+### The first catalogue
+
+The tools of the first catalogue (`acta_ping`, `acta_tasks_list`,
+`acta_task_create`, `acta_task_update`, `acta_tasks_find_similar`, and
+the rest) are no longer listed, so a model never sees them, but they
+still answer when called by name. A script or a saved client config that
+uses them keeps working; move it to the new names, as the old ones will
+be removed in a later release. Field names in the new catalogue are
+shorter: `assignee` for `assignee_username`, `parent`/`epic` for
+`parent_slug`/`epic_slug`, `labels` for `label_names`, `milestone` for
+`milestone_id`.
+
+### Server instructions
+
+The `initialize` answer carries `instructions`: what Acta is, how keys
+look, and the working rules (start with `acta_context`, check
+`similar_to` before creating, fill size, owner and priority and ask
+rather than guess, archive rather than delete, explain a change in a
+comment). Claude Code, Claude Desktop and Cursor keep them in context
+for the session. They replace the long per-tool descriptions of the
+first catalogue and most of what the personal `acta-task-flow` skill had
+to say.
+
+### Prompts
+
+Workflows the user can start by name. In Claude Code they are slash
+commands (`/mcp__acta__standup`; with two servers connected, the server
+name tells them apart), in Claude Desktop they are in the prompt picker.
+
+| Prompt | Arguments | What it does |
+|--------|-----------|--------------|
+| `standup` | `workspace`? | Done / next / blocked from your own activity and `acta_focus`. Changes nothing. |
+| `start-task` | `task` | Loads the task (embedded in the prompt), takes it into progress, finds the code, proposes a plan and posts it after you agree. |
+| `finish-task` | `task` | Summarises the session's work and moves the task to review or done after you agree. |
+| `plan-from-spec` | `project`, `spec`? | Breaks a spec into an epic and sized, owned tasks, checks duplicates, shows the plan, then creates it in one bulk call. |
+| `triage` | `project` | Lists work missing an owner, size or priority, proposes values, applies them after you confirm. |
+| `weekly-update` | `project` | Drafts the project's status post from the week's digest and health numbers; posts it after you approve. |
+
+The prompts only hand instructions to the user's own model. Acta runs no
+language model to answer them, so they cost the server nothing and work
+the same with any client.
 
 ### Not filing the same task twice
 
-`acta_tasks_find_similar` ranks tasks by meaning rather than by
+`acta_search similar_to=<text>` ranks tasks by meaning rather than by
 substring, which is the only way to notice that "аудит сегментации
 сети" and *Network segmentation audit* are the same job — Acta's boards
-mix Ukrainian, Russian and English freely. `acta_task_create` and
-`acta_tasks_bulk_create` both ask clients to check it first and to
+mix Ukrainian, Russian and English freely — and also by the rare words
+of the text, which catches a long title the embedding averages away.
+The server instructions ask clients to run it before creating and to
 update, link or nest the existing task instead of adding a second copy.
 
-It is a suggestion, not a gate: the create tools never refuse on a near
-match. The score is a ranking between 0 and 1, and a true match has been
+It is a suggestion, not a gate: creating never refuses on a near match.
+The score is a ranking between 0 and 1, and a true match has been
 measured anywhere from 0.55 to 0.88 — read the titles and decide.
 
-The feature needs `ACTA_EMBEDDING_URL` (see `docs/operations.md`). Where
-it is not configured the tool answers with an empty list and a `note`
-saying so, rather than letting a client conclude the board is empty.
+The meaning half needs `ACTA_EMBEDDING_URL`, an Ollama host or any
+OpenAI-compatible embeddings endpoint (see `docs/operations.md`). Where
+it is not configured the answer carries a `note` saying so, rather than
+letting a client conclude the board has no duplicates.
 
 ### Saying "me"
 
-Anywhere a tool takes a username — `assignee_username`,
-`lead_username`, `member_usernames` — the literal string `me` resolves
-to the authenticated user, matching the `assignee: "me"` filter the
-read tools already accept. `acta_workspace_members_list` also flags the
-caller's own row with `is_you: true`.
+Anywhere a tool takes a username — `assignee`, `lead`, `members`,
+`owner`, `actor`, `username` — the literal string `me` resolves to the
+authenticated user. `acta_context workspace=...` also flags the
+caller's own member row with `is_you: true`.
 
 Both exist so a client never has to guess who "me" is. Before they did,
 a client asked to file an issue "on me" had nothing to resolve against
 and picked the first name on the roster — the workspace owner.
 
-Every write tool emits the same activity-log events the web UI emits,
-with `actor = the authenticated user`. The web's SSE stream picks
-MCP-driven changes up automatically — open the page in a browser and
-ask Claude to add a comment; the comment appears live.
+### What the log records
+
+Every write emits the same activity-log events the web UI emits, with
+`actor = the authenticated user`. The row also records `via = "mcp"`
+and `client`, the name of the API token the call came with — for a
+Claude Desktop connector, the name the connector registered with. The
+activity feed shows those rows with a small robot badge and the client
+name, and `acta_activity via=mcp` lists them. The web's SSE stream
+picks MCP-driven changes up automatically — open the page in a browser
+and ask Claude to add a comment; the comment appears live.
 
 
 ## Security
@@ -452,7 +505,7 @@ A working server returns `{"jsonrpc": "2.0", "id": 1, "result": {"serverInfo": {
 stdio — pipe a JSON-RPC request into `mcp_serve`:
 
 ```bash
-echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"cli","version":"1"}}}' \
+echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"cli","version":"1"}}}' \
   | docker compose exec -T -e ACTA_API_TOKEN=$TOKEN web \
   python manage.py mcp_serve
 ```

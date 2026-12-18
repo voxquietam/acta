@@ -23,8 +23,31 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   when the event changes. The same dialog gives a calendar link that
   shows the calls you log in Acta in any calendar app. See ADR 0043.
 
+- **MCP 2.0.** The MCP server lists 12 tools instead of 43, about a
+  quarter of the tokens, grouped by object: `acta_context`, `acta_get`
+  (by key or URL), `acta_search` (with the duplicate check),
+  `acta_task_save` (create or change a task with its links, milestone and
+  a comment in one call), `acta_tasks_bulk`, and one tool each for
+  comments, milestones, projects and labels. New read tools give agents
+  what Acta already knows: `acta_focus` (the My Work ranking with
+  reasons), `acta_project_health` (flow metrics, bottlenecks, milestone
+  forecasts) and `acta_activity summary=true` (what was created,
+  finished, moved and discussed). The server now sends working rules as
+  instructions, offers prompts (`standup`, `start-task`, `finish-task`,
+  `plan-from-spec`, `triage`, `weekly-update`), marks read tools
+  read-only, and negotiates protocol versions up to 2025-11-25. Old tool
+  names still answer but are no longer listed. See ADR 0044 and
+  `docs/mcp.md`.
+- **Agent changes are marked in the activity log.** Changes made through
+  MCP record `via = mcp` and the client's name, show a small badge in the
+  feed, and can be listed with `acta_activity via=mcp`.
+
 ### Upgrade notes
 
+- Migration `activity.0007` (two columns with defaults; fast).
+- MCP clients pick up the new tool list on reconnect. Skills or saved
+  prompts that name old tools (`acta_task_create`, `acta_tasks_list`, ...)
+  keep working, but should move to the new names.
 - Migration `meetings.0002`. `make deploy` runs `setup_scheduled_jobs`,
   which adds the `sync calendar feeds` schedule.
 
