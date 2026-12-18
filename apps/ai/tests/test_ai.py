@@ -323,8 +323,8 @@ class TestLanguage:
         with mock.patch.object(client, "complete", return_value="ok") as complete:
             features.prepare_task_tldr(task).job()
         system = complete.call_args.args[0][0]["content"]
-        assert "language the material itself is written in" in system
-        assert "Only when that material has no prose of its own, answer in English" in system
+        assert "Answer in Ukrainian or English only" in system
+        assert "has no prose of its own, answer in English" in system
 
     @ON
     def test_a_pinned_language_wins(self, setup):
@@ -348,12 +348,12 @@ class TestLanguage:
         _, _, user = setup
         client.force_login(user)
         assert "AI answer language" in client.get("/accounts/settings/").content.decode()
+        client.post("/accounts/settings/", {"ai_language": "en"})
+        user.refresh_from_db()
+        assert user.ai_language == "en"
         client.post("/accounts/settings/", {"ai_language": "ru"})
         user.refresh_from_db()
-        assert user.ai_language == "ru"
-        client.post("/accounts/settings/", {"ai_language": "xx"})
-        user.refresh_from_db()
-        assert user.ai_language == "ru"
+        assert user.ai_language == "en"
         client.post("/accounts/settings/", {"ai_language": ""})
         user.refresh_from_db()
         assert user.ai_language == ""

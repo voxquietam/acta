@@ -46,7 +46,6 @@ class User(AbstractUser):
         ("", _("Same as the task")),
         ("uk", "Українська"),
         ("en", "English"),
-        ("ru", "Русский"),
     ]
     ai_language = models.CharField(
         max_length=8,

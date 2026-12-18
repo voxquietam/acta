@@ -51,7 +51,6 @@ STALE_DAYS = 7
 
 LANGUAGE_NAMES = {
     "uk": "Ukrainian",
-    "ru": "Russian",
     "en": "English",
 }
 
@@ -96,9 +95,10 @@ def language_rule(user=None) -> str:
     if pinned:
         return f"Always answer in {pinned}, whatever language the material is in."
     return (
-        "Answer in the language the material itself is written in: the task's or milestone's title, "
-        "description and comments, or the words of a search request. Only when that material has no "
-        f"prose of its own, answer in {language_name()}."
+        "Answer in Ukrainian or English only: in whichever of the two the material itself is written "
+        "in (the task's or milestone's title, description and comments, or the words of a search "
+        f"request). When the material is in another language or has no prose of its own, answer in "
+        f"{language_name()}."
     )
 
 

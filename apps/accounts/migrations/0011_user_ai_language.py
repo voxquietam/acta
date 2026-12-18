@@ -13,6 +13,6 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name='user',
             name='ai_language',
-            field=models.CharField(blank=True, choices=[('', 'Same as the task'), ('uk', 'Українська'), ('en', 'English'), ('ru', 'Русский')], default='', help_text='Language the AI extras answer this user in. Empty means the language the task itself is written in', max_length=8),
+            field=models.CharField(blank=True, choices=[('', 'Same as the task'), ('uk', 'Українська'), ('en', 'English')], default='', help_text='Language the AI extras answer this user in. Empty means the language the task itself is written in', max_length=8),
         ),
     ]
