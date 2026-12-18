@@ -561,3 +561,15 @@ class TestSettings:
         client.force_login(user)
         body = client.get(f"/workspaces/{workspace.slug}/settings/").content.decode()
         assert 'id="workspace-ai"' in body
+
+
+class TestTrim:
+    def test_keeps_whole_sentences(self):
+        text = "First point is short. Second one runs on and on past the cap"
+        assert features.trim_to_sentence(text, 40) == "First point is short."
+
+    def test_cuts_at_a_word_when_no_sentence_fits(self):
+        assert features.trim_to_sentence("one two three four five", 12) == "one two…"
+
+    def test_leaves_short_text_alone(self):
+        assert features.trim_to_sentence("  Short.\n", 100) == "Short."

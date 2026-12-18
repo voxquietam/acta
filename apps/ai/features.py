@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import datetime
+import re
 from typing import Any, Callable
 
 from django.contrib.auth import get_user_model
@@ -131,9 +132,33 @@ def _text_job(messages: list[dict], *, max_chars: int = 700) -> Callable[[], str
 
     def job() -> str:
         """Call the model and return its cleaned, capped answer."""
-        return client.complete(messages)[:max_chars].strip()
+        return trim_to_sentence(client.complete(messages), max_chars)
 
     return job
+
+
+def trim_to_sentence(text: str, max_chars: int) -> str:
+    """Cap ``text`` at ``max_chars`` without cutting a sentence in half.
+
+    Models overrun a length limit now and then; a TL;DR ending in
+    "filter ex" reads as broken. Keep whole sentences that fit, and only
+    when not even the first one does, cut at a word with an ellipsis.
+
+    Args:
+        text: The model's answer.
+        max_chars: Hard cap.
+
+    Returns:
+        The trimmed text.
+    """
+    text = " ".join((text or "").split())
+    if len(text) <= max_chars:
+        return text
+    head = text[:max_chars]
+    ends = [m.end() for m in re.finditer(r"[.!?…](?=\s|$)", head)]
+    if ends and ends[-1] >= max_chars // 3:
+        return head[: ends[-1]].strip()
+    return head.rsplit(" ", 1)[0].rstrip(" ,;:—-") + "…"
 
 
 def _clip(text: str, limit: int) -> str:
@@ -208,7 +233,7 @@ def _comment_lines(comments: list) -> list[str]:
 
 
 TLDR_INSTRUCTIONS = (
-    "Write a TL;DR of this {what} in 2-3 short sentences: where it stands now, what blocks it "
+    "Write a TL;DR of this {what} in 2-3 short sentences, 60 words at most: where it stands now, what blocks it "
     "or is the risk (only if the data shows one), and what the next step is. Plain text, no "
     "lists, no headings, no markdown, no task keys unless needed to name a blocker."
 )
