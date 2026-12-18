@@ -29,7 +29,7 @@ the new range's data; Chart.js / Lucide are loaded once by the outer page.
   </div>
 
   {# ===== AI insights (ADR 0047): only what reading the text can tell ===== #}
-  {% if active_workspace|ai_on %}
+  {% if active_workspace|ai_on and request.user|ai_wants:"dashboard" %}
   <div class="grid gap-3 grid-cols-1 lg:grid-cols-[repeat(auto-fit,minmax(20rem,1fr))] [&:not(:has(*))]:hidden" style="margin-bottom: 12px;">{% url 'web:ai_dashboard_themes' as themes_url %}{% with url=themes_url|add:"?days="|add:dash_range %}{% include "web/ai/insights/_shell.html" %}{% endwith %}{% url 'web:ai_dashboard_links' as url %}{% include "web/ai/insights/_shell.html" %}{% url 'web:ai_dashboard_drift' as url %}{% include "web/ai/insights/_shell.html" %}</div>
   {% endif %}
 

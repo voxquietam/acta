@@ -4,7 +4,7 @@
 answer replaces the button with a brief from similar finished tasks, or
 with a short "nothing similar" line.
 {% endcomment %}
-{% if task.project.workspace|ai_on and task.kind == "task" and task.status != "done" and task.status != "cancelled" %}
+{% if task.project.workspace|ai_on and request.user|ai_wants:"prep" and task.kind == "task" and task.status != "done" and task.status != "cancelled" %}
 <button type="button"
         hx-get="{% url 'web:task_ai_prep' slug_prefix=task.project.slug_prefix number=task.number %}"
         hx-target="this"

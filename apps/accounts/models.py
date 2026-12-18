@@ -54,6 +54,11 @@ class User(AbstractUser):
         choices=AI_LANGUAGE_CHOICES,
         help_text="Language the AI extras answer this user in. Empty means the language the task itself is written in",
     )
+    ai_off = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Keys of the AI features this user switched off for themself (apps.ai.switch.FEATURES)",
+    )
     favourite_projects = models.ManyToManyField(
         "projects.Project",
         blank=True,

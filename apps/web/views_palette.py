@@ -162,7 +162,12 @@ def palette_search(request):
     # request rather than a title fragment, and only while AI is on — the
     # item hands the words to All Tasks, which turns them into filters.
     ai_items = []
-    if workspace and len(q.split()) >= 2 and ai_switch.enabled_for(workspace):
+    if (
+        workspace
+        and len(q.split()) >= 2
+        and ai_switch.enabled_for(workspace)
+        and ai_switch.feature_on(request.user, "search")
+    ):
         ai_items.append(
             {
                 "icon_html": _lucide("sparkles", "w-4 h-4"),

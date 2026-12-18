@@ -65,6 +65,17 @@ FAILURE_TEXT = {
     "unfinished": _lazy("The AI ran out of room before it finished."),
 }
 
+#: The user-facing feature (``switch.FEATURES``) each prompt kind belongs to.
+FEATURE_OF_KIND = {
+    "links": "dashboard",
+    "themes": "dashboard",
+    "drift": "dashboard",
+    "start": "before_start",
+    "urgent": "inbox",
+    "questions": "inbox",
+    "decisions": "inbox",
+}
+
 #: Failure reasons a "try again" can help with.
 RETRYABLE = {
     "timeout",
@@ -155,7 +166,7 @@ def _answer(
     Returns:
         The HTTP response.
     """
-    if not switch.allowed_for(workspace):
+    if not switch.allowed_for(workspace) or not switch.feature_on(request.user, FEATURE_OF_KIND.get(kind, kind)):
         return _empty()
     params = request.GET.copy()
     if not switch.enabled_for(workspace):
@@ -425,7 +436,7 @@ def ai_search(request):
             "text_url": f"{base}?{urlencode({'q': query})}" if query else base,
         },
     )
-    if not query or workspace is None or not switch.enabled_for(workspace):
+    if not query or not switch.enabled_for(workspace) or not switch.feature_on(request.user, "search"):
         return fallback
 
     def ready(value):

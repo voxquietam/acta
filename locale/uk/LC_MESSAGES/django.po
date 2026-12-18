@@ -9159,3 +9159,57 @@ msgstr "Останнім часом активних обговорень у в�
 
 msgid "Every decision from the comments is already in its task."
 msgstr "Усі рішення з коментарів уже є в задачах."
+
+msgid "AI features"
+msgstr "Функції ШІ"
+
+msgid "Turn off what you don't need. This changes only what you see."
+msgstr "Вимкніть те, що вам не потрібно. Це змінює лише те, що бачите ви."
+
+msgid "A short summary at the top of long tasks and epics."
+msgstr "Короткий підсумок угорі довгих задач та епіків."
+
+msgid "Discussion summary"
+msgstr "Підсумок обговорення"
+
+msgid "What was decided in a long comment thread."
+msgstr "Що вирішили в довгому обговоренні."
+
+msgid "Milestone summary and risk"
+msgstr "Підсумок і ризик майлстоуна"
+
+msgid "A short summary of an open milestone and, when it is at risk, what slows it."
+msgstr "Короткий підсумок відкритого майлстоуна, а якщо він під ризиком — що його гальмує."
+
+msgid "Suggestions when creating a task"
+msgstr "Підказки під час створення задачі"
+
+msgid "Where the new task probably belongs and why the look-alikes look alike."
+msgstr "Куди, ймовірно, належить нова задача і чим схожі на неї задачі."
+
+msgid "Search in plain words"
+msgstr "Пошук звичайними словами"
+
+msgid "\"Find with AI\" in the command palette turns a request into filters."
+msgstr "«Знайти з ШІ» в палітрі команд перетворює запит на фільтри."
+
+msgid "Dashboard cards"
+msgstr "Картки на дашборді"
+
+msgid "Hidden links between projects, what the work was about, goal vs actual work."
+msgstr "Приховані зв'язки між проєктами, про що була робота, мета й фактична робота."
+
+msgid "Questions to settle and splits for your next tasks in My Work."
+msgstr "Що уточнити та як поділити ваші наступні задачі в «Моїй роботі»."
+
+msgid "How similar work was done before"
+msgstr "Як схожу роботу робили раніше"
+
+msgid "A brief from similar finished tasks, on a task's page."
+msgstr "Довідка зі схожих завершених задач на сторінці задачі."
+
+msgid "Inbox cards"
+msgstr "Картки у вхідних"
+
+msgid "Urgent by the wording, questions probably for you, decisions missing from tasks."
+msgstr "Термінове за формулюванням, питання, ймовірно, до вас, рішення, яких немає в задачах."

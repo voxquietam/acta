@@ -132,6 +132,35 @@ Card / header / label / button styling matches ``web/workspaces/settings.html``.
               </select>
             </form>
           </div>
+
+          {% comment %}
+          Per-person AI switches (ADR 0047): each feature can be hidden for
+          this user alone. The workspace switch and the server still win —
+          a feature turned on here shows only where AI is on at all. Saved
+          on every change, without a reload.
+          {% endcomment %}
+          <div class="py-3">
+            <div class="text-sm text-foreground">{% trans "AI features" %}</div>
+            <div class="text-[11px] text-placeholder-foreground">{% trans "Turn off what you don't need. This changes only what you see." %}</div>
+            <form method="post" action="{% url 'accounts:settings' %}"
+                  hx-post="{% url 'accounts:settings' %}"
+                  hx-trigger="change"
+                  hx-swap="none"
+                  class="mt-2 space-y-1">
+              {% csrf_token %}
+              <input type="hidden" name="ai_features_form" value="1">
+              {% for feature in ai_features %}
+              <label class="flex items-center gap-3 py-1 cursor-pointer">
+                <span class="flex-1 min-w-0">
+                  <span class="block text-xs text-muted-foreground">{{ feature.label }}</span>
+                  <span class="block text-[11px] text-placeholder-foreground leading-tight">{{ feature.hint }}</span>
+                </span>
+                <input type="checkbox" name="ai_feature" value="{{ feature.key }}" {% if feature.on %}checked{% endif %} class="peer sr-only">
+                <span class="relative shrink-0 w-7 h-4 rounded-full bg-muted border border-border-strong transition-colors peer-checked:bg-brand-500/25 peer-checked:border-brand-500 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-3 after:h-3 after:rounded-full after:bg-muted-foreground after:transition-transform peer-checked:after:translate-x-3 peer-checked:after:bg-brand-500"></span>
+              </label>
+              {% endfor %}
+            </form>
+          </div>
           {% endif %}
 
           <div class="flex items-center justify-between gap-3 py-3">

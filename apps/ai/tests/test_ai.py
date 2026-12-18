@@ -647,6 +647,55 @@ class TestSettings:
         assert 'id="workspace-ai"' in body
 
 
+@pytest.mark.django_db
+class TestPersonalSwitches:
+    @ON
+    def test_saved_from_account_settings(self, client, setup):
+        _, _, user = setup
+        client.force_login(user)
+        body = client.get("/accounts/settings/").content.decode()
+        assert body.count('name="ai_feature"') == len(switch.FEATURES)
+        kept = [key for key, _label, _hint in switch.FEATURES if key not in {"tldr", "inbox"}]
+        client.post("/accounts/settings/", {"ai_features_form": "1", "ai_feature": kept})
+        user.refresh_from_db()
+        assert user.ai_off == ["inbox", "tldr"]
+        client.post("/accounts/settings/", {"ai_features_form": "1", "ai_feature": kept + ["tldr", "bogus"]})
+        user.refresh_from_db()
+        assert user.ai_off == ["inbox"]
+
+    def test_hidden_without_a_model(self, client, setup):
+        _, _, user = setup
+        client.force_login(user)
+        assert 'name="ai_feature"' not in client.get("/accounts/settings/").content.decode()
+
+    @ON
+    def test_a_switched_off_feature_is_gone_for_that_user_only(self, client, setup):
+        _, project, user = setup
+        task = TaskFactory(project=project, description=LONG)
+        page = f"/projects/{project.slug_prefix}/{task.number}/"
+        client.force_login(user)
+        assert "/ai/tldr/" in client.get(page).content.decode()
+        user.ai_off = ["tldr", "search"]
+        user.save()
+        assert "/ai/tldr/" not in client.get(page).content.decode()
+        with mock.patch("urllib.request.urlopen") as call:
+            assert client.get(f"{page}ai/tldr/").content == b""
+        call.assert_not_called()
+        data = client.get("/palette/search/", {"q": "stuck tasks of katya"}).json()
+        assert "ai" not in [s["kind"] for s in data["sections"]]
+
+    @ON
+    def test_cards_follow_the_switch(self, client, setup):
+        _, _, user = setup
+        client.force_login(user)
+        user.ai_off = ["dashboard", "inbox"]
+        user.save()
+        assert "/ai/dashboard/" not in client.get("/").content.decode()
+        assert "/ai/inbox/" not in client.get("/inbox/").content.decode()
+        assert client.get("/ai/dashboard/themes/").content == b""
+        assert "/ai/my-work/before-start/" in client.get("/my-work/").content.decode()
+
+
 class TestTrim:
     def test_keeps_whole_sentences(self):
         text = "First point is short. Second one runs on and on past the cap"

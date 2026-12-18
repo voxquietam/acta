@@ -2,7 +2,7 @@
 {% comment %}
 Lazy shell for the milestone summary and risk explanation (ADR 0047).
 {% endcomment %}
-{% if milestone.workspace|ai_on and not milestone.is_closed %}
+{% if milestone.workspace|ai_on and request.user|ai_wants:"milestone" and not milestone.is_closed %}
 <div hx-get="{% url 'web:milestone_ai_fragment' pk=milestone.pk %}"
      hx-trigger="load"
      hx-swap="outerHTML"></div>

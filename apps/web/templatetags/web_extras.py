@@ -981,6 +981,24 @@ def ai_on(workspace) -> bool:
 
 
 @register.filter
+def ai_wants(user, key: str) -> bool:
+    """Return whether ``user`` kept the AI feature ``key`` on in their settings.
+
+    Pair it with :func:`ai_on`: ``workspace|ai_on and request.user|ai_wants:"tldr"``.
+
+    Args:
+        user: The reader.
+        key: One of ``apps.ai.switch.FEATURE_KEYS``.
+
+    Returns:
+        False when the user switched the feature off.
+    """
+    from apps.ai import switch
+
+    return switch.feature_on(user, key)
+
+
+@register.filter
 def ai_discussion_size(task) -> int:
     """Return the comment count when a task's thread is worth summarising.
 

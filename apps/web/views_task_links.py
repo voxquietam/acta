@@ -133,7 +133,7 @@ def similar_tasks_hint(request):
         pk__in=[label_id for label_id, _ in similarity.labels_of(found)],
         workspace_id=project.workspace_id,
     )
-    ai_on = ai_switch.enabled_for(project.workspace)
+    ai_on = ai_switch.enabled_for(project.workspace) and ai_switch.feature_on(request.user, "create")
     return render(
         request,
         "web/_similar_tasks_hint.html",

@@ -13,7 +13,63 @@ jobs wait it out.
 
 from __future__ import annotations
 
+from django.utils.translation import gettext_lazy as _
+
 from apps.ai import client
+
+#: Every AI feature a person can switch off for themself in Settings →
+#: Account, as ``(key, label, what it is)``. The keys are stored in
+#: ``User.ai_off``; the workspace switch and the server still win.
+FEATURES = [
+    (
+        "tldr",
+        _("TL;DR"),
+        _("A short summary at the top of long tasks and epics."),
+    ),
+    (
+        "discussion",
+        _("Discussion summary"),
+        _("What was decided in a long comment thread."),
+    ),
+    (
+        "milestone",
+        _("Milestone summary and risk"),
+        _("A short summary of an open milestone and, when it is at risk, what slows it."),
+    ),
+    (
+        "create",
+        _("Suggestions when creating a task"),
+        _("Where the new task probably belongs and why the look-alikes look alike."),
+    ),
+    (
+        "search",
+        _("Search in plain words"),
+        _('"Find with AI" in the command palette turns a request into filters.'),
+    ),
+    (
+        "dashboard",
+        _("Dashboard cards"),
+        _("Hidden links between projects, what the work was about, goal vs actual work."),
+    ),
+    (
+        "before_start",
+        _("Before you start"),
+        _("Questions to settle and splits for your next tasks in My Work."),
+    ),
+    (
+        "prep",
+        _("How similar work was done before"),
+        _("A brief from similar finished tasks, on a task's page."),
+    ),
+    (
+        "inbox",
+        _("Inbox cards"),
+        _("Urgent by the wording, questions probably for you, decisions missing from tasks."),
+    ),
+]
+
+#: The feature keys alone.
+FEATURE_KEYS = {key for key, _label, _hint in FEATURES}
 
 #: Status keys the settings card renders.
 STATUS_OFF_SERVER = "server_off"
@@ -49,6 +105,20 @@ def enabled_for(workspace) -> bool:
         True only when every gate is open.
     """
     return allowed_for(workspace) and not client.is_down()
+
+
+def feature_on(user, key: str) -> bool:
+    """Return whether ``user`` has kept the AI feature ``key`` on.
+
+    Args:
+        user: The reader; anonymous users have every feature on.
+        key: One of ``FEATURE_KEYS``.
+
+    Returns:
+        False when the user switched it off in their settings.
+    """
+    off = getattr(user, "ai_off", None) or []
+    return key not in off
 
 
 def status(workspace) -> str:

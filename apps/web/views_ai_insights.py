@@ -55,7 +55,7 @@ def dashboard_links(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if not switch.allowed_for(workspace):
+    if not switch.allowed_for(workspace) or not switch.feature_on(request.user, "dashboard"):
         return _empty()
 
     def ready(pairs):
@@ -92,7 +92,7 @@ def dashboard_themes(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if not switch.allowed_for(workspace):
+    if not switch.allowed_for(workspace) or not switch.feature_on(request.user, "dashboard"):
         return _empty()
     try:
         days = int((request.GET.get("days") or "7").rstrip("d"))
@@ -131,7 +131,7 @@ def dashboard_drift(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if not switch.allowed_for(workspace):
+    if not switch.allowed_for(workspace) or not switch.feature_on(request.user, "dashboard"):
         return _empty()
 
     def ready(rows):
@@ -166,7 +166,7 @@ def my_work_before_start(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if not switch.allowed_for(workspace):
+    if not switch.allowed_for(workspace) or not switch.feature_on(request.user, "before_start"):
         return _empty()
     visible = _visible(request).filter(project__workspace=workspace)
 
@@ -208,7 +208,7 @@ def task_prep_fragment(request, slug_prefix, number):
         The brief, a poller, or an empty body.
     """
     task = _get_user_task_or_404(request.user, slug_prefix, number)
-    if not switch.enabled_for(task.project.workspace):
+    if not switch.enabled_for(task.project.workspace) or not switch.feature_on(request.user, "prep"):
         return _empty()
     past = [] if request.GET.get("k") else insights.past_tasks_for(task, visible=_visible(request))
     if not request.GET.get("k") and not past:
@@ -247,7 +247,7 @@ def inbox_urgent(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if not switch.allowed_for(workspace):
+    if not switch.allowed_for(workspace) or not switch.feature_on(request.user, "inbox"):
         return _empty()
     unread = list(
         Notification.objects.filter(
@@ -295,7 +295,7 @@ def inbox_questions(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if not switch.allowed_for(workspace):
+    if not switch.allowed_for(workspace) or not switch.feature_on(request.user, "inbox"):
         return _empty()
     visible = _visible(request).filter(project__workspace=workspace)
     candidates = insights.question_candidates(Comment.objects.filter(task__in=visible), user=request.user)
@@ -332,7 +332,7 @@ def inbox_decisions(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if not switch.allowed_for(workspace):
+    if not switch.allowed_for(workspace) or not switch.feature_on(request.user, "inbox"):
         return _empty()
     visible = _visible(request).filter(project__workspace=workspace)
     candidates = insights.decision_candidates(visible, user=request.user)

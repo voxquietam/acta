@@ -6,7 +6,7 @@
 thread and only when AI is on. On demand rather than on load — most
 visits do not need it, and the gateway is shared.
 {% endcomment %}
-{% if task.project.workspace|ai_on %}
+{% if task.project.workspace|ai_on and request.user|ai_wants:"discussion" %}
 {% with count=task|ai_discussion_size %}
 {% if count %}
 <button type="button"
