@@ -1,0 +1,108 @@
+# ADR 0047: Server-side AI extras in the web UI, optional by construction
+
+**Status:** accepted
+**Date:** 2026-12-18
+**Builds on:** ADR 0034 (task similarity), ADR 0037/0038 (milestones, forecasting), ADR 0046 (early warning)
+
+## Context
+
+The team's own chat model (an OpenAI-compatible LiteLLM gateway, the same
+one that serves the `bge-m3` embeddings) is now reachable from the
+server. Most heavy AI work happens in people's own clients over MCP, but
+a few things only make sense inside the web UI:
+
+1. a **TL;DR** at the top of a task, an epic and a milestone;
+2. a **discussion summary** — "what was decided" — on long comment threads;
+3. a **risk badge** on a milestone with a sentence on what slows it;
+4. **suggestions while creating a task**: why the look-alikes look alike,
+   plus project / priority / labels accepted with one click;
+5. **search in plain words** turned into ordinary list filters.
+
+The owner's hard requirement: the model may go down or be discontinued at
+any time, and that must never break the rest of Acta or its UI.
+
+## Decision
+
+### Three gates, any of which hides everything
+
+`apps.ai.switch.enabled_for(workspace)` is true only when
+
+- the server has a model (`ACTA_AI_MODEL`) and is not killed
+  (`ACTA_AI_ENABLED=0`); URL and key default to the embedding gateway's;
+- the workspace has not turned AI off (`Workspace.ai_enabled`, a switch in
+  Settings → General → AI, admins only);
+- the circuit breaker is closed. Any failed call (network error, timeout,
+  5xx) opens it for two minutes; a 429/503 for twenty seconds. While it is
+  open nobody calls the model, so a dead host costs one timeout, not one
+  per page view.
+
+Templates gate every AI element on the `ai_on` filter, so with a gate
+closed the shell is never emitted and the page is the page it was before
+this ADR. The embedding features (similar tasks, suggested assignee and
+labels) do not read any of these gates.
+
+### Pages never wait on the model
+
+Under ASGI all sync views of a worker share one thread, so a view that
+waited on a thinking model would freeze that worker for everyone. Views
+therefore never call the model:
+
+- every AI element is a lazy HTMX fragment (`apps/web/views_ai.py`);
+- the fragment builds the prompt from the database (cheap), then asks
+  `apps.ai.runner.fetch(key, job)`, which answers at once from the cache:
+  `ready` → the panel; `pending` → a placeholder that polls every 2 s;
+  `failed` → an empty body that removes the shell;
+- the job (only the HTTP call and parsing, no ORM) runs on a small
+  per-process thread pool (`ACTA_AI_CONCURRENCY`, default 2) with a short
+  backlog; when it is full, new work is refused rather than queued;
+- polls carry the cache key, so a poll re-checks access and reads one
+  cache entry instead of rebuilding the prompt; after ~90 s it gives up.
+
+django-q is not used: its two workers deliver notifications, and a slow
+model must not delay them.
+
+### Cache key = the prompt
+
+The key is a hash of the model name and the exact messages. Anything the
+answer depends on — a status, a new comment, the reader's language, the
+date — changes the key, so stale summaries are never shown and unchanged
+ones are free for every viewer. Answers are kept 14 days; failures 5
+minutes.
+
+### The model explains; arithmetic decides
+
+The milestone badge (on track / watch / at risk) comes from the forecast
+and ADR 0046's `forecast_warning`, not from the model. Structured answers
+(filters, project / priority / labels, "why similar") are validated
+against the workspace's real projects, members and labels; anything
+unknown is dropped. Free text is rendered escaped. A thinking model's
+`<think>` block is stripped, and an answer cut off mid-reasoning counts as
+a failure.
+
+### When it is worth asking
+
+- TL;DR on a task only with a description of 280+ characters, 3+
+  comments or 2+ subtasks; on an epic once it has work; on an open
+  milestone once work is attached. On load.
+- Discussion summary from 5 comments, on click (most visits do not need
+  it, and the gateway is shared).
+- Create suggestions 1.2 s after the embedding hint settles, so a title
+  still being typed never reaches the model.
+- Search from the command palette ("Find with AI: …", shown for 2+ words,
+  ranked after task matches so Enter keeps opening the first task). On
+  failure the banner offers the ordinary text search, because the person
+  asked for something.
+
+## Consequences
+
+- Deploy needs migration `workspaces.0012` and, to turn it on, one line in
+  `.env`: `ACTA_AI_MODEL=<model>` (URL and key are reused). Without it
+  nothing changes.
+- With several web workers the pools are per process; the cache (Redis)
+  is shared, so a poll answered by another worker still finds the result.
+  Without Redis (single worker dev setups) the same holds within the
+  process.
+- A restart loses in-flight jobs; their `pending` marker expires after
+  150 s and the next view starts them again.
+- Prompts are English with "write in {language}" so answers follow the
+  reader's UI language; the cache key includes it.
