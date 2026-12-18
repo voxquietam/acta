@@ -93,6 +93,20 @@ a failure.
   failure the banner offers the ordinary text search, because the person
   asked for something.
 
+### Search may use filters no chip offers
+
+Plain-words search writes the dock's own parameters (status, project,
+assignee, label, priority, size, milestone, exclusions, dates, sort)
+plus a few that only it sets, because nobody would click them together:
+`reporter`, `epic`, `missing` (size, assignee, due, description, labels,
+epic, milestone, priority), `has` (subtasks, parent, blockers, blocking,
+comments), `commented_by`, `comments_min`, `touched_by`, `agent` (changed
+via MCP) and `touched_after`. They live in `apps/web/filters.py`
+(`AI_ONLY_PARAMS`), are validated like any other parameter, ride along
+the filter form so a dock change keeps them, are named in words on the
+AI banner, and are dropped by its ✕ or the dock's Clear. A filter the
+person cannot see never stays on silently.
+
 ## Consequences
 
 - Deploy needs migrations `workspaces.0012` and `accounts.0011` and, to turn it on, one line in
