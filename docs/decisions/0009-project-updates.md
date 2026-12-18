@@ -130,3 +130,23 @@ Code lives in `apps/ai/project_updates.py`; one django-q schedule,
 Language follows the AI language setting of the project lead (milestone
 owner for milestone updates, workspace owner for the round-up), otherwise
 the language of the material, Ukrainian or English only.
+
+Updates are written for mostly non-technical readers: the prompts forbid
+function, file and variable names, code, commit hashes and jargon, and ask
+for what changed for the people who use the work.
+
+### Weekly email (2026-12-18)
+
+People may get the week by email (`User.update_digest`: off by default,
+*projects I lead or belong to*, or *all projects of my workspaces*; set in
+account settings, with a preview). `apps/projects/digest.py` sends **one
+email per person and workspace**, never one per update: the AI round-up,
+week totals, then every project with something new — its health (latest
+update), the week's numbers counted from the tasks (created, closed, in
+progress, in review, overdue; no model involved) and the updates posted
+that week — off track first. Members-only projects reach only their
+members. The *send weekly update emails* schedule (every 15 minutes)
+sends once the round-up exists, or two hours after the slot when AI is off
+or failing, so the email does not depend on the model. An `UpdateDigest`
+row per workspace and week, written before sending, keeps it to one send.
+Uses the existing SMTP settings (`EMAIL_HOST_USER` etc.).

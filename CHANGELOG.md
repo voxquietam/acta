@@ -21,6 +21,11 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   five-line round-up of the week. Updates show *Acta AI* as the author
   and ping only the project's lead and members. The MCP prompt `update`
   (was `weekly-update`) does the same from Claude and publishes directly.
+- **The week by email.** Turn on *Project updates by email* in your
+  account settings to get one email every Friday with every project you
+  follow: its status, the week's numbers (created, closed, in progress,
+  in review, overdue, counted from the tasks) and its updates, with the
+  AI summary of the week on top. There is a preview button.
 
 - **Tasks as specs.** A task can hold a plan and done criteria as
   checklists, and a project a definition of done. The next agent gets
@@ -113,8 +118,11 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ### Upgrade notes
 
-- Migration `projects.0010`. Re-run `setup_scheduled_jobs` (`make deploy`
-  does) for the *write ai project updates* schedule. Optional settings
+- Migrations `projects.0010`, `projects.0011`, `accounts.0013`. Re-run
+  `setup_scheduled_jobs` (`make deploy` does) for the *write ai project
+  updates* and *send weekly update emails* schedules. The email needs SMTP
+  set in `.env` (`EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`,
+  `DEFAULT_FROM_EMAIL`) and `ACTA_PUBLIC_BASE_URL`. Optional settings
   `ACTA_AI_UPDATES_*` (see `.env.example`); needs `ACTA_AI_MODEL`.
 
 - Migrations `tasks.0019`, `projects.0009` and `agents.0002`. No new

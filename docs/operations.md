@@ -407,6 +407,15 @@ and the workspace's five-line round-up. Does nothing without a chat model
 delays the updates to a later run. Safe to run by hand:
 `python manage.py shell -c "from apps.ai.project_updates import run; print(run())"`.
 
+### send weekly update emails (every 15 minutes)
+
+After the weekly slot, emails each workspace's week of project updates to
+the people who turned it on in their account settings: one email per
+person, once per week (`UpdateDigest`). Waits for the AI round-up, or two
+hours past the slot without AI. Needs working SMTP (`EMAIL_HOST_USER`,
+`EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`) and `ACTA_PUBLIC_BASE_URL` for
+the links.
+
 ### Future hooks
 
 When these subsystems land they will need their own scheduled jobs —
