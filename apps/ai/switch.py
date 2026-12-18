@@ -2,10 +2,13 @@
 
 Three gates, all of which must be open: the server has a chat model
 configured and not killed by ``ACTA_AI_ENABLED=0``; the workspace has not
-turned the extras off; and the circuit breaker is closed, i.e. the model
-has not just failed. Any closed gate makes every AI element vanish — no
-error, no empty box — and the rest of the page is exactly what it would
-be on a deployment that never had a model.
+turned the extras off; and the circuit breaker does not say the host is
+down. Any closed gate keeps every AI element off a freshly rendered page —
+no error, no empty box — and the rest of the page is exactly what it would
+be on a deployment that never had a model. A panel already on the page
+when the host goes down says so in one muted line instead of vanishing.
+A merely throttled gateway ("busy") keeps the extras on: the background
+jobs wait it out.
 """
 
 from __future__ import annotations
@@ -19,6 +22,23 @@ STATUS_DOWN = "down"
 STATUS_ON = "on"
 
 
+def allowed_for(workspace) -> bool:
+    """Return whether the server and ``workspace`` have the AI extras on at all.
+
+    Unlike :func:`enabled_for` this ignores the circuit breaker, so a panel
+    that is already waiting can explain an outage instead of vanishing.
+
+    Args:
+        workspace: A ``Workspace`` or ``None``.
+
+    Returns:
+        True when the server has a model and the workspace has not turned it off.
+    """
+    if workspace is None or not getattr(workspace, "ai_enabled", False):
+        return False
+    return client.configured()
+
+
 def enabled_for(workspace) -> bool:
     """Return whether AI elements may render for ``workspace`` right now.
 
@@ -28,9 +48,7 @@ def enabled_for(workspace) -> bool:
     Returns:
         True only when every gate is open.
     """
-    if workspace is None or not getattr(workspace, "ai_enabled", False):
-        return False
-    return client.configured() and not client.tripped()
+    return allowed_for(workspace) and not client.is_down()
 
 
 def status(workspace) -> str:
@@ -46,6 +64,6 @@ def status(workspace) -> str:
         return STATUS_OFF_SERVER
     if not workspace.ai_enabled:
         return STATUS_OFF_WORKSPACE
-    if client.tripped():
+    if client.is_down():
         return STATUS_DOWN
     return STATUS_ON

@@ -1,9 +1,11 @@
 """Lazy AI insight cards for the Dashboard, My Work and the Inbox (ADR 0047).
 
 Same contract as :mod:`apps.web.views_ai`: each endpoint answers with the
-finished card from the cache, a poller while a background thread asks
-the model, or an empty body that removes the shell (AI off, model down,
-nothing worth showing). The pages render without them.
+finished card from the cache or a poller while a background thread asks
+the model. With AI off for the server or the workspace the body is empty
+and the shell goes away; otherwise a failure or an empty result leaves a
+one-line note naming the card, so the reader can tell "the AI found
+nothing" from "the AI did not answer". The pages render without them.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ from apps.milestones.models import Milestone
 from apps.notifications.models import Notification
 from apps.tasks.models import Task
 from apps.web.nav import resolve_active_workspace
-from apps.web.views_ai import _answer, _empty
+from apps.web.views_ai import _answer, _empty, _note
 from apps.web.views_common import _get_user_task_or_404, _user_task_qs
 
 DASHBOARD_RANGES = {
@@ -53,13 +55,13 @@ def dashboard_links(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if workspace is None or not switch.enabled_for(workspace):
+    if not switch.allowed_for(workspace):
         return _empty()
 
     def ready(pairs):
         """Render the pairs the model confirmed."""
         if not pairs:
-            return _empty()
+            return _note(request, title=_("Hidden links"), text=_("No hidden links between projects this time."))
         by_id = _tasks_by_id({i for p in pairs for i in (p["a"], p["b"])})
         rows = [
             {**p, "left": by_id[p["a"]], "right": by_id[p["b"]]} for p in pairs if p["a"] in by_id and p["b"] in by_id
@@ -73,6 +75,8 @@ def dashboard_links(request):
         build=lambda: insights.prepare_links(_visible(request), workspace=workspace, user=request.user),
         ready=ready,
         label=_("Looking for tasks that are about the same thing…"),
+        title=_("Hidden links"),
+        nothing=_("No open tasks in different projects look alike."),
     )
 
 
@@ -88,7 +92,7 @@ def dashboard_themes(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if workspace is None or not switch.enabled_for(workspace):
+    if not switch.allowed_for(workspace):
         return _empty()
     try:
         days = int((request.GET.get("days") or "7").rstrip("d"))
@@ -100,7 +104,7 @@ def dashboard_themes(request):
     def ready(value):
         """Render the themes with their counted share."""
         if not value or not value.get("themes"):
-            return _empty()
+            return _note(request, title=_("What the work was about"), text=_("No clear themes in this period's work."))
         return render(request, "web/ai/insights/_themes.html", {"total": value["total"], "themes": value["themes"]})
 
     return _answer(
@@ -110,6 +114,8 @@ def dashboard_themes(request):
         build=lambda: insights.prepare_themes(_visible(request), workspace=workspace, user=request.user, days=days),
         ready=ready,
         label=_("Grouping the period's work by theme…"),
+        title=_("What the work was about"),
+        nothing=_("Too little work in this period to group by theme."),
     )
 
 
@@ -125,13 +131,13 @@ def dashboard_drift(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if workspace is None or not switch.enabled_for(workspace):
+    if not switch.allowed_for(workspace):
         return _empty()
 
     def ready(rows):
         """Render the verdicts with their milestones."""
         if not rows:
-            return _empty()
+            return _note(request, title=_("Goal vs actual work"), text=_("Nothing to compare yet."))
         by_id = Milestone.objects.filter(workspace=workspace).in_bulk([r["id"] for r in rows])
         rows = [{**r, "milestone": by_id[r["id"]]} for r in rows if r["id"] in by_id]
         return render(request, "web/ai/insights/_drift.html", {"rows": rows})
@@ -143,6 +149,8 @@ def dashboard_drift(request):
         build=lambda: insights.prepare_drift(_visible(request), workspace=workspace, user=request.user),
         ready=ready,
         label=_("Comparing milestone goals with the work…"),
+        title=_("Goal vs actual work"),
+        nothing=_("No open milestone has a written goal and enough tasks to compare."),
     )
 
 
@@ -158,14 +166,18 @@ def my_work_before_start(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if workspace is None or not switch.enabled_for(workspace):
+    if not switch.allowed_for(workspace):
         return _empty()
     visible = _visible(request).filter(project__workspace=workspace)
 
     def ready(rows):
         """Render the tasks that have something to say."""
         if not rows:
-            return _empty()
+            return _note(
+                request,
+                title=_("Before you start"),
+                text=_("Your next tasks look clear: nothing to ask and nothing to split."),
+            )
         by_id = _tasks_by_id(r["id"] for r in rows)
         rows = [{**r, "task": by_id[r["id"]]} for r in rows if r["id"] in by_id]
         return render(request, "web/ai/insights/_before_start.html", {"rows": rows})
@@ -177,6 +189,8 @@ def my_work_before_start(request):
         build=lambda: insights.prepare_before_start(visible, user=request.user),
         ready=ready,
         label=_("Reading your next tasks…"),
+        title=_("Before you start"),
+        nothing=_("No to-do tasks of yours to read."),
     )
 
 
@@ -233,7 +247,7 @@ def inbox_urgent(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if workspace is None or not switch.enabled_for(workspace):
+    if not switch.allowed_for(workspace):
         return _empty()
     unread = list(
         Notification.objects.filter(
@@ -252,7 +266,9 @@ def inbox_urgent(request):
         by_id = {n.pk: n for n in unread}
         rows = [{**r, "notification": by_id[r["id"]]} for r in rows or [] if r["id"] in by_id]
         if not rows:
-            return _empty()
+            return _note(
+                request, title=_("Urgent by the wording"), text=_("Nothing urgent among your unread messages.")
+            )
         return render(request, "web/ai/insights/_urgent.html", {"rows": rows})
 
     return _answer(
@@ -262,6 +278,8 @@ def inbox_urgent(request):
         build=lambda: insights.prepare_urgent(unread, user=request.user),
         ready=ready,
         label=_("Reading unread messages for urgency…"),
+        title=_("Urgent by the wording"),
+        nothing=_("No unread messages to read."),
     )
 
 
@@ -277,7 +295,7 @@ def inbox_questions(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if workspace is None or not switch.enabled_for(workspace):
+    if not switch.allowed_for(workspace):
         return _empty()
     visible = _visible(request).filter(project__workspace=workspace)
     candidates = insights.question_candidates(Comment.objects.filter(task__in=visible), user=request.user)
@@ -287,7 +305,7 @@ def inbox_questions(request):
         by_id = {c.pk: c for c in candidates}
         rows = [{**r, "comment": by_id[r["id"]]} for r in rows or [] if r["id"] in by_id]
         if not rows:
-            return _empty()
+            return _note(request, title=_("Probably for you"), text=_("No questions in your area are waiting for you."))
         return render(request, "web/ai/insights/_questions.html", {"rows": rows})
 
     return _answer(
@@ -297,6 +315,8 @@ def inbox_questions(request):
         build=lambda: insights.prepare_questions(candidates, user=request.user, tasks=visible),
         ready=ready,
         label=_("Looking for questions in your area…"),
+        title=_("Probably for you"),
+        nothing=_("No recent questions in your projects."),
     )
 
 
@@ -312,7 +332,7 @@ def inbox_decisions(request):
         The card, a poller, or an empty body.
     """
     workspace = resolve_active_workspace(request)
-    if workspace is None or not switch.enabled_for(workspace):
+    if not switch.allowed_for(workspace):
         return _empty()
     visible = _visible(request).filter(project__workspace=workspace)
     candidates = insights.decision_candidates(visible, user=request.user)
@@ -322,7 +342,11 @@ def inbox_decisions(request):
         by_id = {t.pk: t for t in candidates}
         rows = [{**r, "task": by_id[r["id"]]} for r in rows or [] if r["id"] in by_id]
         if not rows:
-            return _empty()
+            return _note(
+                request,
+                title=_("Agreed in comments, missing from the task"),
+                text=_("Every decision from the comments is already in its task."),
+            )
         return render(request, "web/ai/insights/_decisions.html", {"rows": rows})
 
     return _answer(
@@ -332,6 +356,8 @@ def inbox_decisions(request):
         build=lambda: insights.prepare_decisions(candidates, user=request.user),
         ready=ready,
         label=_("Reading recent discussions…"),
+        title=_("Agreed in comments, missing from the task"),
+        nothing=_("No busy discussions on your tasks lately."),
     )
 
 

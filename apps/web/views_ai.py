@@ -11,10 +11,16 @@ the model:
   or the workspace, the model is down, the call failed, or there is
   simply nothing worth summarising.
 
+Insight cards (those that pass a ``title``) are the exception to the last
+point: someone opened the page to see them, so a failure or an empty
+result leaves a one-line note in their place — what went wrong or that
+nothing was found — with "try again" where a retry can help.
+
 Polls carry the cache key (``k``) of the prompt they wait for, so a poll
 re-checks access and reads one cache entry instead of rebuilding the
 prompt; ``n`` counts polls so an answer that never comes stops being
-waited for.
+waited for. Polls start two seconds apart and slow down to five, since
+a thinking model behind a queue can take minutes.
 """
 
 from __future__ import annotations
@@ -27,6 +33,7 @@ from django.shortcuts import redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.translation import gettext as _
+from django.utils.translation import gettext_lazy as _lazy
 from django.views.decorators.http import require_GET, require_POST
 
 from apps.ai import features, runner, switch
@@ -43,8 +50,29 @@ from apps.web.views_common import (
 )
 from apps.web.views_milestones import _get_milestone_or_404
 
-#: Polls before a panel gives up (two seconds apart, so about 90 s).
-MAX_POLLS = 45
+#: Polls before a panel gives up: 15 two seconds apart, then five
+#: seconds apart, about six minutes in all.
+MAX_POLLS = 80
+
+#: Polls made at the short interval before slowing down.
+FAST_POLLS = 15
+
+#: What a note says for each failure reason (``client.REASON_*``).
+FAILURE_TEXT = {
+    "timeout": _lazy("The AI took too long to answer."),
+    "busy": _lazy("The AI is busy with other requests."),
+    "down": _lazy("The AI is not reachable right now."),
+    "unfinished": _lazy("The AI ran out of room before it finished."),
+}
+
+#: Failure reasons a "try again" can help with.
+RETRYABLE = {
+    "timeout",
+    "busy",
+    "unfinished",
+    "invalid",
+    "error",
+}
 
 
 def _empty() -> HttpResponse:
@@ -52,8 +80,64 @@ def _empty() -> HttpResponse:
     return HttpResponse("")
 
 
-def _answer(request, *, kind: str, workspace, build, ready, label: str, carry: dict | None = None):
-    """Resolve one lazy AI fragment into a panel, a poller or nothing.
+def _note(request, *, title: str, text: str, retry_url: str = ""):
+    """Render the one-line note an insight card leaves when it has no answer.
+
+    Args:
+        request: The current request.
+        title: The card's title, so the reader knows which card this was.
+        text: What happened, in one short sentence.
+        retry_url: When set, a "try again" link asks this URL.
+
+    Returns:
+        The HTTP response.
+    """
+    return render(
+        request,
+        "web/ai/_note.html",
+        {
+            "title": title,
+            "text": text,
+            "retry_url": retry_url,
+        },
+    )
+
+
+def _failed(request, *, title: str, reason: str, params):
+    """Render an insight card's failure note, with a retry when it can help.
+
+    Args:
+        request: The current request.
+        title: The card's title.
+        reason: A ``client.REASON_*`` key, or ``""`` when unknown.
+        params: The query parameters of the request being answered.
+
+    Returns:
+        The HTTP response.
+    """
+    retry_url = ""
+    if reason in RETRYABLE or not reason:
+        retry = params.copy()
+        retry["retry"] = "1"
+        retry["n"] = "0"
+        retry_url = f"{request.path}?{retry.urlencode()}"
+    text = FAILURE_TEXT.get(reason) or _("The AI's answer could not be used.")
+    return _note(request, title=title, text=str(text), retry_url=retry_url)
+
+
+def _answer(
+    request,
+    *,
+    kind: str,
+    workspace,
+    build,
+    ready,
+    label: str,
+    carry: dict | None = None,
+    title: str = "",
+    nothing: str = "",
+):
+    """Resolve one lazy AI fragment into a panel, a poller, a note or nothing.
 
     Args:
         request: The current request.
@@ -64,43 +148,54 @@ def _answer(request, *, kind: str, workspace, build, ready, label: str, carry: d
         label: What the placeholder says while the model works.
         carry: Extra query parameters ``build`` worked out that the poll
             URL must keep, filled in by ``build`` itself.
+        title: An insight card's title. When set, a failure or an empty
+            result renders a note instead of an empty body.
+        nothing: The note's text when ``build`` finds nothing to ask about.
 
     Returns:
         The HTTP response.
     """
-    if not switch.enabled_for(workspace):
+    if not switch.allowed_for(workspace):
         return _empty()
+    params = request.GET.copy()
+    if not switch.enabled_for(workspace):
+        return _failed(request, title=title, reason="down", params=params) if title else _empty()
     try:
         polls = int(request.GET.get("n") or 0)
     except ValueError:
         polls = 0
     if polls > MAX_POLLS:
-        return _empty()
+        return _failed(request, title=title, reason="timeout", params=params) if title else _empty()
     key = request.GET.get("k") or ""
     state = value = None
     if key.startswith(f"ai:v1:{kind}:"):
+        if request.GET.get("retry"):
+            runner.forget_failure(key)
         state, value = runner.peek(key)
     if state is None:
         prepared = build()
         if prepared is None:
-            return _empty()
+            return _note(request, title=title, text=nothing) if title and nothing else _empty()
         key = prepared.key
         state, value = runner.fetch(key, prepared.job)
+    params["k"] = key
+    params.pop("retry", None)
+    for name, extra in (carry or {}).items():
+        params[name] = extra
     if state == runner.READY:
         return ready(value)
     if state != runner.PENDING:
+        if title:
+            return _failed(request, title=title, reason=runner.failure_reason(key), params=params)
         return _empty()
-    params = request.GET.copy()
-    params["k"] = key
     params["n"] = str(polls + 1)
-    for name, value in (carry or {}).items():
-        params[name] = value
     return render(
         request,
         "web/ai/_pending.html",
         {
             "poll_url": f"{request.path}?{params.urlencode()}",
             "label": label,
+            "delay": 2 if polls < FAST_POLLS else 5,
         },
     )
 

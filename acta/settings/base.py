@@ -465,10 +465,12 @@ ACTA_AI_MODEL = os.environ.get("ACTA_AI_MODEL") or ""
 ACTA_AI_API_KEY = os.environ.get("ACTA_AI_API_KEY") or ""
 # Seconds per model call. Calls run on a background thread, never inside a
 # request, so this bounds how long a panel can stay "thinking", not how
-# long a page takes.
-ACTA_AI_TIMEOUT = float(os.environ.get("ACTA_AI_TIMEOUT") or 60)
-# Thinking models spend part of the budget on reasoning before the answer.
-ACTA_AI_MAX_TOKENS = int(os.environ.get("ACTA_AI_MAX_TOKENS") or 4096)
+# long a page takes. A thinking model reading a long prompt (the dashboard
+# and inbox insights) needs well over a minute on a shared gateway.
+ACTA_AI_TIMEOUT = float(os.environ.get("ACTA_AI_TIMEOUT") or 150)
+# Thinking models spend part of the budget on reasoning before the answer;
+# with too little, the answer never starts and the panel fails.
+ACTA_AI_MAX_TOKENS = int(os.environ.get("ACTA_AI_MAX_TOKENS") or 12288)
 # Parallel model calls per web process; extra requests wait in a short queue.
 ACTA_AI_CONCURRENCY = int(os.environ.get("ACTA_AI_CONCURRENCY") or 2)
 # Optional JSON merged into every request body, for gateway-specific knobs

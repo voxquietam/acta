@@ -9096,3 +9096,66 @@ msgstr "Не вдалося створити підзадачі."
 
 msgid "Draft subtasks"
 msgstr "Чернетка підзадач"
+
+msgid "Try again"
+msgstr "Спробувати ще"
+
+msgid "What the work was about"
+msgstr "Про що була робота"
+
+msgid "The AI took too long to answer."
+msgstr "ШІ відповідав надто довго."
+
+msgid "The AI is busy with other requests."
+msgstr "ШІ зайнятий іншими запитами."
+
+msgid "The AI is not reachable right now."
+msgstr "ШІ зараз недоступний."
+
+msgid "The AI ran out of room before it finished."
+msgstr "ШІ не вклався в ліміт відповіді."
+
+msgid "The AI's answer could not be used."
+msgstr "Відповідь ШІ не вдалося використати."
+
+msgid "No open tasks in different projects look alike."
+msgstr "Схожих відкритих задач у різних проєктах немає."
+
+msgid "No hidden links between projects this time."
+msgstr "Прихованих зв'язків між проєктами цього разу немає."
+
+msgid "Too little work in this period to group by theme."
+msgstr "За цей період замало роботи, щоб згрупувати за темами."
+
+msgid "No clear themes in this period's work."
+msgstr "Чітких тем у роботі за цей період немає."
+
+msgid "No open milestone has a written goal and enough tasks to compare."
+msgstr "Жоден відкритий майлстоун не має описаної мети й достатньо задач для порівняння."
+
+msgid "Nothing to compare yet."
+msgstr "Поки що нема чого порівнювати."
+
+msgid "No to-do tasks of yours to read."
+msgstr "У вас немає задач до виконання."
+
+msgid "Your next tasks look clear: nothing to ask and nothing to split."
+msgstr "Наступні задачі зрозумілі: нема що уточнювати й нема що ділити."
+
+msgid "No unread messages to read."
+msgstr "Непрочитаних повідомлень немає."
+
+msgid "Nothing urgent among your unread messages."
+msgstr "Серед непрочитаних немає термінового."
+
+msgid "No recent questions in your projects."
+msgstr "Нових питань у ваших проєктах немає."
+
+msgid "No questions in your area are waiting for you."
+msgstr "Питань у вашій зоні, що чекають на вас, немає."
+
+msgid "No busy discussions on your tasks lately."
+msgstr "Останнім часом активних обговорень у ваших задачах немає."
+
+msgid "Every decision from the comments is already in its task."
+msgstr "Усі рішення з коментарів уже є в задачах."

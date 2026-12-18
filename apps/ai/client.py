@@ -6,9 +6,13 @@ model behind it may be retired. So:
 
 - every failure is one exception, :class:`AIUnavailable`, which callers
   turn into "show nothing";
-- a failure trips a short circuit breaker in the shared cache, so for the
-  next minute or two nobody even tries, and a dead host costs one timeout
-  rather than one per page view;
+- a host that cannot be reached trips a short circuit breaker in the
+  shared cache, so for the next two minutes nobody even tries; a host that
+  is merely slow (a read timed out) trips it only after several timeouts
+  in a row, and a throttled call (429/503) is retried a couple of times
+  before it counts as "busy";
+- every failure carries a short ``reason`` the page can name instead of
+  silently dropping a panel;
 - the answer of a thinking model is cleaned of its reasoning before it is
   returned, and an answer that is still reasoning when the budget ran out
   counts as a failure rather than as text.
@@ -21,6 +25,8 @@ from __future__ import annotations
 import json
 import logging
 import re
+import socket
+import time
 import urllib.error
 import urllib.request
 
@@ -38,11 +44,49 @@ DOWN_SECONDS = 120
 #: Seconds it stays open after the gateway asked us to slow down.
 BUSY_SECONDS = 20
 
+#: Cache key counting read timeouts in a row.
+TIMEOUTS_KEY = "ai:timeouts"
+
+#: Timeouts in a row after which the host counts as down.
+TIMEOUTS_TO_TRIP = 3
+
+#: Retries of a throttled (429/503) call before it gives up as "busy".
+BUSY_RETRIES = 2
+
+#: Longest single wait between those retries, in seconds.
+BUSY_WAIT_CAP = 20
+
+#: Breaker values: why nobody should call right now.
+BREAKER_DOWN = "down"
+BREAKER_BUSY = "busy"
+
+#: Failure reasons a page may name (see ``AIUnavailable.reason``).
+REASON_OFF = "off"
+REASON_DOWN = "down"
+REASON_BUSY = "busy"
+REASON_TIMEOUT = "timeout"
+REASON_UNFINISHED = "unfinished"
+REASON_INVALID = "invalid"
+
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 
 
 class AIUnavailable(RuntimeError):
     """The chat model is off, unreachable, throttling, or answered nonsense."""
+
+    def __init__(self, message: str, reason: str = REASON_INVALID):
+        """Keep the message for the log and a short reason for the page.
+
+        Args:
+            message: What happened, for the server log.
+            reason: One of the ``REASON_*`` keys.
+        """
+        super().__init__(message)
+        self.reason = reason
+
+
+#: How the client waits between retries; tests swap it for a no-op.
+_sleep = time.sleep
 
 
 def base_url() -> str:
@@ -71,24 +115,110 @@ def configured() -> bool:
     return bool(getattr(settings, "ACTA_AI_ENABLED", False) and getattr(settings, "ACTA_AI_MODEL", "") and base_url())
 
 
-def tripped() -> bool:
-    """Return whether the circuit breaker is open right now."""
+def breaker() -> str | None:
+    """Return why the circuit breaker is open, or ``None`` when it is closed.
+
+    Returns:
+        ``BREAKER_DOWN``, ``BREAKER_BUSY`` or ``None``.
+    """
     try:
-        return bool(cache.get(DOWN_KEY))
+        value = cache.get(DOWN_KEY)
     except Exception:  # noqa: BLE001 — a broken cache must not break pages
-        return False
+        return None
+    if not value:
+        return None
+    return BREAKER_BUSY if value == BREAKER_BUSY else BREAKER_DOWN
 
 
-def trip(seconds: int = DOWN_SECONDS) -> None:
+def tripped() -> bool:
+    """Return whether the circuit breaker is open right now, for any reason."""
+    return breaker() is not None
+
+
+def is_down() -> bool:
+    """Return whether the breaker says the host is unreachable (not just busy)."""
+    return breaker() == BREAKER_DOWN
+
+
+def trip(seconds: int = DOWN_SECONDS, why: str = BREAKER_DOWN) -> None:
     """Open the circuit breaker for ``seconds``.
 
     Args:
         seconds: How long nobody should call the model.
+        why: ``BREAKER_DOWN`` or ``BREAKER_BUSY``.
     """
     try:
-        cache.set(DOWN_KEY, True, seconds)
+        cache.set(DOWN_KEY, why, seconds)
     except Exception:  # noqa: BLE001
         logger.warning("ai: could not record the circuit breaker")
+
+
+def _count_timeout() -> None:
+    """Count one read timeout; trip the breaker after several in a row."""
+    try:
+        cache.add(TIMEOUTS_KEY, 0, DOWN_SECONDS * 5)
+        count = cache.incr(TIMEOUTS_KEY)
+    except Exception:  # noqa: BLE001
+        return
+    if count >= TIMEOUTS_TO_TRIP:
+        trip()
+        _reset_timeouts()
+
+
+def _reset_timeouts() -> None:
+    """Forget the timeouts in a row after a call that came back."""
+    try:
+        cache.delete(TIMEOUTS_KEY)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _wait_out_busy() -> None:
+    """Wait while the breaker only says "busy", as background jobs can afford to.
+
+    Raises:
+        AIUnavailable: The breaker says the host is down.
+    """
+    for _ in range(BUSY_SECONDS // 2 + 3):
+        state = breaker()
+        if state is None:
+            return
+        if state == BREAKER_DOWN:
+            raise AIUnavailable("circuit breaker open", REASON_DOWN)
+        _sleep(2)
+    raise AIUnavailable("gateway still busy", REASON_BUSY)
+
+
+def _is_timeout(exc: BaseException) -> bool:
+    """Return whether a urllib failure was a timeout rather than a refusal.
+
+    Args:
+        exc: The exception urllib raised.
+
+    Returns:
+        True for socket and read timeouts, however urllib wrapped them.
+    """
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return True
+    reason = getattr(exc, "reason", None)
+    return isinstance(reason, (TimeoutError, socket.timeout))
+
+
+def _retry_after(exc: urllib.error.HTTPError, attempt: int) -> float:
+    """Return how long to wait before retrying a throttled call.
+
+    Args:
+        exc: The 429/503 error, whose ``Retry-After`` header wins if present.
+        attempt: Zero-based retry number, for the fallback backoff.
+
+    Returns:
+        Seconds, capped at ``BUSY_WAIT_CAP``.
+    """
+    try:
+        header = float((exc.headers or {}).get("Retry-After") or 0)
+    except (TypeError, ValueError):
+        header = 0
+    return min(header or 5 * (attempt + 1), BUSY_WAIT_CAP)
 
 
 def complete(messages: list[dict], *, max_tokens: int | None = None, timeout: float | None = None) -> str:
@@ -107,9 +237,8 @@ def complete(messages: list[dict], *, max_tokens: int | None = None, timeout: fl
             throttled, timed out, or the answer was empty or unfinished.
     """
     if not configured():
-        raise AIUnavailable("no chat model configured")
-    if tripped():
-        raise AIUnavailable("circuit breaker open")
+        raise AIUnavailable("no chat model configured", REASON_OFF)
+    _wait_out_busy()
 
     body = {
         "model": settings.ACTA_AI_MODEL,
@@ -128,22 +257,9 @@ def complete(messages: list[dict], *, max_tokens: int | None = None, timeout: fl
     key = api_key()
     if key:
         headers["Authorization"] = f"Bearer {key}"
-    request = urllib.request.Request(
-        f"{base_url()}/chat/completions",
-        data=json.dumps(body).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
+    data = json.dumps(body).encode("utf-8")
     wait = settings.ACTA_AI_TIMEOUT if timeout is None else timeout
-    try:
-        with urllib.request.urlopen(request, timeout=wait) as response:  # noqa: S310 — URL from settings
-            payload = json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as exc:
-        trip(BUSY_SECONDS if exc.code in (429, 503) else DOWN_SECONDS)
-        raise AIUnavailable(f"model host answered HTTP {exc.code}") from exc
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
-        trip()
-        raise AIUnavailable(f"model host unreachable: {exc}") from exc
+    payload = _post(data, headers, wait)
 
     try:
         choice = payload["choices"][0]
@@ -151,6 +267,52 @@ def complete(messages: list[dict], *, max_tokens: int | None = None, timeout: fl
     except (KeyError, IndexError, TypeError, AttributeError) as exc:
         raise AIUnavailable("model answered without a message") from exc
     return clean(text, finish_reason=choice.get("finish_reason"))
+
+
+def _post(data: bytes, headers: dict, wait: float) -> dict:
+    """POST one completion request, retrying a throttled call a few times.
+
+    Args:
+        data: The encoded request body.
+        headers: Request headers.
+        wait: Seconds to wait for each attempt.
+
+    Returns:
+        The decoded response payload.
+
+    Raises:
+        AIUnavailable: Unreachable, timed out, still throttled, or not JSON.
+    """
+    for attempt in range(BUSY_RETRIES + 1):
+        request = urllib.request.Request(
+            f"{base_url()}/chat/completions",
+            data=data,
+            headers=headers,
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=wait) as response:  # noqa: S310 — URL from settings
+                payload = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            if exc.code in (429, 503):
+                if attempt < BUSY_RETRIES:
+                    _sleep(_retry_after(exc, attempt))
+                    continue
+                trip(BUSY_SECONDS, BREAKER_BUSY)
+                raise AIUnavailable(f"model host answered HTTP {exc.code}", REASON_BUSY) from exc
+            trip()
+            raise AIUnavailable(f"model host answered HTTP {exc.code}", REASON_DOWN) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            if _is_timeout(exc):
+                _count_timeout()
+                raise AIUnavailable(f"model did not answer within {wait:.0f} s", REASON_TIMEOUT) from exc
+            trip()
+            raise AIUnavailable(f"model host unreachable: {exc}", REASON_DOWN) from exc
+        except ValueError as exc:
+            raise AIUnavailable("model host answered something that is not JSON") from exc
+        _reset_timeouts()
+        return payload
+    raise AIUnavailable("model host stayed busy", REASON_BUSY)
 
 
 def clean(text: str, *, finish_reason: str | None = None) -> str:
@@ -168,10 +330,11 @@ def clean(text: str, *, finish_reason: str | None = None) -> str:
     """
     text = _THINK.sub("", text or "")
     if "<think>" in text.lower():
-        raise AIUnavailable("model ran out of budget while thinking")
+        raise AIUnavailable("model ran out of budget while thinking", REASON_UNFINISHED)
     text = text.strip()
     if not text:
-        raise AIUnavailable(f"model returned no answer (finish_reason={finish_reason})")
+        reason = REASON_UNFINISHED if finish_reason == "length" else REASON_INVALID
+        raise AIUnavailable(f"model returned no answer (finish_reason={finish_reason})", reason)
     return text
 
 

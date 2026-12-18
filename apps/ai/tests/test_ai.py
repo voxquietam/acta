@@ -103,12 +103,58 @@ class TestClient:
         call.assert_not_called()
 
     @ON
-    def test_throttling_trips_it_briefly(self):
+    def test_throttling_is_retried_then_trips_it_briefly(self):
         error = urllib.error.HTTPError("http://llm.test", 429, "Too Many", {}, None)
-        with mock.patch("urllib.request.urlopen", side_effect=error), mock.patch.object(client, "trip") as trip:
-            with pytest.raises(client.AIUnavailable):
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=error) as call,
+            mock.patch.object(
+                client,
+                "trip",
+            ) as trip,
+        ):
+            with pytest.raises(client.AIUnavailable) as failure:
                 client.complete([{"role": "user", "content": "hi"}])
-        trip.assert_called_once_with(client.BUSY_SECONDS)
+        assert call.call_count == client.BUSY_RETRIES + 1
+        assert failure.value.reason == client.REASON_BUSY
+        trip.assert_called_once_with(client.BUSY_SECONDS, client.BREAKER_BUSY)
+
+    @ON
+    def test_a_throttled_call_that_succeeds_on_retry_counts(self):
+        error = urllib.error.HTTPError("http://llm.test", 429, "Too Many", {}, None)
+        with answer("Fine.") as ok:
+            response = ok.return_value
+            ok.side_effect = [error, response]
+            assert client.complete([{"role": "user", "content": "hi"}]) == "Fine."
+        assert not client.tripped()
+
+    @ON
+    def test_a_busy_breaker_keeps_the_extras_on(self, db):
+        workspace = WorkspaceFactory()
+        client.trip(client.BUSY_SECONDS, client.BREAKER_BUSY)
+        assert switch.enabled_for(workspace)
+        assert switch.status(workspace) == switch.STATUS_ON
+
+    @ON
+    def test_one_slow_answer_does_not_trip_the_breaker(self):
+        slow = urllib.error.URLError(TimeoutError("timed out"))
+        with mock.patch("urllib.request.urlopen", side_effect=slow):
+            with pytest.raises(client.AIUnavailable) as failure:
+                client.complete([{"role": "user", "content": "hi"}])
+        assert failure.value.reason == client.REASON_TIMEOUT
+        assert not client.tripped()
+
+    @ON
+    def test_several_slow_answers_in_a_row_do(self):
+        with mock.patch("urllib.request.urlopen", side_effect=TimeoutError("timed out")):
+            for _ in range(client.TIMEOUTS_TO_TRIP):
+                with pytest.raises(client.AIUnavailable):
+                    client.complete([{"role": "user", "content": "hi"}])
+        assert client.is_down()
+
+    def test_a_budget_spent_on_thinking_is_named(self):
+        with pytest.raises(client.AIUnavailable) as failure:
+            client.clean("", finish_reason="length")
+        assert failure.value.reason == client.REASON_UNFINISHED
 
     @override_settings(ACTA_AI_MODEL="m", ACTA_AI_URL="", ACTA_EMBEDDING_URL="http://gw.test/v1")
     def test_url_falls_back_to_the_embedding_gateway(self):

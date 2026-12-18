@@ -1,7 +1,8 @@
 """AI insight cards on the Dashboard, My Work, the Inbox and the task page.
 
-Each card must vanish when AI is off or the model fails, keep only answers
-that name real rows, and count whatever is countable itself.
+Each card must vanish when AI is off, say in one line why it has nothing
+when the model fails or finds nothing, keep only answers that name real
+rows, and count whatever is countable itself.
 """
 
 import json
@@ -76,11 +77,46 @@ class TestOff:
         assert "/ai/inbox/urgent/" in get(client, "/inbox/")
 
     @ON
-    def test_a_dead_model_removes_the_card(self, client, setup):
+    def test_a_dead_model_leaves_a_note_and_hides_new_cards(self, client, setup):
         _, owner, _, edbo, _ = setup
         TaskFactory(project=edbo, assignee=owner, description="Do the thing")
         with unreachable():
-            assert get(client, "/ai/my-work/before-start/") == ""
+            body = get(client, "/ai/my-work/before-start/")
+        assert "Before you start" in body and "not reachable" in body
+        assert "Try again" not in body
+        assert "/ai/inbox/urgent/" not in get(client, "/inbox/")
+
+
+@pytest.mark.usefixtures("ai_on")
+class TestNotes:
+    def test_a_slow_model_offers_a_retry_that_works(self, client, setup):
+        _, owner, _, edbo, _ = setup
+        task = TaskFactory(project=edbo, assignee=owner, status=Task.STATUS_TODO, description="Do the thing")
+        with mock.patch("urllib.request.urlopen", side_effect=TimeoutError("timed out")):
+            body = get(client, "/ai/my-work/before-start/")
+        assert "took too long" in body and "Try again" in body and "retry=1" in body
+        retry = body.split('hx-get="', 1)[1].split('"', 1)[0].replace("&amp;", "&")
+        reply = {"tasks": [{"key": task.slug, "gaps": ["Who signs it off?"]}]}
+        with answer(json.dumps(reply)):
+            assert "Who signs it off?" in get(client, retry)
+
+    def test_a_poll_that_waited_too_long_says_so(self, client, setup):
+        body = get(client, "/ai/inbox/urgent/?n=999")
+        assert "Urgent by the wording" in body and "took too long" in body
+
+    def test_an_answer_with_nothing_in_it_says_so(self, client, setup):
+        _, owner, _, edbo, _ = setup
+        NotificationFactory(recipient=owner, workspace=edbo.workspace)
+        with answer(json.dumps({"urgent": []})):
+            body = get(client, "/ai/inbox/urgent/")
+        assert "Nothing urgent" in body
+
+    def test_a_poll_after_the_host_went_down_says_so(self, client, setup):
+        from apps.ai import client as ai_client
+
+        ai_client.trip()
+        body = get(client, "/ai/dashboard/links/?k=ai%3Av1%3Alinks%3Aabc&n=3")
+        assert "Hidden links" in body and "not reachable" in body
 
 
 @pytest.mark.usefixtures("ai_on")
@@ -106,7 +142,7 @@ class TestDashboard:
         _, _, _, edbo, _ = setup
         TaskFactory(project=edbo)
         with mock.patch("urllib.request.urlopen") as call:
-            assert get(client, "/ai/dashboard/themes/") == ""
+            assert "Too little work" in get(client, "/ai/dashboard/themes/")
         call.assert_not_called()
 
     def test_links_keep_only_real_pairs(self, client, setup):
