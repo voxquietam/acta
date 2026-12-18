@@ -1,13 +1,7 @@
 from django.urls import path
 
 from .views_activity import MyActivityView
-from .views_agents import (
-    agent_decision_answer,
-    agent_session_detail,
-    agent_session_revert,
-    agents_overview,
-    task_agent_work_fragment,
-)
+from .views_agents import agent_session_detail, agent_session_revert, agents_overview, task_agent_work_fragment
 from .views_attachments import (
     delete_attachment,
     serve_attachment,
@@ -220,7 +214,6 @@ urlpatterns = [
     path("agents/", agents_overview, name="agents_overview"),
     path("agents/<int:pk>/", agent_session_detail, name="agent_session_detail"),
     path("agents/<int:pk>/revert/", agent_session_revert, name="agent_session_revert"),
-    path("agents/questions/<int:pk>/answer/", agent_decision_answer, name="agent_decision_answer"),
     path("inbox/", InboxView.as_view(), name="inbox"),
     path("inbox/bulk/", bulk_notifications, name="notifications_bulk"),
     path("inbox/read-all/", read_all_notifications, name="notifications_read_all"),

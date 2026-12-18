@@ -31,7 +31,6 @@ class Notification(models.Model):
         CYCLE = "cycle", _("Cycle")
         ANNOUNCEMENT = "announcement", _("Announcement")
         SYSTEM = "system", _("System")
-        DECISION = "decision", _("Needs your decision")
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

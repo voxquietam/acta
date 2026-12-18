@@ -254,11 +254,13 @@ def serialize_decision(decision: AgentDecision) -> dict[str, Any]:
         decision: The question.
 
     Returns:
-        ``{id, question, options, status, answer, answered_by, task}``.
+        ``{id, question, options, status, asked_by, to, answer, ...}``.
     """
     return {
         "id": decision.id,
         "question": decision.question,
+        "asked_by": decision.asked_by.username if decision.asked_by_id else None,
+        "asked_at": decision.created_at.isoformat() if decision.created_at else None,
         "options": decision.options,
         "status": decision.status,
         "to": decision.addressed_to.username if decision.addressed_to_id else None,
@@ -463,7 +465,12 @@ def finish_session(session: AgentSession, *, status: str = AgentSession.STATUS_D
 
 
 def ask(session: AgentSession, *, question: str, options=None, to=None, task=None) -> AgentDecision:
-    """Put a question to a person and drop it in their inbox.
+    """Put a question to a person, to be answered through their AI client.
+
+    No notification is sent: people work in their AI client, not in Acta.
+    The question is listed in ``acta_context`` (``questions_for_you``) the
+    next time the person's own assistant opens Acta, and that assistant
+    records the answer with ``acta_session action=answer``.
 
     Args:
         session: The asking session.
@@ -480,9 +487,6 @@ def ask(session: AgentSession, *, question: str, options=None, to=None, task=Non
         ValueError: On an empty question, bad options, or no workspace to
             file the question in.
     """
-    from apps.notifications.models import Notification
-    from apps.notifications.services import notify
-
     question = (question or "").strip()
     if not question:
         raise ValueError("'question' is required.")
@@ -517,16 +521,6 @@ def ask(session: AgentSession, *, question: str, options=None, to=None, task=Non
             session.workspace_id = workspace_id
             update.append("workspace")
         session.save(update_fields=update)
-        notify(
-            recipient_id=recipient.id,
-            actor=session.user,
-            kind=Notification.Kind.DECISION,
-            workspace_id=workspace_id,
-            task=task,
-            preview=question[:280],
-            payload={"decision_id": decision.id, "client": session.client},
-            include_actor=True,
-        )
     return decision
 
 
@@ -595,7 +589,6 @@ def answer_decision(decision: AgentDecision, *, user, answer: str) -> AgentDecis
                 kind=AgentSessionEntry.KIND_ANSWER,
                 text=f"{user.display_name}: {decision.answer}",
             )
-        _archive_question_notifications(decision)
     return decision
 
 
@@ -619,42 +612,26 @@ def withdraw_decision(decision: AgentDecision, *, user) -> AgentDecision:
         decision.answered_by = user
         decision.answered_at = timezone.now()
         decision.save(update_fields=["status", "answered_by", "answered_at"])
-        _archive_question_notifications(decision)
     return decision
 
 
-def _archive_question_notifications(decision: AgentDecision) -> None:
-    """Mark the inbox rows for a settled question read.
-
-    Args:
-        decision: The question that was answered or withdrawn.
-    """
-    from apps.notifications.models import Notification
-
-    Notification.objects.filter(
-        kind=Notification.Kind.DECISION,
-        payload__decision_id=decision.id,
-        is_read=False,
-    ).update(is_read=True, read_at=timezone.now())
-
-
-def open_decisions_for(user, workspace_id: int):
-    """Return the open questions waiting on ``user`` in a workspace.
+def open_questions_for(user):
+    """Return the open questions waiting on ``user`` in any of their workspaces.
 
     Args:
         user: The person.
-        workspace_id: The workspace.
 
     Returns:
-        A queryset, newest first, render-ready.
+        A queryset, newest first.
     """
     return (
         AgentDecision.objects.filter(
-            workspace_id=workspace_id,
+            workspace__memberships__user=user,
             status=AgentDecision.STATUS_OPEN,
         )
         .filter(Q(addressed_to=user) | Q(addressed_to__isnull=True, asked_by=user))
-        .select_related("task__project__workspace", "asked_by", "session")
+        .select_related("task__project", "asked_by", "addressed_to", "answered_by", "session")
+        .order_by("-created_at")
     )
 
 

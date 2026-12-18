@@ -16,7 +16,6 @@ from apps.agents.services import finalize_scope
 from apps.github.models import CodeLink
 from apps.mcp.context import mcp_request_scope
 from apps.mcp.tools import CALLABLES
-from apps.notifications.models import Notification
 from apps.projects.tests.factories import ProjectFactory
 from apps.tasks.tests.factories import TaskFactory
 from apps.workspaces.models import WorkspaceMember
@@ -47,7 +46,7 @@ def url(name, **kwargs):
     return reverse(f"web_ws:{name}", kwargs={"workspace": "team", **kwargs})
 
 
-def test_overview_lists_questions_and_sessions_without_n_plus_one(client, setup):
+def test_overview_lists_sessions_without_n_plus_one_and_no_question_to_answer(client, setup):
     ws, user, project, task, token = setup
     for index in range(3):
         agent(user, token, "acta_session", action="start", task=TaskFactory(project=project).slug, title=f"Job {index}")
@@ -59,7 +58,7 @@ def test_overview_lists_questions_and_sessions_without_n_plus_one(client, setup)
         response = client.get(url("agents_overview"))
     assert response.status_code == 200
     body = response.content.decode()
-    assert "Ship it on Friday?" in body
+    assert "Ship it on Friday?" not in body
     assert "Job 2" in body
     for index in range(3, 8):
         agent(user, token, "acta_session", action="start", task=TaskFactory(project=project).slug, title=f"Job {index}")
@@ -119,22 +118,6 @@ def test_a_session_in_another_workspace_is_not_found(client, setup):
     assert response.status_code == 404
 
 
-def test_answering_from_the_page_and_from_the_inbox(client, setup):
-    ws, user, project, task, token = setup
-    agent(user, token, "acta_session", action="start", task=task.slug)
-    agent(user, token, "acta_session", action="ask", question="Which branch?", options=["dev", "main"])
-    decision = AgentDecision.objects.get()
-    client.force_login(user)
-    note = Notification.objects.get(kind=Notification.Kind.DECISION)
-    preview = client.post(reverse("web:notification_open", kwargs={"pk": note.id}))
-    assert "Which branch?" in preview.content.decode()
-    response = client.post(url("agent_decision_answer", pk=decision.id), {"answer": "dev"})
-    assert response.status_code == 200
-    decision.refresh_from_db()
-    assert (decision.status, decision.answer) == ("answered", "dev")
-    assert client.post(url("agent_decision_answer", pk=decision.id), {"answer": "main"}).status_code == 400
-
-
 def test_task_panel_is_empty_without_agent_work_and_lists_it_with(client, setup):
     ws, user, project, task, token = setup
     client.force_login(user)
@@ -158,20 +141,17 @@ def test_task_panel_is_empty_without_agent_work_and_lists_it_with(client, setup)
     assert "abc1234" in body
 
 
-def test_task_panel_shows_an_open_question_and_the_typed_answer_wins_only_without_an_option(client, setup):
+def test_task_panel_shows_an_open_question_read_only(client, setup):
     ws, user, project, task, token = setup
     client.force_login(user)
     agent(user, token, "acta_session", action="ask", task=task.slug, question="Which branch?", options=["dev", "main"])
-    decision = AgentDecision.objects.get()
     fragment = reverse(
         "web:task_agent_work_fragment",
         kwargs={"slug_prefix": task.project.slug_prefix, "number": task.number},
     )
     body = client.get(fragment).content.decode()
     assert "Which branch?" in body
-    assert 'name="answer_text"' in body
-    response = client.post(url("agent_decision_answer", pk=decision.id), {"answer_text": "release/2"})
-    assert response.status_code == 200
-    decision.refresh_from_db()
-    assert decision.answer == "release/2"
+    assert "<form" not in body
+    assert "through their AI client" in body
+    AgentDecision.objects.update(status=AgentDecision.STATUS_ANSWERED, answer="dev")
     assert "Which branch?" not in client.get(fragment).content.decode()

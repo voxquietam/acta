@@ -155,8 +155,10 @@ def context(user: User, arguments: dict[str, Any]) -> Any:
         arguments: ``workspace`` (slug) and ``include_archived``.
 
     Returns:
-        ``{you, server_version, workspaces: [...]}``.
+        ``{you, server_version, workspaces: [...]}``, plus
+        ``questions_for_you`` when agents are waiting on the caller.
     """
+    from apps.agents.services import open_questions_for, serialize_decision
     from apps.projects.models import Project
 
     args = arguments or {}
@@ -209,7 +211,7 @@ def context(user: User, arguments: dict[str, Any]) -> Any:
                 if milestone["state"] not in ("closed", "complete")
             ]
         rows.append(row)
-    return {
+    payload = {
         "you": {
             "username": user.username,
             "display_name": user.display_name,
@@ -217,6 +219,12 @@ def context(user: User, arguments: dict[str, Any]) -> Any:
         "server_version": get_version(),
         "workspaces": rows,
     }
+    # People answer agents' questions through their own AI client, never
+    # in Acta, so the first call of every chat is where they surface.
+    questions = [serialize_decision(decision) for decision in open_questions_for(user)[:10]]
+    if questions:
+        payload["questions_for_you"] = questions
+    return payload
 
 
 def parse_ref(ref: str) -> tuple[str, Any]:
@@ -815,11 +823,12 @@ _SESSION_ACTIONS = {
     "ask": {"session", "question", "options", "to", "task"},
     "check": {"session"},
     "answer": {"decision", "answer"},
+    "withdraw": {"decision"},
 }
 
 
 def agent_session(user: User, arguments: dict[str, Any]) -> Any:
-    """Write to the caller's agent session: start, log, finish, ask, check, answer.
+    """Write to the caller's agent session: start, log, finish, ask, check, answer, withdraw.
 
     Every change an agent makes already lands in a session the transport
     opens for it (:mod:`apps.agents.services`); this tool lets the agent
@@ -842,7 +851,7 @@ def agent_session(user: User, arguments: dict[str, Any]) -> Any:
     _only(f"acta_session/{action}", args, _SESSION_ACTIONS[action])
     scope = services.current_scope() or services.AgentScope(user=user, token=None)
 
-    if action == "answer":
+    if action in ("answer", "withdraw"):
         try:
             decision = AgentDecision.objects.select_related("task__project", "addressed_to").get(
                 pk=int(args.get("decision")),
@@ -851,7 +860,10 @@ def agent_session(user: User, arguments: dict[str, Any]) -> Any:
         except (AgentDecision.DoesNotExist, TypeError, ValueError):
             raise ValueError(f"Question {args.get('decision')!r} not found.")
         try:
-            services.answer_decision(decision, user=user, answer=args.get("answer") or "")
+            if action == "withdraw":
+                services.withdraw_decision(decision, user=user)
+            else:
+                services.answer_decision(decision, user=user, answer=args.get("answer") or "")
         except PermissionError as exc:
             raise ValueError(str(exc)) from exc
         return services.serialize_decision(decision)
@@ -890,8 +902,9 @@ def agent_session(user: User, arguments: dict[str, Any]) -> Any:
         )
         return {
             **services.serialize_decision(decision),
-            "note": "The question is in the person's inbox. Carry on with what does not depend on it, "
-            "or end your turn; read the answer with action=check.",
+            "note": "Recorded. The person sees it the next time their own AI client opens Acta "
+            "(acta_context), and their assistant records the answer. Carry on with what does not depend "
+            "on it, or end your turn; read the answer with action=check.",
         }
     session.refresh_from_db()
     return services.serialize_session(session, detail=action == "check")
@@ -939,7 +952,8 @@ TOOLS: list[Tool] = [
         description=(
             "The caller, server version and every workspace with its projects (prefix, name, one-line about, "
             "lead). Pass workspace for its members (is_you marks the caller), labels, label groups and open "
-            "milestones. Call first in a session, and to pick a project for new work."
+            "milestones. Call first in a session, and to pick a project for new work. questions_for_you lists "
+            "agents' questions waiting on the caller: show them to the person."
         ),
         inputSchema=_obj({"workspace": _STR, "include_archived": _BOOL}),
         annotations=_READ,
@@ -1203,9 +1217,10 @@ TOOLS: list[Tool] = [
             "plan (list of steps), when you begin work on a task. log: text, kind (step|note|pr|commit|test|"
             "result|error), url, ok (passed?), plan (whole checklist again, steps as {text, done}). finish: "
             "status (done|failed|cancelled), summary (what changed, what to check). ask: question, options, to "
-            "(username), task: when a person must decide, ask instead of guessing, then go on with other work "
-            "or end the turn. check: your log, plan, questions and answers (session: another of yours). answer: "
-            "decision, answer: record what the person told you in chat."
+            "(username), task: when someone not in this chat must decide; they answer through their own AI "
+            "client. Go on with other work or end the turn. check: your log, plan, questions and answers "
+            "(session: another of yours). answer: decision, answer: record the person's answer to a question "
+            "from questions_for_you. withdraw: decision: nobody needs to answer it any more."
         ),
         inputSchema=_obj(
             {

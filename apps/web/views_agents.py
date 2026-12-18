@@ -12,18 +12,11 @@ from __future__ import annotations
 from django.contrib.auth.decorators import login_required
 from django.http import Http404, HttpResponse, HttpResponseBadRequest
 from django.shortcuts import get_object_or_404, render
-from django.template.loader import render_to_string
 from django.views.decorators.http import require_POST
 
 from apps.activity.models import ActivityLog
 from apps.agents.models import AgentDecision, AgentSession
-from apps.agents.services import (
-    answer_decision,
-    can_answer,
-    open_decisions_for,
-    sessions_for_workspace,
-    withdraw_decision,
-)
+from apps.agents.services import sessions_for_workspace
 from apps.agents.undo import build_plan, can_revert, revert_session
 from apps.tasks.models import Task
 from apps.web.nav import resolve_active_workspace
@@ -59,7 +52,7 @@ def _workspace_or_404(request):
 
 @login_required
 def agents_overview(request):
-    """Render the Agents page: questions for me, then the sessions list.
+    """Render the Agents page: every agent session in the workspace.
 
     Args:
         request: The current request. ``?filter=`` picks all / mine /
@@ -80,7 +73,6 @@ def agents_overview(request):
     elif current == "undone":
         sessions = sessions.filter(reverted_at__isnull=False)
     ctx = {
-        "decisions": list(open_decisions_for(request.user, workspace.id)[:50]),
         "sessions": list(sessions[:_PAGE_SIZE]),
         "session_filter": current,
         "session_filters": _SESSION_FILTERS,
@@ -196,40 +188,6 @@ def agent_session_revert(request, pk):
     return render(request, "web/agents/session_detail.html", ctx)
 
 
-@require_POST
-@login_required
-def agent_decision_answer(request, pk):
-    """Answer or withdraw an agent's question; return the updated card.
-
-    Args:
-        request: The current request. ``answer`` carries the option button
-            pressed, ``answer_text`` the typed answer (used when no option
-            was pressed); ``withdraw=1`` withdraws the question instead.
-        pk: The question's id.
-
-    Returns:
-        The re-rendered question card.
-    """
-    decision = get_object_or_404(
-        AgentDecision.objects.select_related("task__project__workspace", "asked_by", "session"),
-        pk=pk,
-        workspace__memberships__user=request.user,
-    )
-    if not can_answer(request.user, decision):
-        return HttpResponse(status=403)
-    try:
-        if request.POST.get("withdraw") == "1":
-            withdraw_decision(decision, user=request.user)
-        else:
-            answer_decision(
-                decision, user=request.user, answer=request.POST.get("answer") or request.POST.get("answer_text", "")
-            )
-    except ValueError as exc:
-        return HttpResponseBadRequest(str(exc))
-    html = render_to_string("web/agents/_decision_card.html", {"decision": decision, "user": request.user}, request)
-    return HttpResponse(html)
-
-
 @login_required
 def task_agent_work_fragment(request, slug_prefix, number):
     """Render the task rail's "Agent work" panel: questions, sessions, code.
@@ -260,7 +218,7 @@ def task_agent_work_fragment(request, slug_prefix, number):
         AgentDecision.objects.filter(
             task=task,
             status=AgentDecision.STATUS_OPEN,
-        ).select_related("task__project__workspace", "asked_by", "session"),
+        ).select_related("task__project__workspace", "asked_by", "addressed_to", "session"),
     )
     if not sessions and not code_links and not questions:
         return HttpResponse("")

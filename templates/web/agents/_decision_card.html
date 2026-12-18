@@ -2,10 +2,11 @@
 {% load lucide %}
 {% load web_extras %}
 {% comment %}
-One question an AI agent put to a person (AgentDecision). Used on the
-Agents page, in the inbox preview and on the session page. Open: the
-agent's options as buttons plus a free-text answer, and Withdraw. Settled:
-the answer and who gave it. Posting swaps the card in place (outerHTML).
+One question an AI agent put to a person (AgentDecision), read-only. Used
+on the session page and the task's Agent work panel. People answer through
+their own AI client (acta_context lists questions waiting on them), never
+here. Open: the options and who it waits on. Settled: the answer and who
+gave it.
 {% endcomment %}
 <div id="decision-{{ decision.id }}" class="bg-card border {% if decision.status == 'open' %}border-amber-500/40{% else %}border-border{% endif %} rounded-lg p-4 space-y-3">
   <div class="flex items-center gap-1.5 text-xs text-subtle-foreground min-w-0">
@@ -20,25 +21,14 @@ the answer and who gave it. Posting swaps the card in place (outerHTML).
   </div>
   <div class="prose-acta text-sm text-foreground break-words">{{ decision.question|markdown }}</div>
   {% if decision.status == "open" %}
-  <form hx-post="{% wurl 'agent_decision_answer' pk=decision.id %}" hx-target="#decision-{{ decision.id }}" hx-swap="outerHTML"
-        {% if csrf_token %}hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'{% endif %} x-data class="space-y-2">
-    {% if decision.options %}
-    <div class="flex flex-wrap gap-1.5">
-      {% for option in decision.options %}
-      <button type="submit" name="answer" value="{{ option }}"
-              class="px-2.5 py-1 rounded-md text-xs bg-brand-600 hover:bg-brand-500 text-white">{{ option }}</button>
-      {% endfor %}
-    </div>
-    {% endif %}
-    <div class="flex items-center gap-2">
-      <input type="text" name="answer_text" @keydown.enter.prevent="$refs.send.click()" placeholder="{% if decision.options %}{% trans 'Or answer in your own words' %}{% else %}{% trans 'Your answer' %}{% endif %}"
-             class="flex-1 min-w-0 bg-muted border border-border rounded-md px-2.5 py-1.5 text-sm text-foreground placeholder:text-placeholder-foreground">
-      <button type="submit" x-ref="send" class="px-2.5 py-1.5 rounded-md text-xs bg-card border border-border text-muted-foreground hover:text-foreground">{% trans "Send" %}</button>
-      <button type="submit" name="withdraw" value="1"
-              class="px-2 py-1.5 rounded-md text-xs text-placeholder-foreground hover:text-rose-400"
-              data-tooltip="{% trans 'Nobody needs to answer this any more' %}">{% trans "Withdraw" %}</button>
-    </div>
-  </form>
+  {% if decision.options %}
+  <div class="flex flex-wrap gap-1.5">
+    {% for option in decision.options %}
+    <span class="px-2 py-0.5 rounded-md text-[11px] bg-muted text-muted-foreground">{{ option }}</span>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <div class="text-xs text-subtle-foreground">{% blocktrans with who=decision.addressed_to.display_name %}Waiting for {{ who }} to answer through their AI client{% endblocktrans %}</div>
   {% elif decision.status == "answered" %}
   <div class="flex items-start gap-1.5 text-sm text-muted-foreground">
     {% lucide "circle-check" "w-4 h-4 shrink-0 text-emerald-400 mt-0.5" %}

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Acta 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 09:46+0000\n"
+"POT-Creation-Date: 2026-12-18 10:13+0000\n"
 "PO-Revision-Date: 2026-05-16 15:30+0000\n"
 "Last-Translator: Acta team\n"
 "Language-Team: Ukrainian\n"
@@ -343,7 +343,7 @@ msgstr "Чекає на відповідь"
 msgid "Answered"
 msgstr "Є відповідь"
 
-#: apps/agents/models.py:270 templates/web/agents/_decision_card.html:49
+#: apps/agents/models.py:270 templates/web/agents/_decision_card.html:39
 msgid "Withdrawn"
 msgstr "Відкликано"
 
@@ -385,87 +385,87 @@ msgstr "Задачі вже не існує."
 msgid "Changes to %(kind)s are not undone automatically."
 msgstr "Зміни в %(kind)s не скасовуються автоматично."
 
-#: apps/agents/undo.py:246
+#: apps/agents/undo.py:273
 msgid "The earlier text was not recorded."
 msgstr "Попередній текст не збережено."
 
-#: apps/agents/undo.py:275
+#: apps/agents/undo.py:313
 msgid "This kind of change is not undone automatically."
 msgstr "Така зміна не скасовується автоматично."
 
-#: apps/agents/undo.py:290
+#: apps/agents/undo.py:344
 msgid "Changed again after the agent; the later value stays."
 msgstr "Після агента змінено ще раз; залишиться пізніше значення."
 
-#: apps/agents/undo.py:297
+#: apps/agents/undo.py:351
 msgid "The earlier value no longer exists."
 msgstr "Попереднього значення вже не існує."
 
-#: apps/agents/undo.py:306
+#: apps/agents/undo.py:360
 msgid "restore from archive"
 msgstr "повернути з архіву"
 
-#: apps/agents/undo.py:309
+#: apps/agents/undo.py:363
 msgid "archive again"
 msgstr "знову архівувати"
 
-#: apps/agents/undo.py:319
+#: apps/agents/undo.py:373
 msgid "labels"
 msgstr "мітки"
 
-#: apps/agents/undo.py:325
+#: apps/agents/undo.py:379
 #, python-format
 msgid "Put back: %(fields)s"
 msgstr "Повернути: %(fields)s"
 
-#: apps/agents/undo.py:358
+#: apps/agents/undo.py:412
 msgid "The other task is gone or was not recorded."
 msgstr "Іншої задачі вже немає або її не збережено."
 
-#: apps/agents/undo.py:362
+#: apps/agents/undo.py:416
 #, python-format
 msgid "Remove the %(kind)s link the agent added"
 msgstr "Прибрати зв’язок «%(kind)s», який додав агент"
 
-#: apps/agents/undo.py:364
+#: apps/agents/undo.py:418
 #, python-format
 msgid "Restore the %(kind)s link the agent removed"
 msgstr "Повернути зв’язок «%(kind)s», який прибрав агент"
 
-#: apps/agents/undo.py:393 apps/agents/undo.py:405 apps/agents/undo.py:412
-#: apps/agents/undo.py:425 apps/agents/undo.py:432
+#: apps/agents/undo.py:447 apps/agents/undo.py:459 apps/agents/undo.py:466
+#: apps/agents/undo.py:479 apps/agents/undo.py:486
 #, python-format
 msgid "Comment #%(id)s"
 msgstr "Коментар #%(id)s"
 
-#: apps/agents/undo.py:394
+#: apps/agents/undo.py:448
 msgid "Delete the comment the agent posted"
 msgstr "Видалити коментар, який написав агент"
 
-#: apps/agents/undo.py:406
+#: apps/agents/undo.py:460
 msgid "Edited again after the agent; the later text stays."
 msgstr "Після агента відредаговано ще раз; залишиться пізніший текст."
 
-#: apps/agents/undo.py:413
+#: apps/agents/undo.py:467
 msgid "Put back the text from before the agent's edit"
 msgstr "Повернути текст, який був до правки агента"
 
-#: apps/agents/undo.py:426
+#: apps/agents/undo.py:480
 msgid "The deleted text was not recorded."
 msgstr "Видалений текст не збережено."
 
-#: apps/agents/undo.py:433
+#: apps/agents/undo.py:487
 msgid "Post the deleted comment again"
 msgstr "Знову опублікувати видалений коментар"
 
-#: apps/agents/undo.py:549
+#: apps/agents/undo.py:603
 msgid ""
 "Only the person the agent worked for, or an admin, can undo this session."
 msgstr ""
 "Скасувати цю сесію може лише людина, для якої працював агент, або "
 "адміністратор."
 
-#: apps/agents/undo.py:551 apps/agents/undo.py:555
+#: apps/agents/undo.py:605 apps/agents/undo.py:609
 msgid "This session was already undone."
 msgstr "Цю сесію вже скасовано."
 
@@ -529,7 +529,7 @@ msgid "Only PNG, JPG, GIF, or WebP images can be embedded."
 msgstr "Вбудовувати можна лише зображення PNG, JPG, GIF або WebP."
 
 #: apps/comments/models.py:70 apps/notifications/models.py:26
-#: templates/web/_inbox_preview.html:75
+#: templates/web/_inbox_preview.html:71
 #: templates/web/projects/_update_comments.html:22
 msgid "Comment"
 msgstr "Коментар"
@@ -581,7 +581,7 @@ msgstr "Цикл"
 
 #: apps/cycles/models.py:78 apps/web/views_palette.py:120
 #: templates/base_app.html:204 templates/base_app.html:205
-#: templates/web/_inbox_preview.html:49 templates/web/cycles/overview.html:15
+#: templates/web/_inbox_preview.html:48 templates/web/cycles/overview.html:15
 #: templates/web/cycles/overview.html:19
 #: templates/web/workspaces/_settings_cycles.html:16
 msgid "Cycles"
@@ -646,8 +646,8 @@ msgid "Draft"
 msgstr "Чернетка"
 
 #: apps/github/models.py:27 apps/web/focus.py:279
-#: templates/web/_epic_panel.html:21 templates/web/_inbox_preview.html:19
-#: templates/web/_inbox_preview.html:39
+#: templates/web/_epic_panel.html:21 templates/web/_inbox_preview.html:18
+#: templates/web/_inbox_preview.html:38
 msgid "Open"
 msgstr "Відкрити"
 
@@ -1065,15 +1065,11 @@ msgstr "Оновлення проєкту"
 msgid "Announcement"
 msgstr "Оголошення"
 
-#: apps/notifications/models.py:34 templates/web/agents/overview.html:20
-msgid "Needs your decision"
-msgstr "Потрібне ваше рішення"
-
-#: apps/notifications/models.py:132 templates/web/_inbox_preview.html:52
+#: apps/notifications/models.py:131 templates/web/_inbox_preview.html:51
 msgid "Notification"
 msgstr "Сповіщення"
 
-#: apps/notifications/models.py:133 templates/web/inbox.html:30
+#: apps/notifications/models.py:132 templates/web/inbox.html:30
 msgid "Notifications"
 msgstr "Сповіщення"
 
@@ -1081,7 +1077,7 @@ msgstr "Сповіщення"
 msgid "Slug prefix must be 2–6 uppercase Latin letters."
 msgstr "Префікс slug має містити 2–6 великих латинських літер."
 
-#: apps/projects/models.py:113 templates/web/_inbox_preview.html:30
+#: apps/projects/models.py:113 templates/web/_inbox_preview.html:29
 #: templates/web/_inbox_update_preview.html:52
 #: templates/web/_project_strip.html:10
 #: templates/web/meetings/_meeting_editor.html:126
@@ -1595,11 +1591,6 @@ msgid "Cycle update"
 msgstr "Оновлення циклу"
 
 #: apps/telegram/services.py:507
-#, python-format
-msgid "%(actor)s's agent needs your decision"
-msgstr "Агенту %(actor)s потрібне ваше рішення"
-
-#: apps/telegram/services.py:509
 msgid "Update in Acta"
 msgstr "Оновлення в Acta"
 
@@ -3402,7 +3393,7 @@ msgid "Changelog"
 msgstr "Журнал змін"
 
 #: templates/base_app.html:135 templates/base_app.html:136
-#: templates/web/agents/overview.html:13
+#: templates/web/agents/overview.html:12
 #: templates/web/agents/session_detail.html:14
 msgid "Agents"
 msgstr "Агенти"
@@ -3666,7 +3657,7 @@ msgstr "колишній учасник — досі призначений ви
 
 #: templates/web/_bulk_archive_confirm.html:73
 #: templates/web/_bulk_archive_confirm.html:110
-#: templates/web/_inbox_list.html:116 templates/web/_notification_row.html:79
+#: templates/web/_inbox_list.html:116 templates/web/_notification_row.html:78
 #: templates/web/projects/_bulk_context_menu.html:137
 #: templates/web/projects/_task_context_menu.html:192
 #: templates/web/projects/_task_meta.html:189
@@ -4378,24 +4369,24 @@ msgstr "Нічого не відповідає фільтру"
 msgid "Reset filter"
 msgstr "Скинути фільтр"
 
-#: templates/web/_inbox_list.html:108 templates/web/_notification_row.html:71
+#: templates/web/_inbox_list.html:108 templates/web/_notification_row.html:70
 msgid "Mark read"
 msgstr "Позначити прочитаним"
 
-#: templates/web/_inbox_list.html:112 templates/web/_notification_row.html:71
+#: templates/web/_inbox_list.html:112 templates/web/_notification_row.html:70
 msgid "Mark unread"
 msgstr "Позначити непрочитаним"
 
-#: templates/web/_inbox_preview.html:63
+#: templates/web/_inbox_preview.html:62
 #: templates/web/_inbox_update_preview.html:63 templates/web/epics.html:272
 msgid "ago"
 msgstr "тому"
 
-#: templates/web/_inbox_preview.html:72
+#: templates/web/_inbox_preview.html:68
 msgid "mentioned you"
 msgstr "згадав(ла) вас"
 
-#: templates/web/_inbox_preview.html:87
+#: templates/web/_inbox_preview.html:83
 msgid "Pick something on the left to see details."
 msgstr "Виберіть щось ліворуч, щоб побачити деталі."
 
@@ -4444,7 +4435,7 @@ msgid "Pick an update on the left to read it."
 msgstr "Виберіть апдейт ліворуч, щоб прочитати його."
 
 #: templates/web/_inbox_updates_list.html:51
-#: templates/web/_notification_row.html:53
+#: templates/web/_notification_row.html:52
 msgid "posted an update to"
 msgstr "опублікував апдейт у"
 
@@ -4993,48 +4984,44 @@ msgstr[1] "Усе інше · %(counter)s відкриті задачі, згр�
 msgstr[2] "Усе інше · %(counter)s відкритих задач, згруповано"
 msgstr[3] "Усе інше · %(counter)s відкритих задач, згруповано"
 
-#: templates/web/_notification_row.html:53
+#: templates/web/_notification_row.html:52
 msgid "mentioned you in"
 msgstr "згадав(ла) вас у"
 
-#: templates/web/_notification_row.html:53
+#: templates/web/_notification_row.html:52
 msgid "assigned"
 msgstr "призначив(ла)"
 
-#: templates/web/_notification_row.html:53
+#: templates/web/_notification_row.html:52
 msgid "commented on"
 msgstr "прокоментував(ла)"
 
-#: templates/web/_notification_row.html:53
+#: templates/web/_notification_row.html:52
 #: templates/web/projects/_activity_event.html:57
 msgid "moved"
 msgstr "перемістив(ла)"
 
-#: templates/web/_notification_row.html:53
+#: templates/web/_notification_row.html:52
 msgid "changed priority of"
 msgstr "змінив(ла) пріоритет"
 
-#: templates/web/_notification_row.html:53
+#: templates/web/_notification_row.html:52
 msgid "due soon:"
 msgstr "незабаром дедлайн:"
 
-#: templates/web/_notification_row.html:53
+#: templates/web/_notification_row.html:52
 msgid "logged a call:"
 msgstr "зафіксував дзвінок:"
 
-#: templates/web/_notification_row.html:53
-msgid "asks you, through an agent,"
-msgstr "питає вас через агента"
-
-#: templates/web/_notification_row.html:53
+#: templates/web/_notification_row.html:52
 msgid "updated"
 msgstr "оновив(ла)"
 
-#: templates/web/_notification_row.html:54
+#: templates/web/_notification_row.html:53
 msgid "to you"
 msgstr "вам"
 
-#: templates/web/_notification_row.html:54
+#: templates/web/_notification_row.html:53
 msgid "to"
 msgstr "до"
 
@@ -5070,30 +5057,15 @@ msgstr "Вже є в цьому воркспейсі"
 msgid "Suggested"
 msgstr "Підказки"
 
-#: templates/web/agents/_decision_card.html:14
+#: templates/web/agents/_decision_card.html:15
 #, python-format
 msgid "%(who)s’s agent asks"
 msgstr "Агент %(who)s питає"
 
-#: templates/web/agents/_decision_card.html:34
-msgid "Or answer in your own words"
-msgstr "Або відповідайте своїми словами"
-
-#: templates/web/agents/_decision_card.html:34
-msgid "Your answer"
-msgstr "Ваша відповідь"
-
-#: templates/web/agents/_decision_card.html:36
-msgid "Send"
-msgstr "Надіслати"
-
-#: templates/web/agents/_decision_card.html:39
-msgid "Nobody needs to answer this any more"
-msgstr "Відповідь більше не потрібна"
-
-#: templates/web/agents/_decision_card.html:39
-msgid "Withdraw"
-msgstr "Відкликати"
+#: templates/web/agents/_decision_card.html:31
+#, python-format
+msgid "Waiting for %(who)s to answer through their AI client"
+msgstr "Чекає на відповідь %(who)s через свій AI-клієнт"
 
 #: templates/web/agents/_sessions_list.html:18
 #: templates/web/projects/list.html:39
@@ -5143,10 +5115,6 @@ msgstr "Робота агентів"
 #: templates/web/agents/_task_agent_work.html:44
 msgid "Code"
 msgstr "Код"
-
-#: templates/web/agents/overview.html:27
-msgid "No agent is waiting on you."
-msgstr "Жоден агент не чекає на вас."
 
 #: templates/web/agents/session_detail.html:29
 #, python-format
@@ -8738,6 +8706,34 @@ msgstr[3] "%(counter)s в очікуванні"
 #: templates/web/workspaces/settings.html:217
 msgid "Danger zone"
 msgstr "Небезпечна зона"
+
+#~ msgid "Needs your decision"
+#~ msgstr "Потрібне ваше рішення"
+
+#, python-format
+#~ msgid "%(actor)s's agent needs your decision"
+#~ msgstr "Агенту %(actor)s потрібне ваше рішення"
+
+#~ msgid "asks you, through an agent,"
+#~ msgstr "питає вас через агента"
+
+#~ msgid "Or answer in your own words"
+#~ msgstr "Або відповідайте своїми словами"
+
+#~ msgid "Your answer"
+#~ msgstr "Ваша відповідь"
+
+#~ msgid "Send"
+#~ msgstr "Надіслати"
+
+#~ msgid "Nobody needs to answer this any more"
+#~ msgstr "Відповідь більше не потрібна"
+
+#~ msgid "Withdraw"
+#~ msgstr "Відкликати"
+
+#~ msgid "No agent is waiting on you."
+#~ msgstr "Жоден агент не чекає на вас."
 
 #~ msgid "Avg time in status"
 #~ msgstr "Сер. час у статусі"

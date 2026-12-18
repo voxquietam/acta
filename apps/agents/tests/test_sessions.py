@@ -192,7 +192,7 @@ class TestWorkLog:
 
 
 class TestDecisions:
-    def test_ask_lands_in_the_inbox_and_the_answer_comes_back(self, setup):
+    def test_ask_reaches_the_colleagues_ai_client_and_the_answer_comes_back(self, setup):
         user, colleague, _ws, project, token, _secret = setup
         task = TaskFactory(project=project)
         call(user, token, "acta_session", action="start", task=task.slug)
@@ -207,30 +207,29 @@ class TestDecisions:
         )
         decision = AgentDecision.objects.get(pk=asked["id"])
         assert decision.addressed_to == colleague
-        note = Notification.objects.get(kind=Notification.Kind.DECISION)
-        assert note.recipient == colleague
-        assert note.payload["decision_id"] == decision.id
+        assert not Notification.objects.exists()
+        colleague_token = ApiToken.generate(user=colleague, name="Desktop")[0]
+        waiting = call(colleague, colleague_token, "acta_context")["questions_for_you"]
+        assert [(q["id"], q["asked_by"], q["task"], q["options"]) for q in waiting] == [
+            (decision.id, "vox", task.slug, ["Archive", "Keep"]),
+        ]
+        assert "questions_for_you" not in call(user, token, "acta_context")
 
-        call(
-            colleague,
-            ApiToken.generate(user=colleague, name="Desktop")[0],
-            "acta_session",
-            action="answer",
-            decision=decision.id,
-            answer="Keep",
-        )
+        call(colleague, colleague_token, "acta_session", action="answer", decision=decision.id, answer="Keep")
         report = call(user, token, "acta_session", action="check")
         assert report["questions"][0]["answer"] == "Keep"
         assert report["questions"][0]["answered_by"] == "kate"
         assert any(line["kind"] == "answer" for line in report["log"])
-        note.refresh_from_db()
-        assert note.is_read
+        assert "questions_for_you" not in call(colleague, colleague_token, "acta_context")
 
-    def test_asking_yourself_still_reaches_your_inbox(self, setup):
+    def test_a_question_to_yourself_waits_in_your_next_chat_until_withdrawn(self, setup):
         user, _colleague, _ws, project, token, _secret = setup
         call(user, token, "acta_session", action="start", task=TaskFactory(project=project).slug)
-        call(user, token, "acta_session", action="ask", question="Which branch?")
-        assert Notification.objects.filter(recipient=user, kind=Notification.Kind.DECISION).exists()
+        asked = call(user, token, "acta_session", action="ask", question="Which branch?")
+        assert call(user, token, "acta_context")["questions_for_you"][0]["id"] == asked["id"]
+        call(user, token, "acta_session", action="withdraw", decision=asked["id"])
+        assert AgentDecision.objects.get().status == AgentDecision.STATUS_WITHDRAWN
+        assert "questions_for_you" not in call(user, token, "acta_context")
 
     def test_a_stranger_cannot_answer(self, setup):
         user, _colleague, _ws, project, token, _secret = setup

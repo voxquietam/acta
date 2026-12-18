@@ -2,11 +2,10 @@
 {% load i18n %}
 {% load lucide %}
 {% comment %}
-Agents page (ADR 0045). Two blocks, in the order a person needs them:
-questions agents are waiting on (answer them here, and the agent reads
-the answer on its next check), then every agent session in the workspace
-with what it changed. A session row opens the session page, which holds
-the work log and the Undo button.
+Agents page (ADR 0045): every agent session in the workspace with what
+it changed. A session row opens the session page, which holds the work
+log and the Undo button. Agents' questions are not answered here: people
+answer them through their own AI client (acta_context lists them).
 {% endcomment %}
 
 {% block topbar_left %}
@@ -15,20 +14,6 @@ the work log and the Undo button.
 
 {% block app_main %}
 <div class="max-w-5xl space-y-6">
-  <section class="space-y-3">
-    <div class="flex items-center gap-1.5">
-      <span class="text-[10px] uppercase tracking-wider text-placeholder-foreground font-medium">{% trans "Needs your decision" %}</span>
-      {% if decisions %}<span class="font-mono text-[10px] px-1.5 rounded bg-amber-500/15 text-amber-300">{{ decisions|length }}</span>{% endif %}
-    </div>
-    {% for decision in decisions %}
-    {% include "web/agents/_decision_card.html" %}
-    {% empty %}
-    <div class="bg-card border border-border rounded-lg p-4 text-sm text-placeholder-foreground">
-      {% trans "No agent is waiting on you." %}
-    </div>
-    {% endfor %}
-  </section>
-
   {% include "web/agents/_sessions_list.html" %}
 </div>
 {% endblock %}

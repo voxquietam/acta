@@ -44,8 +44,11 @@ acta_activity summary=true; they already apply Acta's own ranking, forecast and 
 - When you work on a task (code, research, a plan), keep a work log with acta_session: start with the task \
 and a short plan, log steps, test runs and commits or PRs, finish with a summary. People read it on the task, \
 and your changes are grouped so they can undo them. Put "fixes KEY" in the commit message that completes a task.
-- When a decision is the person's (scope, deleting, anything risky or ambiguous), ask with acta_session \
-action=ask instead of guessing, and read the answer later with action=check.
+- When a decision is the person's (scope, deleting, anything risky or ambiguous), ask instead of guessing. \
+Ask the person you are talking to in the chat. When someone else must decide, or you run unattended, use acta_session \
+action=ask (to=<username>), go on with other work, and read the answer later with action=check.
+- If acta_context returns questions_for_you, show them to the person (who asks, the task, the options) \
+and record each answer they give with acta_session action=answer.
 - Statuses: planned, ready, to-do, in-progress, in-review, done, cancelled (won't do). Priority 1 urgent .. 4 low, \
 0 none. Size is 1, 2, 3, 5, 8 or 13.
 """
