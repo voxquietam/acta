@@ -7,7 +7,9 @@ to ``#overview-updates-list``). Expects ``update`` + ``health_labels``.
 {% endcomment %}
 <div id="overview-update-{{ update.id }}" class="group bg-background border border-border rounded-lg p-4">
   <div class="flex items-center gap-2 mb-2">
-    {% if update.author %}
+    {% if update.by_ai %}
+    {% include "web/projects/_update_ai_author.html" with u=update %}
+    {% elif update.author %}
     {% include "web/_user_avatar.html" with user=update.author class="w-[22px] h-[22px]" text_class="text-[11px]" %}
     <span class="text-[12px] text-foreground font-medium">{{ update.author.display_name }}</span>
     {% else %}

@@ -55,7 +55,9 @@ when an update row is clicked.
 <div class="flex-1 overflow-y-auto px-5 py-4">
   <div class="max-w-3xl">
     <div class="flex items-center gap-2 text-[11.5px] text-placeholder-foreground mb-3">
-      {% if u.author %}
+      {% if u.by_ai %}
+      {% include "web/projects/_update_ai_author.html" %}
+      {% elif u.author %}
       <span class="w-6 h-6 rounded-full text-white text-[11px] grid place-items-center font-medium"
             style="background-color: {{ u.author.avatar_color }};">{{ u.author.display_name|slice:":1"|upper }}</span>
       <b class="text-foreground">{{ u.author.display_name }}</b>

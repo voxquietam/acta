@@ -1,5 +1,7 @@
 """Inbox (notifications) page and its HTMX endpoints."""
 
+import datetime
+
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Count, Q
@@ -11,7 +13,7 @@ from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
 from apps.notifications.models import Notification
-from apps.projects.models import Project, ProjectUpdate
+from apps.projects.models import Project, ProjectUpdate, WorkspaceUpdate
 from apps.web.nav import resolve_active_workspace
 from apps.web.views_comments import _attach_update_reactions, _attach_update_thread_reactions
 from apps.web.views_common import _is_htmx_partial, _is_workspace_admin
@@ -264,7 +266,7 @@ class InboxView(LoginRequiredMixin, TemplateView):
 
         counts = _inbox_counts(user)
         updates_qs = (
-            ProjectUpdate.objects.filter(project__workspace=active).select_related("project", "author")
+            ProjectUpdate.objects.filter(project__workspace=active).select_related("project", "author", "milestone")
             if active
             else ProjectUpdate.objects.none()
         )
@@ -304,7 +306,18 @@ class InboxView(LoginRequiredMixin, TemplateView):
                 _attach_update_reactions([selected_update], user.id)
                 _attach_update_thread_reactions(selected_update, user.id)
                 selected_update.can_modify = _can_modify_update(user, selected_update)
+            roundup = None
+            if active and not (selected_health or selected_projects or excluded_projects):
+                roundup = (
+                    WorkspaceUpdate.objects.filter(
+                        workspace=active,
+                        created_at__gte=timezone.now() - datetime.timedelta(days=7),
+                    )
+                    .order_by("-week_start")
+                    .first()
+                )
             ctx.update(
+                roundup=roundup,
                 updates=updates,
                 selected_update=selected_update,
                 health_labels=health_keys,
@@ -505,7 +518,7 @@ def inbox_update_preview(request, pk):
         scoped to the user's workspaces (404 otherwise).
     """
     update = get_object_or_404(
-        ProjectUpdate.objects.select_related("project", "author").filter(
+        ProjectUpdate.objects.select_related("project", "author", "milestone").filter(
             project__workspace__memberships__user=request.user,
         ),
         pk=pk,

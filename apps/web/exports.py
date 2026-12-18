@@ -238,6 +238,7 @@ def serialize_project_overview(project, *, viewer_id):
             {
                 "id": update.id,
                 "author": _user_ref(update.author),
+                "kind": update.kind,
                 "health": update.health,
                 "body": update.body,
                 "created_at": _dt(update.created_at),

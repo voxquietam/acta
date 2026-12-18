@@ -656,7 +656,7 @@ class ProjectDetailView(LoginRequiredMixin, DetailView):
         # Skip the COUNT(*) entirely when there are no updates (the common
         # case), so the empty project keeps its constant query count.
         ctx["overview_latest_updates"] = list(
-            project.updates.select_related("author").order_by("-created_at", "-id")[:1]
+            project.updates.select_related("author", "milestone").order_by("-created_at", "-id")[:1]
         )
         ctx["overview_updates_total"] = project.updates.count() if ctx["overview_latest_updates"] else 0
         if ctx["overview_latest_updates"]:
@@ -1270,7 +1270,7 @@ def _get_user_update_or_404(user, pk):
         Http404: If the update is missing or in another workspace.
     """
     return get_object_or_404(
-        ProjectUpdate.objects.select_related("project__workspace", "author").filter(
+        ProjectUpdate.objects.select_related("project__workspace", "author", "milestone").filter(
             project__workspace__memberships__user=user,
         ),
         pk=pk,
@@ -1278,8 +1278,16 @@ def _get_user_update_or_404(user, pk):
 
 
 def _can_modify_update(user, update):
-    """Return True if ``user`` may edit/delete ``update`` (author or ws admin)."""
-    return update.author_id == user.id or _is_workspace_admin(user.id, update.project.workspace_id)
+    """Return True if ``user`` may edit/delete ``update``.
+
+    The author and workspace admins always may. An update Acta's AI wrote
+    has no author, so the project's lead looks after it instead.
+    """
+    if update.author_id is not None and update.author_id == user.id:
+        return True
+    if update.by_ai and update.project.lead_id == user.id:
+        return True
+    return _is_workspace_admin(user.id, update.project.workspace_id)
 
 
 def _render_overview_update_card(request, update):
@@ -1420,7 +1428,7 @@ def delete_project_update(request, pk):
         )
         response["HX-Trigger"] = json.dumps({"acta:update-deleted": {"id": pk}})
         return response
-    latest = list(project.updates.select_related("author").order_by("-created_at", "-id")[:1])
+    latest = list(project.updates.select_related("author", "milestone").order_by("-created_at", "-id")[:1])
     html = ""
     if latest:
         html = _render_overview_update_card(request, latest[0])

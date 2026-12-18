@@ -201,6 +201,8 @@ def project_updates_list(user: User, arguments: dict[str, Any]) -> Any:
             "stats": u.stats or {},
             "author_username": u.author.username if u.author_id else None,
             "author_display_name": u.author.display_name if u.author_id else None,
+            "kind": u.kind,
+            "by_ai": u.by_ai,
             "edited": u.was_edited,
             "created_at": u.created_at.isoformat(),
             "updated_at": u.updated_at.isoformat(),

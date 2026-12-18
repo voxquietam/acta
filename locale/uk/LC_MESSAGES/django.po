@@ -9213,3 +9213,46 @@ msgstr "Картки у вхідних"
 
 msgid "Urgent by the wording, questions probably for you, decisions missing from tasks."
 msgstr "Термінове за формулюванням, питання, ймовірно, до вас, рішення, яких немає в задачах."
+
+msgid "Acta AI"
+msgstr "ШІ Acta"
+
+#, python-format
+msgid "Week of %(day)s · Acta AI"
+msgstr "Тиждень з %(day)s · ШІ Acta"
+
+msgid "Written and published by Acta from the project activity; the status comes from the milestone forecasts"
+msgstr "Написано й опубліковано Acta з активності проєкту; статус береться з прогнозів майлстоунів"
+
+msgid "weekly update"
+msgstr "тижневий апдейт"
+
+msgid "milestone closed"
+msgstr "майлстоун закрито"
+
+msgid "milestone missed its date"
+msgstr "майлстоун пропустив дату"
+
+msgid "milestone forecast slipped"
+msgstr "прогноз майлстоуна з'їхав"
+
+msgid "Written by a person"
+msgstr "Написано людиною"
+
+msgid "Weekly update"
+msgstr "Тижневий апдейт"
+
+msgid "Milestone closed"
+msgstr "Майлстоун закрито"
+
+msgid "Milestone missed its date"
+msgstr "Майлстоун пропустив дату"
+
+msgid "Milestone forecast slipped"
+msgstr "Прогноз майлстоуна з'їхав"
+
+msgid "Workspace weekly round-up"
+msgstr "Тижневий підсумок простору"
+
+msgid "Workspace weekly round-ups"
+msgstr "Тижневі підсумки простору"

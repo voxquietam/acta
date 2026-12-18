@@ -404,7 +404,12 @@ def _template_context(notification) -> dict:
     ``{meta}`` joins the non-empty ones with `` · `` (so a task with no due
     date doesn't leave a dangling separator). All empty when not applicable.
     """
-    actor = notification.actor.display_name if notification.actor else _("Someone")
+    if notification.actor:
+        actor = notification.actor.display_name
+    elif notification.project_update_id and notification.project_update.by_ai:
+        actor = _("Acta AI")
+    else:
+        actor = _("Someone")
     task = notification.task
     slug = task.slug if task is not None else ""
     url = _task_url(task) if task is not None else None

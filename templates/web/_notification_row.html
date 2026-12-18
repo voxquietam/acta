@@ -29,6 +29,8 @@ Type-icon colour + glyph are keyed off ``n.kind`` (6 + priority kinds).
     {% if n.actor %}
     <span class="w-8 h-8 rounded-full text-white text-xs grid place-items-center font-medium"
           style="background-color: {{ n.actor.avatar_color }};">{{ n.actor.display_name|slice:":1"|upper }}</span>
+    {% elif n.kind == 'project_update' and n.project_update.by_ai %}
+    <span class="w-8 h-8 rounded-full bg-brand-500/15 text-brand-500 grid place-items-center">{% lucide "sparkles" "w-4 h-4" %}</span>
     {% else %}
     <span class="w-8 h-8 rounded-full bg-muted text-placeholder-foreground grid place-items-center">{% lucide "bell" "w-4 h-4" %}</span>
     {% endif %}
@@ -49,7 +51,7 @@ Type-icon colour + glyph are keyed off ``n.kind`` (6 + priority kinds).
 
   <div class="min-w-0 flex-1">
     <div class="text-[13px] leading-snug truncate {% if n.is_read %}text-subtle-foreground{% else %}text-muted-foreground{% endif %}">
-      {% if n.actor %}<b class="font-semibold {% if n.is_read %}text-muted-foreground{% else %}text-foreground{% endif %}">{{ n.actor.display_name }}</b> {% endif %}{% if n.kind == 'mention' %}{% trans "mentioned you in" %}{% elif n.kind == 'assigned' %}{% trans "assigned" %}{% elif n.kind == 'comment' %}{% trans "commented on" %}{% elif n.kind == 'status_change' %}{% trans "moved" %}{% elif n.kind == 'priority_change' %}{% trans "changed priority of" %}{% elif n.kind == 'due' %}{% trans "due soon:" %}{% elif n.kind == 'project_update' %}{% trans "posted an update to" %}{% elif n.kind == 'meeting' %}{% trans "logged a call:" %}{% elif n.kind == 'cycle' %}<b class="font-semibold {% if n.is_read %}text-muted-foreground{% else %}text-foreground{% endif %}">{{ n.payload.title }}</b>{% else %}{% trans "updated" %}{% endif %}
+      {% if n.actor %}<b class="font-semibold {% if n.is_read %}text-muted-foreground{% else %}text-foreground{% endif %}">{{ n.actor.display_name }}</b> {% elif n.kind == 'project_update' and n.project_update.by_ai %}<b class="font-semibold {% if n.is_read %}text-muted-foreground{% else %}text-foreground{% endif %}">{% trans "Acta AI" %}</b> {% endif %}{% if n.kind == 'mention' %}{% trans "mentioned you in" %}{% elif n.kind == 'assigned' %}{% trans "assigned" %}{% elif n.kind == 'comment' %}{% trans "commented on" %}{% elif n.kind == 'status_change' %}{% trans "moved" %}{% elif n.kind == 'priority_change' %}{% trans "changed priority of" %}{% elif n.kind == 'due' %}{% trans "due soon:" %}{% elif n.kind == 'project_update' %}{% trans "posted an update to" %}{% elif n.kind == 'meeting' %}{% trans "logged a call:" %}{% elif n.kind == 'cycle' %}<b class="font-semibold {% if n.is_read %}text-muted-foreground{% else %}text-foreground{% endif %}">{{ n.payload.title }}</b>{% else %}{% trans "updated" %}{% endif %}
       {% if n.task %}<span class="font-mono text-xs px-1 rounded bg-muted text-foreground">{{ n.task.slug }}</span>{% endif %}{% if n.kind == 'project_update' and n.project_update %}<span class="font-mono text-xs px-1 rounded bg-muted text-foreground">{{ n.project_update.project.slug_prefix }}</span>{% endif %}{% if n.kind == 'assigned' %} {% trans "to you" %}{% endif %}{% if n.kind == 'status_change' and n.payload.to %} {% trans "to" %} <b class="text-foreground">{{ n.payload.to|status_label }}</b>{% endif %}
     </div>
     {% if n.preview %}

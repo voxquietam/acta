@@ -1,0 +1,13 @@
+{% load i18n %}
+{% load lucide %}
+{% comment %}
+Author chip of an update Acta's AI wrote (``update.by_ai``): a sparkles
+avatar, "Acta AI" and why it was written. Shared by the overview card, the
+Inbox list row and the Inbox preview. Expects ``u`` (the update) and an
+optional ``size`` (``sm`` for the list row, which shows no avatar).
+{% endcomment %}
+{% if size != "sm" %}<span class="w-[22px] h-[22px] rounded-full bg-brand-500/15 text-brand-500 grid place-items-center shrink-0">{% lucide "sparkles" "w-3 h-3" %}</span>{% endif %}
+<b class="text-[12px] text-foreground font-semibold">{% trans "Acta AI" %}</b>
+<span class="inline-flex items-center gap-1 px-1.5 rounded bg-muted text-[11px] text-subtle-foreground" title="{% trans 'Written and published by Acta from the project activity; the status comes from the milestone forecasts' %}">
+  {% if u.kind == "weekly" %}{% trans "weekly update" %}{% elif u.kind == "milestone_closed" %}{% trans "milestone closed" %}{% elif u.kind == "milestone_overdue" %}{% trans "milestone missed its date" %}{% elif u.kind == "milestone_forecast" %}{% trans "milestone forecast slipped" %}{% endif %}{% if u.milestone %} · {{ u.milestone.name }}{% endif %}
+</span>

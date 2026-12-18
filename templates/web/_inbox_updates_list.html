@@ -1,5 +1,6 @@
 {% load i18n %}
 {% load lucide %}
+{% load web_extras %}
 {% comment %}
 Inbox Updates tab — list of project status updates visible to the user
 (workspace members see all). Clicking a row loads its full body in the
@@ -37,6 +38,21 @@ preview pane. Mirrors the notification list pane.
     {% endfor %}
   </form>
   <div class="flex-1 overflow-y-auto">
+    {% if roundup %}
+    {% comment %}
+    The workspace's AI round-up of the week, pinned above the project
+    updates it was written from. Read in place: it is a few lines long.
+    {% endcomment %}
+    <div class="mx-4 my-3 p-3 bg-subtle border border-border rounded-lg">
+      <div class="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-subtle-foreground">
+        <span class="text-brand-500">{% lucide "sparkles" "w-3 h-3" %}</span>
+        {% blocktrans with day=roundup.week_start|date:"j M" %}Week of {{ day }} · Acta AI{% endblocktrans %}
+      </div>
+      <div class="mt-1 prose prose-sm dark:prose-invert max-w-none text-[12.5px] leading-relaxed text-muted-foreground [&_ul]:my-0 [&_li]:my-0.5">
+        {{ roundup.body|markdown }}
+      </div>
+    </div>
+    {% endif %}
     {% for u in updates %}
     <a hx-get="{% url 'web:inbox_update_preview' pk=u.pk %}" hx-target="#inbox-preview" hx-swap="innerHTML"
        hx-push-url="{% url 'web:inbox' %}?tab=updates&selected={{ u.pk }}"
@@ -46,12 +62,12 @@ preview pane. Mirrors the notification list pane.
       </span>
       <div class="min-w-0 flex-1">
         <div class="text-[13px] text-muted-foreground flex items-center gap-1.5 flex-wrap">
-          {% if u.author %}<b class="text-foreground font-semibold">{{ u.author.display_name }}</b>{% endif %}
+          {% if u.by_ai %}<span class="text-brand-500">{% lucide "sparkles" "w-3 h-3" %}</span><b class="text-foreground font-semibold">{% trans "Acta AI" %}</b>{% elif u.author %}<b class="text-foreground font-semibold">{{ u.author.display_name }}</b>{% endif %}
           {% trans "posted an update to" %}
           <span class="font-mono text-xs px-1 rounded bg-muted text-foreground">{{ u.project.slug_prefix }}</span>
           {% include "web/_health_pill.html" with health=u.health %}
         </div>
-        <div class="mt-0.5 text-[11.5px] text-placeholder-foreground line-clamp-2">{{ u.body|truncatechars:140 }}</div>
+        <div class="mt-0.5 text-[11.5px] text-placeholder-foreground line-clamp-2">{{ u.body|markdown|striptags|truncatechars:140 }}</div>
       </div>
       <span class="font-mono text-[10px] text-placeholder-foreground shrink-0 whitespace-nowrap">{{ u.created_at|timesince }}</span>
     </a>
