@@ -6137,15 +6137,8 @@ window.actaFilterDock = function actaFilterDock() {
       this.q = data.q || "";
       this.date = data.date || this.date;
       this.toggles = data.toggles || {};
-      // A date preset is stored as the field/after/before triple, so the
-      // chip has to be recognised on the way back in.
-      // ``date_field`` alone means nothing — it is a select that always
-      // has a value. Only an actual range is an active filter.
-      const preset = this.fields.find((f) => f.key === "date");
-      if (preset && this.date.field && (this.date.after || this.date.before)) {
-        const match = preset.options.find((o) => o.field === this.date.field);
-        if (match) match.in = true;
-      }
+      // The server already ticks the preset a stored range matches, or
+      // adds a ``custom`` option naming a range no preset covers.
       // Reset wipes the chips without a reload, same event the old
       // sidebar listened for.
       window.addEventListener("acta:filter-reset", () => this.clearAll({ submit: false }));
@@ -6323,6 +6316,8 @@ window.actaFilterDock = function actaFilterDock() {
 
     applyDate(field, option) {
       const was = option.in;
+      // A custom range can only be cleared: it has no bounds to re-apply.
+      if (option.custom && !was) return;
       field.options.forEach((o) => { o.in = false; });
       if (was) {
         this.date = { field: "", after: "", before: "" };

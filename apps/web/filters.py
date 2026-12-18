@@ -6,11 +6,14 @@ params. This module centralises the parsing + filter-application so
 the three views share one canonical implementation.
 """
 
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.db.models.functions import Lower
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.formats import date_format
 
 from apps.labels.services import grouped_labels
 from apps.projects.models import Project
@@ -1195,6 +1198,89 @@ DOCK_DATE_PRESETS = [
 ]
 
 
+DOCK_DATE_FIELD_NAMES = {
+    "created": "Created",
+    "updated": "Updated",
+    "completed": "Completed",
+    "due": "Due",
+}
+
+
+def _preset_matches(preset, after, before, today) -> bool:
+    """Tell whether a stored date range is exactly what ``preset`` writes.
+
+    The dock writes presets with the browser's date, which can sit a day
+    off the server's, so each bound is allowed one day of slack.
+
+    Args:
+        preset: One :data:`DOCK_DATE_PRESETS` entry.
+        after: The parsed ``date_after`` or ``None``.
+        before: The parsed ``date_before`` or ``None``.
+        today: The server's local date.
+
+    Returns:
+        ``True`` when the range is the preset's own.
+    """
+
+    def near(value, expected) -> bool:
+        """Return whether ``value`` is ``expected`` give or take a day."""
+        return value is not None and abs((value - expected).days) <= 1
+
+    days = preset["days"]
+    if days is None:
+        return after is None and near(before, today)
+    if preset.get("ahead"):
+        return near(after, today) and near(before, today + timedelta(days=days))
+    return before is None and near(after, today - timedelta(days=days))
+
+
+def dock_date_options(ctx) -> list[dict]:
+    """Return the dock's date options with the active range marked.
+
+    A range that is one of the presets ticks that preset. Any other range
+    (an AI search's "not updated since", a link from project stats) gets
+    an option of its own that says what it really is, instead of being
+    passed off as the preset on the same field.
+
+    Args:
+        ctx: The dict :func:`build_filter_context` returned.
+
+    Returns:
+        The preset options, plus a ``custom`` one when the range is not a
+        preset.
+    """
+    options = [{**preset, "in": False, "ex": False} for preset in DOCK_DATE_PRESETS]
+    field = ctx.get("date_field") or ""
+    after = _parse_date(ctx.get("date_after"))
+    before = _parse_date(ctx.get("date_before"))
+    if field not in DOCK_DATE_FIELD_NAMES or not (after or before):
+        return options
+    today = timezone.localdate()
+    for option in options:
+        if option["field"] == field and _preset_matches(option, after, before, today):
+            option["in"] = True
+            return options
+    name = DOCK_DATE_FIELD_NAMES[field]
+    if after and before:
+        label = f"{name} {date_format(after, 'M j')} – {date_format(before, 'M j')}"
+    elif after:
+        label = f"{name} since {date_format(after, 'M j')}"
+    else:
+        label = f"{name} until {date_format(before, 'M j')}"
+    options.append(
+        {
+            "v": "custom",
+            "n": label,
+            "field": field,
+            "days": None,
+            "custom": True,
+            "in": True,
+            "ex": False,
+        },
+    )
+    return options
+
+
 def build_filter_dock_data(ctx, *, request=None):
     """Shape the filter context into what the floating dock renders from.
 
@@ -1372,7 +1458,7 @@ def build_filter_dock_data(ctx, *, request=None):
             "Date",
             "calendar",
             "d",
-            [{**preset, "in": False, "ex": False} for preset in DOCK_DATE_PRESETS],
+            dock_date_options(ctx),
             exclude=False,
             single=True,
         )

@@ -92,6 +92,31 @@ class TestDockPayload:
         assert date["single"] is True
         assert {o["v"] for o in date["options"]} >= {"overdue", "due-week"}
 
+    def test_a_preset_range_ticks_its_preset(self, client, setup):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        _, _, user = setup
+        client.force_login(user)
+        after = (timezone.localdate() - timedelta(days=7)).isoformat()
+        data = dock_of(client, f"/tasks/?date_field=updated&date_after={after}")
+        date = next(f for f in data["fields"] if f["key"] == "date")
+        assert [o["v"] for o in date["options"] if o["in"]] == [
+            "updated-7",
+        ]
+
+    def test_another_range_is_named_for_what_it_is(self, client, setup):
+        _, _, user = setup
+        client.force_login(user)
+        data = dock_of(client, "/tasks/?date_field=updated&date_before=2026-12-11")
+        date = next(f for f in data["fields"] if f["key"] == "date")
+        picked = [o for o in date["options"] if o["in"]]
+        assert [o["v"] for o in picked] == [
+            "custom",
+        ]
+        assert picked[0]["n"] == "Updated until Dec 11"
+
     def test_a_project_page_offers_no_project_axis(self, client, setup):
         _, project, user = setup
         client.force_login(user)
