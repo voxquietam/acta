@@ -206,6 +206,38 @@ Card / header / label / button styling matches ``web/workspaces/settings.html``.
     {# ===== Right column — integrations ===== #}
     <div class="space-y-10 min-w-0">
 
+      {% comment %}
+      Weekly email of project updates (ADR 0009): one email per workspace
+      after the Friday updates, off by default. Saved on change, no reload.
+      {% endcomment %}
+      <section id="update-digest" class="bg-card border border-border rounded-lg p-5">
+        <div class="flex items-center gap-2 mb-1">
+          <h2 class="text-sm font-medium text-foreground">{% trans "Project updates by email" %}</h2>
+        </div>
+        <p class="text-[11px] text-placeholder-foreground">{% trans "Every Friday, after the weekly updates: every project in one email, with its status, the week's numbers and its updates." %}</p>
+        <div class="mt-3 flex items-center justify-between gap-3">
+          <form method="post" action="{% url 'accounts:settings' %}"
+                hx-post="{% url 'accounts:settings' %}"
+                hx-trigger="change from:select[name=update_digest]"
+                hx-swap="none">
+            {% csrf_token %}
+            <select name="update_digest"
+                    class="text-xs px-2 py-1.5 rounded-md border border-border bg-card text-foreground focus:outline-none focus:border-brand-500 transition">
+              {% for code, label in digest_choices %}
+              <option value="{{ code }}" {% if code == request.user.update_digest %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </form>
+          <a href="{% url 'accounts:update_digest_preview' %}" target="_blank" rel="noopener"
+             class="inline-flex items-center gap-1.5 text-xs text-subtle-foreground hover:text-foreground transition shrink-0">
+            {% lucide "eye" "w-3.5 h-3.5" %}{% trans "Preview this week's email" %}
+          </a>
+        </div>
+        {% if not request.user.email %}
+        <p class="mt-2 text-[11px] text-amber-500">{% trans "Your account has no email address, so nothing can be sent." %}</p>
+        {% endif %}
+      </section>
+
       {# Telegram #}
       <section class="bg-card border border-border rounded-lg p-5">
         <header class="mb-4">

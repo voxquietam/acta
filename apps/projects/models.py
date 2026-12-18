@@ -425,3 +425,51 @@ class WorkspaceUpdate(models.Model):
     def __str__(self) -> str:
         """Return the workspace slug and the week it covers."""
         return f"{self.workspace.slug} · {self.week_start.isoformat()}"
+
+
+class UpdateDigest(models.Model):
+    """The weekly email of project updates, sent once per workspace and week.
+
+    The row is written before the emails go out, so a crash or a second
+    worker never sends the same week twice; a failed send is not retried.
+    See docs/decisions/0009-project-updates.md.
+    """
+
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="update_digests",
+        help_text="Workspace whose week was emailed",
+    )
+    week_start = models.DateField(
+        help_text="Monday of the week the email covers, in the team's time zone",
+    )
+    recipients = models.PositiveIntegerField(
+        default=0,
+        help_text="How many people the email was sent to",
+    )
+    sent_at = models.DateTimeField(
+        auto_now_add=True,
+        help_text="When the emails were sent",
+    )
+
+    class Meta:
+        verbose_name = _("Weekly updates email")
+        verbose_name_plural = _("Weekly updates emails")
+        ordering = [
+            "-week_start",
+            "-id",
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "workspace",
+                    "week_start",
+                ],
+                name="projects_unique_update_digest_week",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return the workspace slug and the week emailed."""
+        return f"{self.workspace.slug} · {self.week_start.isoformat()}"

@@ -213,6 +213,12 @@ def user_settings(request):
             if ai_language in allowed_ai and user.ai_language != ai_language:
                 user.ai_language = ai_language
                 updates.append("ai_language")
+        if "update_digest" in request.POST:
+            digest = (request.POST.get("update_digest") or "").strip()
+            allowed_digest = {code for code, _ in get_user_model().DIGEST_CHOICES}
+            if digest in allowed_digest and user.update_digest != digest:
+                user.update_digest = digest
+                updates.append("update_digest")
         if "ai_features_form" in request.POST:
             kept = set(request.POST.getlist("ai_feature"))
             ai_off = sorted(ai_switch.FEATURE_KEYS - kept)
@@ -267,6 +273,7 @@ def user_settings(request):
         {
             "languages": list(settings.LANGUAGES),
             "ai_languages": get_user_model().AI_LANGUAGE_CHOICES,
+            "digest_choices": get_user_model().DIGEST_CHOICES,
             "ai_configured": ai_client.configured(),
             "ai_features": [
                 {
@@ -283,6 +290,30 @@ def user_settings(request):
             **settings_context(user),
         },
     )
+
+
+@login_required
+def update_digest_preview(request):
+    """Show this week's email of project updates as it would look right now.
+
+    Renders for the workspace in view and the person's own choice of
+    projects (every project they can see while the email is off), without
+    sending anything, so the email can be checked before turning it on.
+
+    Args:
+        request: The request.
+
+    Returns:
+        The email's HTML, or 404 outside any workspace.
+    """
+    from apps.projects.digest import preview
+    from apps.web.nav import resolve_active_workspace
+
+    workspace = resolve_active_workspace(request)
+    if workspace is None:
+        raise Http404
+    _subject, _text, html = preview(request.user, workspace)
+    return HttpResponse(html)
 
 
 @login_required

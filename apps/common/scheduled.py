@@ -58,3 +58,10 @@ def write_ai_project_updates() -> None:
     from apps.ai.project_updates import run
 
     run()
+
+
+def send_weekly_update_emails() -> None:
+    """Email the week's project updates to the people who asked for it."""
+    from apps.projects.digest import run
+
+    run()

@@ -29,6 +29,7 @@ _MINUTE_JOBS = [
     ("sync calendar feeds", "apps.common.scheduled.sync_calendar_feeds", 10),
     ("close idle agent sessions", "apps.common.scheduled.close_idle_agent_sessions", 15),
     ("write ai project updates", "apps.common.scheduled.write_ai_project_updates", 15),
+    ("send weekly update emails", "apps.common.scheduled.send_weekly_update_emails", 15),
 ]
 
 

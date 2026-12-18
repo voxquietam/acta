@@ -54,6 +54,24 @@ class User(AbstractUser):
         choices=AI_LANGUAGE_CHOICES,
         help_text="Language the AI extras answer this user in. Empty means the language the task itself is written in",
     )
+    DIGEST_OFF = ""
+    DIGEST_MINE = "mine"
+    DIGEST_ALL = "all"
+    DIGEST_CHOICES = [
+        (DIGEST_OFF, _("Off")),
+        (DIGEST_MINE, _("Projects I lead or belong to")),
+        (DIGEST_ALL, _("All projects of my workspaces")),
+    ]
+    update_digest = models.CharField(
+        max_length=8,
+        blank=True,
+        default=DIGEST_OFF,
+        choices=DIGEST_CHOICES,
+        help_text=(
+            "Which projects the weekly email of project updates covers: none (off), the ones this user "
+            "leads or belongs to, or every project of their workspaces"
+        ),
+    )
     ai_off = models.JSONField(
         default=list,
         blank=True,

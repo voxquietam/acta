@@ -1,0 +1,19 @@
+{% load i18n %}{% autoescape off %}{% trans "The week in projects" %} · {{ workspace.name }} · {{ week_start|date:"j E" }} – {{ week_end|date:"j E Y" }}
+
+{% trans "Created" %}: {{ totals.created }} · {% trans "Closed" %}: {{ totals.closed }} · {% trans "In progress" %}: {{ totals.in_progress }} · {% trans "Overdue" %}: {{ totals.overdue }}
+{% if roundup_text %}
+{% trans "Summary of the week" %} ({% trans "Acta AI" %}):
+{{ roundup_text }}
+{% endif %}{% for p in projects %}
+==== {{ p.prefix }} · {{ p.name }} · {{ p.pill.label }} ====
++{{ p.stats.created }} {% trans "created" %}, {{ p.stats.closed }} {% trans "closed" %}, {{ p.stats.in_progress }} {% trans "in progress" context "digest" %}, {{ p.stats.in_review }} {% trans "in review" context "digest" %}, {{ p.stats.overdue }} {% trans "overdue" %}
+{% for u in p.updates %}
+{% if u.by_ai %}{% trans "Acta AI" %} · {{ u.kind|lower }}{% else %}{{ u.author|default:_("Someone") }}{% endif %} · {{ u.date|date:"D, j E" }}
+{{ u.text }}
+{% empty %}{% trans "No update was posted this week; the numbers above are all there is." %}
+{% endfor %}{{ p.url }}
+{% empty %}{% trans "Nothing happened in your projects this week." %}
+{% endfor %}
+{% trans "All updates in Acta" %}: {{ inbox_url }}
+{% trans "Change or turn off" %}: {{ settings_url }}
+{% endautoescape %}

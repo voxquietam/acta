@@ -9256,3 +9256,84 @@ msgstr "Тижневий підсумок простору"
 
 msgid "Workspace weekly round-ups"
 msgstr "Тижневі підсумки простору"
+
+msgctxt "digest"
+msgid "in progress"
+msgstr "в роботі"
+
+msgctxt "digest"
+msgid "in review"
+msgstr "на рев'ю"
+
+msgid "Projects I lead or belong to"
+msgstr "Проєкти, які я веду або де я учасник"
+
+msgid "All projects of my workspaces"
+msgstr "Усі проєкти моїх просторів"
+
+msgid "No status yet"
+msgstr "Ще без статусу"
+
+#, python-format
+msgid "%(workspace)s this week: %(count)s project(s) need attention"
+msgstr "%(workspace)s за тиждень: проєктів, що потребують уваги, — %(count)s"
+
+#, python-format
+msgid "%(workspace)s this week: project updates"
+msgstr "%(workspace)s за тиждень: апдейти проєктів"
+
+msgid "The week in projects"
+msgstr "Тиждень у проєктах"
+
+#, python-format
+msgid "%(counter)s project needs attention."
+msgid_plural "%(counter)s projects need attention."
+msgstr[0] "%(counter)s проєкт потребує уваги."
+msgstr[1] "%(counter)s проєкти потребують уваги."
+msgstr[2] "%(counter)s проєктів потребують уваги."
+msgstr[3] "%(counter)s проєкту потребують уваги."
+
+msgid "Everything is on track."
+msgstr "Усе за планом."
+
+msgid "Summary of the week"
+msgstr "Підсумок тижня"
+
+msgid "No update was posted this week; the numbers above are all there is."
+msgstr "Цього тижня апдейту не було — лише цифри вище."
+
+msgid "Open the project"
+msgstr "Відкрити проєкт"
+
+msgid "Nothing happened in your projects this week."
+msgstr "Цього тижня у ваших проєктах нічого не відбувалося."
+
+msgid "All updates in Acta"
+msgstr "Усі апдейти в Acta"
+
+msgid "Numbers are counted by Acta from the tasks, Monday to now. Statuses come from the milestone forecasts."
+msgstr "Цифри Acta рахує із задач, з понеділка до зараз. Статуси беруться з прогнозів майлстоунів."
+
+msgid "You get this email because you turned it on in your settings."
+msgstr "Ви отримуєте цей лист, бо ввімкнули його в налаштуваннях."
+
+msgid "Change or turn off"
+msgstr "Змінити або вимкнути"
+
+msgid "Project updates by email"
+msgstr "Апдейти проєктів на пошту"
+
+msgid "Every Friday, after the weekly updates: every project in one email, with its status, the week's numbers and its updates."
+msgstr "Щоп'ятниці після тижневих апдейтів: усі проєкти в одному листі — статус, цифри тижня й апдейти."
+
+msgid "Preview this week's email"
+msgstr "Переглянути лист цього тижня"
+
+msgid "Your account has no email address, so nothing can be sent."
+msgstr "В акаунті немає email-адреси, тож надсилати нікуди."
+
+msgid "Weekly updates email"
+msgstr "Тижневий лист апдейтів"
+
+msgid "Weekly updates emails"
+msgstr "Тижневі листи апдейтів"

@@ -1,0 +1,194 @@
+"""The weekly email of project updates.
+
+One email per person and workspace, only to people who asked, only the
+projects they chose and may read, numbers counted from the tasks, and
+never the same week twice.
+"""
+
+import datetime
+
+from django.core import mail
+from django.core.cache import cache
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
+
+import pytest
+
+from apps.accounts.models import User
+from apps.accounts.tests.factories import UserFactory
+from apps.ai import project_updates
+from apps.projects import digest
+from apps.projects.models import ProjectUpdate, UpdateDigest, WorkspaceUpdate
+from apps.projects.tests.factories import ProjectFactory
+from apps.tasks.models import Task
+from apps.tasks.tests.factories import TaskFactory
+from apps.workspaces.models import WorkspaceMember
+from apps.workspaces.tests.factories import WorkspaceFactory
+
+
+@pytest.fixture(autouse=True)
+def fresh_cache():
+    """Start every test with an empty cache."""
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def slot_passed(settings):
+    """Put the weekly slot at midnight of today, with no chat model configured."""
+    settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+    settings.ACTA_AI_MODEL = ""
+    settings.ACTA_AI_UPDATES_TIME_ZONE = "Europe/Kyiv"
+    local = timezone.now().astimezone(project_updates.team_zone())
+    settings.ACTA_AI_UPDATES_WEEKDAY = local.weekday()
+    settings.ACTA_AI_UPDATES_HOUR = 0
+    return settings
+
+
+@pytest.fixture
+def team(db):
+    """A workspace with a public and a members-only project, and three readers."""
+    workspace = WorkspaceFactory(slug="ksu")
+    lead = UserFactory(username="lead", email="lead@example.com", update_digest=User.DIGEST_MINE)
+    reader = UserFactory(username="reader", email="reader@example.com", update_digest=User.DIGEST_ALL)
+    quiet = UserFactory(username="quiet", email="quiet@example.com")
+    for user in (lead, reader, quiet):
+        WorkspaceMember.objects.create(user=user, workspace=workspace)
+    hrw = ProjectFactory(workspace=workspace, slug_prefix="HRW", name="HR Worker", lead=lead)
+    secret = ProjectFactory(
+        workspace=workspace,
+        slug_prefix="SEC",
+        name="Secret",
+        notify_members_only=True,
+        _seed_owner_as_member=[],
+    )
+    other = ProjectFactory(workspace=workspace, slug_prefix="ST", name="Staffing", _seed_owner_as_member=[])
+    return workspace, hrw, secret, other, lead, reader, quiet
+
+
+def finish(project, title="Work"):
+    """Create a task and move it to done now."""
+    task = TaskFactory(project=project, title=title)
+    task.status = Task.STATUS_DONE
+    task.save()
+    return task
+
+
+def by_recipient():
+    """Return the sent emails keyed by their single recipient."""
+    return {message.to[0]: message for message in mail.outbox}
+
+
+class TestSending:
+    def test_one_email_per_person_with_only_what_they_chose(self, slot_passed, team):
+        workspace, hrw, secret, other, *_ = team
+        finish(hrw, "Hire flow")
+        finish(secret, "Hidden thing")
+        finish(other, "Payroll")
+        ProjectUpdate.objects.create(project=hrw, health=ProjectUpdate.AT_RISK, body="**Done**\n\n- hiring")
+        assert digest.run() == 2
+        emails = by_recipient()
+        assert set(emails) == {"lead@example.com", "reader@example.com"}
+        lead_html = emails["lead@example.com"].alternatives[0][0]
+        reader_html = emails["reader@example.com"].alternatives[0][0]
+        assert "HR Worker" in lead_html and "Staffing" not in lead_html
+        assert "HR Worker" in reader_html and "Staffing" in reader_html
+        assert "Secret" not in reader_html
+        assert "<strong>Done</strong>" in reader_html
+        assert "need attention" in emails["reader@example.com"].subject
+
+    def test_never_twice_in_a_week(self, slot_passed, team):
+        _, hrw, *_ = team
+        finish(hrw)
+        digest.run()
+        digest.run()
+        assert len(mail.outbox) == 2
+        assert UpdateDigest.objects.get().recipients == 2
+
+    def test_not_before_the_slot(self, slot_passed, team):
+        _, hrw, *_ = team
+        slot_passed.ACTA_AI_UPDATES_HOUR = 24
+        finish(hrw)
+        assert digest.run() == 0
+        assert not UpdateDigest.objects.exists()
+
+    def test_a_quiet_week_sends_nothing(self, slot_passed, team):
+        assert digest.run() == 0
+        assert not mail.outbox
+
+    def test_waits_for_the_ai_roundup_while_ai_is_on(self, slot_passed, team):
+        workspace, hrw, *_ = team
+        slot_passed.ACTA_AI_ENABLED = True
+        slot_passed.ACTA_AI_MODEL = "m"
+        slot_passed.ACTA_AI_URL = "http://llm.test/v1"
+        workspace.ai_enabled = True
+        workspace.save()
+        finish(hrw)
+        local = timezone.now().astimezone(project_updates.team_zone())
+        if local.hour < digest.ROUNDUP_GRACE_HOURS:
+            pytest.skip("inside the grace window either way")
+        slot_passed.ACTA_AI_UPDATES_HOUR = local.hour
+        assert digest.run() == 0
+        WorkspaceUpdate.objects.create(
+            workspace=workspace,
+            week_start=project_updates.week_start(local),
+            body="- **HRW** fine",
+        )
+        assert digest.run() == 2
+        assert "HRW" in mail.outbox[0].alternatives[0][0]
+
+
+class TestNumbers:
+    def test_counted_from_the_tasks(self, team):
+        _, hrw, *_ = team
+        finish(hrw)
+        TaskFactory(project=hrw, status=Task.STATUS_IN_PROGRESS)
+        TaskFactory(project=hrw, due_date=timezone.localdate() - datetime.timedelta(days=1))
+        now = timezone.now()
+        stats = digest.week_stats([hrw], now - datetime.timedelta(days=1), now, timezone.localdate())[hrw.id]
+        assert stats["created"] == 3
+        assert stats["closed"] == 1
+        assert stats["in_progress"] == 1
+        assert stats["overdue"] == 1
+
+    def test_rows_do_not_grow_queries_with_projects(self, team):
+        workspace, hrw, secret, other, *_ = team
+        now = timezone.now()
+
+        def count():
+            """Return the queries one week_rows call costs."""
+            with CaptureQueriesContext(connection) as ctx:
+                digest.week_rows(workspace, now - datetime.timedelta(days=7), now, timezone.localdate())
+            return len(ctx.captured_queries)
+
+        finish(hrw)
+        before = count()
+        for n in range(4):
+            project = ProjectFactory(workspace=workspace, slug_prefix=f"N{n}A")
+            finish(project)
+            ProjectUpdate.objects.create(project=project, health=ProjectUpdate.ON_TRACK, body="ok")
+        assert count() == before
+
+
+class TestSettings:
+    def test_the_choice_is_saved(self, client, team):
+        *_, quiet = team
+        client.force_login(quiet)
+        client.post("/accounts/settings/", {"update_digest": "all"})
+        quiet.refresh_from_db()
+        assert quiet.update_digest == User.DIGEST_ALL
+        client.post("/accounts/settings/", {"update_digest": "nonsense"})
+        quiet.refresh_from_db()
+        assert quiet.update_digest == User.DIGEST_ALL
+
+    def test_preview_renders_without_sending(self, client, settings, team):
+        settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+        workspace, hrw, *_, reader, _ = team
+        finish(hrw, "Hire flow")
+        client.force_login(reader)
+        client.get("/ksu/inbox/")
+        html = client.get("/accounts/settings/update-digest/preview/").content.decode()
+        assert "HR Worker" in html
+        assert not mail.outbox

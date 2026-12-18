@@ -9,6 +9,7 @@ from .views import (
     revoke_api_token,
     serve_avatar,
     set_language,
+    update_digest_preview,
     upload_avatar,
     user_settings,
 )
@@ -19,6 +20,7 @@ urlpatterns = [
     path("set-language/", set_language, name="set_language"),
     path("settings/", user_settings, name="settings"),
     path("settings/password/", change_password, name="change_password"),
+    path("settings/update-digest/preview/", update_digest_preview, name="update_digest_preview"),
     path("settings/avatar/", upload_avatar, name="upload_avatar"),
     path("settings/avatar/remove/", remove_avatar, name="remove_avatar"),
     path("settings/api-tokens/", create_api_token, name="create_api_token"),
