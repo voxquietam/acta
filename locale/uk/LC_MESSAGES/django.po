@@ -9093,3 +9093,6 @@ msgstr "Нічого створювати."
 
 msgid "Could not create the subtasks."
 msgstr "Не вдалося створити підзадачі."
+
+msgid "Draft subtasks"
+msgstr "Чернетка підзадач"
