@@ -450,7 +450,7 @@ def notify_comment_created(*, comment, actor) -> None:
         )
 
 
-def notify_project_update_created(*, update, actor) -> None:
+def notify_project_update_created(*, update, actor, members_only: bool = False) -> None:
     """Fan a new project status update out to its audience.
 
     Called right after a :class:`apps.projects.models.ProjectUpdate` is
@@ -462,14 +462,19 @@ def notify_project_update_created(*, update, actor) -> None:
 
     Args:
         update: The freshly created ``ProjectUpdate``.
-        actor: The :class:`User` who posted it.
+        actor: The :class:`User` who posted it, or ``None`` when Acta's AI
+            wrote it.
+        members_only: Narrow the audience to members and lead whatever the
+            project says. The AI round-ups pass it: every active project
+            posts on the same Friday, and the whole workspace getting one
+            ping per project would bury the inbox.
     """
     from apps.workspaces.models import WorkspaceMember
 
     project = update.project
     workspace_id = project.workspace_id
     preview = _truncate_preview(update.body)
-    if project.notify_members_only:
+    if project.notify_members_only or members_only:
         # Project-scoped: members + lead. ``set`` collapses overlap (lead
         # is often also in members) so we don't double-notify.
         recipient_ids = set(project.members.values_list("pk", flat=True))

@@ -221,6 +221,24 @@ class ProjectUpdate(models.Model):
         (COMPLETED, _("Completed")),
     ]
 
+    KIND_MANUAL = "manual"
+    KIND_WEEKLY = "weekly"
+    KIND_MILESTONE_CLOSED = "milestone_closed"
+    KIND_MILESTONE_OVERDUE = "milestone_overdue"
+    KIND_MILESTONE_FORECAST = "milestone_forecast"
+    KIND_CHOICES = [
+        (KIND_MANUAL, _("Written by a person")),
+        (KIND_WEEKLY, _("Weekly update")),
+        (KIND_MILESTONE_CLOSED, _("Milestone closed")),
+        (KIND_MILESTONE_OVERDUE, _("Milestone missed its date")),
+        (KIND_MILESTONE_FORECAST, _("Milestone forecast slipped")),
+    ]
+    MILESTONE_KINDS = [
+        KIND_MILESTONE_CLOSED,
+        KIND_MILESTONE_OVERDUE,
+        KIND_MILESTONE_FORECAST,
+    ]
+
     project = models.ForeignKey(
         Project,
         on_delete=models.CASCADE,
@@ -237,7 +255,7 @@ class ProjectUpdate(models.Model):
     health = models.CharField(
         max_length=12,
         choices=HEALTH_CHOICES,
-        help_text="Current health signal of the project as judged by the author",
+        help_text="Current health signal of the project, judged by the author or computed by Acta for AI updates",
     )
     body = models.TextField(
         help_text="Update body in Markdown",
@@ -251,6 +269,31 @@ class ProjectUpdate(models.Model):
             "when the toggle was off. Shape: ``{since, until, closed, "
             "in_progress, in_review, planned, ready}``; the snapshot stays "
             "correct even after underlying tasks change or are deleted"
+        ),
+    )
+    kind = models.CharField(
+        max_length=20,
+        choices=KIND_CHOICES,
+        default=KIND_MANUAL,
+        help_text=(
+            "Who wrote the update and why: a person (manual), or Acta's AI for the weekly round-up "
+            "or a milestone that closed, passed its date or whose forecast slipped"
+        ),
+    )
+    milestone = models.ForeignKey(
+        "milestones.Milestone",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="project_updates",
+        help_text="Milestone a milestone update is about; empty for every other kind",
+    )
+    facts = models.JSONField(
+        default=dict,
+        blank=True,
+        help_text=(
+            "What Acta computed when its AI wrote the update: the window it covers, why the health "
+            "was set as it was, the milestone date it reacted to. Empty on updates people write"
         ),
     )
     created_at = models.DateTimeField(
@@ -278,6 +321,16 @@ class ProjectUpdate(models.Model):
     def __str__(self) -> str:
         """Return project, health, and date for the update."""
         return f"{self.project} · {self.health} · {self.created_at:%Y-%m-%d}"
+
+    @property
+    def by_ai(self) -> bool:
+        """Return True when Acta's AI wrote the update rather than a person."""
+        return self.kind != self.KIND_MANUAL
+
+    @property
+    def is_milestone_update(self) -> bool:
+        """Return True for an update written because a milestone closed or slipped."""
+        return self.kind in self.MILESTONE_KINDS
 
     @property
     def was_edited(self) -> bool:
@@ -319,3 +372,56 @@ class ProjectUpdate(models.Model):
             .prefetch_related("replies__author")
             .order_by("created_at")
         )
+
+
+class WorkspaceUpdate(models.Model):
+    """A short AI-written round-up of a workspace's week, built from its project updates.
+
+    One per workspace and week. It is pinned above the project updates in
+    the Inbox Updates tab and never notifies anyone: the project updates it
+    summarises already did. See docs/decisions/0009-project-updates.md.
+    """
+
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="weekly_updates",
+        help_text="Workspace the round-up covers",
+    )
+    week_start = models.DateField(
+        help_text="Monday of the week the round-up covers, in the team's time zone",
+    )
+    body = models.TextField(
+        help_text="The round-up in Markdown, a few lines long",
+    )
+    updates = models.ManyToManyField(
+        ProjectUpdate,
+        blank=True,
+        related_name="workspace_updates",
+        help_text="Project updates the round-up was written from",
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        help_text="When the round-up was written",
+    )
+
+    class Meta:
+        verbose_name = _("Workspace weekly round-up")
+        verbose_name_plural = _("Workspace weekly round-ups")
+        ordering = [
+            "-week_start",
+            "-id",
+        ]
+        constraints = [
+            models.UniqueConstraint(
+                fields=[
+                    "workspace",
+                    "week_start",
+                ],
+                name="projects_unique_workspace_update_week",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return the workspace slug and the week it covers."""
+        return f"{self.workspace.slug} · {self.week_start.isoformat()}"
