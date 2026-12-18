@@ -49,7 +49,7 @@ someone twice.
         data-my-project-ids="{{ my_project_ids_csv }}">
 
     {% for name, value in filter_preserved_pairs %}
-    <input type="hidden" name="{{ name }}" value="{{ value }}">
+    <input type="hidden" name="{{ name }}" value="{{ value }}"{% if name in filter_ai_params %} data-ai-param{% endif %}>
     {% endfor %}
 
     {% comment %}

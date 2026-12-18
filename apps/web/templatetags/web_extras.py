@@ -994,3 +994,25 @@ def ai_discussion_size(task) -> int:
 
     count = task.comments.count()
     return count if count >= DISCUSSION_MIN_COMMENTS else 0
+
+
+@register.simple_tag(takes_context=True)
+def ai_hidden_filters(context) -> list[str]:
+    """Return the AI-only filters in force on this page, named in words.
+
+    Args:
+        context: The template context (needs ``request``).
+
+    Returns:
+        Phrases for the AI search banner; empty when none apply.
+    """
+    from apps.web.filters import describe_ai_only_filters
+
+    request = context.get("request")
+    if request is None:
+        return []
+    return describe_ai_only_filters(
+        request.GET,
+        request_user=request.user,
+        workspace=context.get("active_workspace"),
+    )

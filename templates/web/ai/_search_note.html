@@ -1,10 +1,24 @@
 {% load i18n %}
 {% load lucide %}
-<div class="flex items-center gap-2 rounded-lg border border-border bg-subtle px-3 py-1.5 text-xs text-placeholder-foreground">
+{% load web_extras %}
+{% comment %}
+The AI search banner once the filters are applied. Filters only the AI
+writes (``reporter``, ``missing``, ``touched_by`` …) have no chip, so they
+are named here; ✕ drops them together with everything else.
+{% endcomment %}
+{% ai_hidden_filters as hidden %}
+<div id="ai-search-note" class="flex items-center gap-2 rounded-lg border border-border bg-subtle px-3 py-1.5 text-xs text-placeholder-foreground">
   <span class="text-brand-500 shrink-0">{% lucide "sparkles" "w-3 h-3" %}</span>
   <span class="min-w-0 truncate">
     <span class="text-muted-foreground">“{{ request.GET.ai }}”</span>
     {% if request.GET.ai_note %} · {{ request.GET.ai_note }}{% endif %}
   </span>
+  {% if hidden %}
+  <span class="flex flex-wrap items-center gap-1 shrink-0" data-tooltip="{% trans 'Filters only AI search can set. ✕ removes them.' %}" data-tooltip-pos="below">
+    {% for phrase in hidden %}
+    <span class="rounded-md bg-zinc-800 px-1.5 py-0.5 text-[11px] text-zinc-400">{{ phrase }}</span>
+    {% endfor %}
+  </span>
+  {% endif %}
   <a href="{{ request.path }}" class="ml-auto shrink-0 text-zinc-600 hover:text-rose-400" aria-label="{% trans 'Clear AI filters' %}">✕</a>
 </div>

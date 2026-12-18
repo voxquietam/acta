@@ -6390,6 +6390,10 @@ window.actaFilterDock = function actaFilterDock() {
         if (k.startsWith("show_")) this.toggles[k] = false;
       });
       this.expanded = false;
+      // Clear means everything, the filters only AI search sets included.
+      document.querySelectorAll("#filter-form [data-ai-param]").forEach((el) => el.remove());
+      const note = document.getElementById("ai-search-note");
+      if (note) note.remove();
       if (!options || options.submit !== false) this.submit();
     },
 

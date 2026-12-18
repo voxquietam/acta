@@ -9,12 +9,14 @@ the three views share one canonical implementation.
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
-from django.db.models import Case, Count, F, IntegerField, Q, Value, When
+from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Value, When
 from django.db.models.functions import Lower
 from django.urls import reverse
 from django.utils import timezone
 from django.utils.formats import date_format
 
+from apps.activity.models import ActivityLog
+from apps.comments.models import Comment
 from apps.labels.services import grouped_labels
 from apps.projects.models import Project
 from apps.tasks.models import Task
@@ -59,6 +61,7 @@ def apply_task_filters(qs, params, *, request_user, default_show_done=True, defa
     qs = _filter_meta(qs, params)
     qs = _filter_date_range(qs, params)
     qs = _filter_search(qs, params)
+    qs = _filter_ai_only(qs, params, request_user)
     return qs
 
 
@@ -637,6 +640,209 @@ def _filter_meta(qs, params):
     return qs
 
 
+#: Filters only the AI search writes (ADR 0047). No chip offers them —
+#: they answer questions people ask in words but would never click
+#: together — so the AI banner names them, and its ✕ (or the dock's Clear)
+#: drops them with the rest. ``ai`` / ``ai_note`` ride along so the banner
+#: survives a dock change.
+AI_ONLY_PARAMS = [
+    "reporter",
+    "epic",
+    "missing",
+    "has",
+    "commented_by",
+    "comments_min",
+    "touched_by",
+    "agent",
+    "touched_after",
+]
+AI_CARRIED_PARAMS = [
+    *AI_ONLY_PARAMS,
+    "ai",
+    "ai_note",
+]
+
+#: ``missing=<token>`` → the lookup that finds rows without that value.
+AI_MISSING = {
+    "size": Q(size__isnull=True),
+    "assignee": Q(assignee__isnull=True),
+    "due": Q(due_date__isnull=True),
+    "description": Q(description=""),
+    "labels": Q(labels__isnull=True),
+    "epic": Q(epic__isnull=True),
+    "milestone": Q(milestone__isnull=True),
+    "priority": Q(priority=Task.NO_PRIORITY),
+}
+AI_HAS = [
+    "subtasks",
+    "parent",
+    "blockers",
+    "blocking",
+    "comments",
+]
+
+
+def _ai_user_ids(values, request_user) -> list[int]:
+    """Turn ``me`` / numeric tokens into user ids, dropping the rest."""
+    ids = []
+    for value in values:
+        if value == "me" and request_user is not None and request_user.is_authenticated:
+            ids.append(request_user.pk)
+        elif str(value).isdigit():
+            ids.append(int(value))
+    return ids
+
+
+def _open_tasks():
+    """Return the tasks that still block anything: not done, cancelled or archived."""
+    return Task.objects.filter(archived_at__isnull=True).exclude(
+        status__in=[
+            Task.STATUS_DONE,
+            Task.STATUS_CANCELLED,
+        ],
+    )
+
+
+def _filter_ai_only(qs, params, request_user):
+    """Apply the filters only the AI search writes (see :data:`AI_ONLY_PARAMS`).
+
+    Every value is validated here as well, so a hand-edited URL narrows
+    the list or is ignored, never errors. Activity-based filters
+    (``touched_by``, ``agent``) read the activity log by subquery and
+    honour ``touched_after``; ``touched_by`` also counts comments the
+    person wrote.
+
+    Args:
+        qs: The Task queryset.
+        params: ``request.GET``-like mapping.
+        request_user: For ``me``.
+
+    Returns:
+        The narrowed queryset.
+    """
+    reporters = _ai_user_ids(params.getlist("reporter"), request_user)
+    if reporters:
+        qs = qs.filter(reporter_id__in=reporters)
+    epics = _safe_int_list(params.getlist("epic"))
+    if epics:
+        qs = qs.filter(epic_id__in=epics)
+    for token in params.getlist("missing"):
+        if token in AI_MISSING:
+            qs = qs.filter(AI_MISSING[token])
+    has = set(params.getlist("has"))
+    if "subtasks" in has:
+        qs = qs.filter(Exists(Task.objects.filter(parent=OuterRef("pk"))))
+    if "parent" in has:
+        qs = qs.filter(parent__isnull=False)
+    if "blockers" in has:
+        qs = qs.filter(Exists(_open_tasks().filter(blocks=OuterRef("pk"))))
+    if "blocking" in has:
+        qs = qs.filter(
+            Exists(_open_tasks().filter(blocked_by=OuterRef("pk"))),
+            status__in=[s for s in Task.STATUS_VALUES if s not in (Task.STATUS_DONE, Task.STATUS_CANCELLED)],
+        )
+    if "comments" in has:
+        qs = qs.filter(Exists(Comment.objects.filter(task=OuterRef("pk"))))
+    commenters = _ai_user_ids(params.getlist("commented_by"), request_user)
+    if commenters:
+        qs = qs.filter(Exists(Comment.objects.filter(task=OuterRef("pk"), author_id__in=commenters)))
+    raw_min = (params.get("comments_min") or "").strip()
+    if raw_min.isdigit() and 1 <= int(raw_min) <= 500:
+        busy = (
+            Comment.objects.filter(task__isnull=False)
+            .values("task")
+            .annotate(n=Count("pk"))
+            .filter(n__gte=int(raw_min))
+            .values("task")
+        )
+        qs = qs.filter(pk__in=busy)
+    since = _parse_date(params.get("touched_after"))
+    events = ActivityLog.objects.filter(target_type=ActivityLog.TARGET_TASK)
+    if since:
+        events = events.filter(created_at__date__gte=since)
+    touchers = _ai_user_ids(params.getlist("touched_by"), request_user)
+    if touchers:
+        comments = Comment.objects.filter(task=OuterRef("pk"), author_id__in=touchers)
+        if since:
+            comments = comments.filter(created_at__date__gte=since)
+        qs = qs.filter(
+            Exists(events.filter(target_id=OuterRef("pk"), actor_id__in=touchers)) | Exists(comments),
+        )
+    if params.get("agent") == "1":
+        qs = qs.filter(Exists(events.filter(target_id=OuterRef("pk"), via=ActivityLog.VIA_MCP)))
+    return qs
+
+
+def describe_ai_only_filters(params, *, request_user, workspace) -> list[str]:
+    """Name the AI-only filters in force, for the AI search banner.
+
+    They have no chip, so without this the list would be narrowed by
+    something the person cannot see.
+
+    Args:
+        params: ``request.GET``-like mapping.
+        request_user: For ``me``.
+        workspace: The active workspace; names come only from it.
+
+    Returns:
+        Short, translated phrases, one per active filter.
+    """
+    from django.utils.translation import gettext as _
+
+    if not any(params.getlist(key) for key in AI_ONLY_PARAMS):
+        return []
+    User = get_user_model()
+    wanted = set()
+    for key in ("reporter", "commented_by", "touched_by"):
+        wanted.update(_ai_user_ids(params.getlist(key), request_user))
+    names = {
+        u.pk: u.display_name for u in User.objects.filter(pk__in=wanted, workspace_memberships__workspace=workspace)
+    }
+
+    def who(key):
+        """Return the comma-joined names for one people filter."""
+        return ", ".join(names[i] for i in _ai_user_ids(params.getlist(key), request_user) if i in names)
+
+    out = []
+    if who("reporter"):
+        out.append(_("created by %(who)s") % {"who": who("reporter")})
+    epic_ids = _safe_int_list(params.getlist("epic"))
+    if epic_ids:
+        epics = Task.objects.filter(pk__in=epic_ids, project__workspace=workspace).select_related("project")
+        out.append(_("epic %(names)s") % {"names": ", ".join(e.slug for e in epics)})
+    missing_names = {
+        "size": _("no size"),
+        "assignee": _("no assignee"),
+        "due": _("no due date"),
+        "description": _("no description"),
+        "labels": _("no labels"),
+        "epic": _("no epic"),
+        "milestone": _("no milestone"),
+        "priority": _("no priority"),
+    }
+    out += [str(missing_names[m]) for m in params.getlist("missing") if m in missing_names]
+    has_names = {
+        "subtasks": _("has subtasks"),
+        "parent": _("is a subtask"),
+        "blockers": _("waits on an open task"),
+        "blocking": _("an open task waits on it"),
+        "comments": _("has comments"),
+    }
+    out += [str(has_names[h]) for h in params.getlist("has") if h in has_names]
+    if who("commented_by"):
+        out.append(_("commented by %(who)s") % {"who": who("commented_by")})
+    raw_min = (params.get("comments_min") or "").strip()
+    if raw_min.isdigit():
+        out.append(_("%(n)s+ comments") % {"n": raw_min})
+    since = _parse_date(params.get("touched_after"))
+    since_text = (" " + _("since %(date)s") % {"date": date_format(since, "M j")}) if since else ""
+    if who("touched_by"):
+        out.append(_("changed by %(who)s") % {"who": who("touched_by")} + since_text)
+    if params.get("agent") == "1":
+        out.append(_("changed by an AI agent") + since_text)
+    return out
+
+
 def _parse_date(raw):
     """Parse a ``YYYY-MM-DD`` string into a date, or ``None`` if invalid."""
     from datetime import date
@@ -1017,6 +1223,10 @@ def filter_sidebar_context(
 
     preserved_pairs = []
     consumed_keys = set()
+    for key in AI_CARRIED_PARAMS:
+        for value in params.getlist(key):
+            preserved_pairs.append((key, value))
+        consumed_keys.add(key)
     for key, value in (extra_preserved or {}).items():
         if value in (None, ""):
             continue
@@ -1077,6 +1287,7 @@ def filter_sidebar_context(
         "filter_form_url": form_url or request.path,
         "filter_htmx_target": htmx_target or "#task-list-wrapper",
         "filter_preserved_pairs": preserved_pairs,
+        "filter_ai_params": AI_CARRIED_PARAMS,
         "filter_hide_assignee": hide_assignee,
         "filter_hide_project": hide_project,
         "filter_hide_status": hide_status,

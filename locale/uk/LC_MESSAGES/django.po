@@ -8903,3 +8903,63 @@ msgstr "Мова відповідей ШІ"
 #: templates/accounts/settings.html
 msgid "TL;DR, discussion summaries and suggestions. By default they follow the language the task is written in."
 msgstr "Коротко, підсумки обговорень і підказки. За замовчуванням — тією мовою, якою написана задача."
+
+msgid "created by %(who)s"
+msgstr "створив(ла) %(who)s"
+
+msgid "epic %(names)s"
+msgstr "епік %(names)s"
+
+msgid "no size"
+msgstr "без розміру"
+
+msgid "no assignee"
+msgstr "без виконавця"
+
+msgid "no due date"
+msgstr "без дедлайну"
+
+msgid "no description"
+msgstr "без опису"
+
+msgid "no labels"
+msgstr "без міток"
+
+msgid "no epic"
+msgstr "без епіка"
+
+msgid "no priority"
+msgstr "без пріоритету"
+
+msgid "has subtasks"
+msgstr "має підзадачі"
+
+msgid "is a subtask"
+msgstr "це підзадача"
+
+msgid "waits on an open task"
+msgstr "чекає на відкриту задачу"
+
+msgid "an open task waits on it"
+msgstr "на неї чекає відкрита задача"
+
+msgid "has comments"
+msgstr "є коментарі"
+
+msgid "commented by %(who)s"
+msgstr "коментував(ла) %(who)s"
+
+msgid "%(n)s+ comments"
+msgstr "%(n)s+ коментарів"
+
+msgid "since %(date)s"
+msgstr "з %(date)s"
+
+msgid "changed by %(who)s"
+msgstr "змінював(ла) %(who)s"
+
+msgid "changed by an AI agent"
+msgstr "змінював ШІ-агент"
+
+msgid "Filters only AI search can set. ✕ removes them."
+msgstr "Фільтри, які ставить лише пошук з ШІ. ✕ їх знімає."
