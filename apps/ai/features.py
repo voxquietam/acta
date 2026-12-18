@@ -26,6 +26,7 @@ from django.utils import timezone, translation
 
 from apps.ai import client, runner
 from apps.labels.models import Label
+from apps.milestones.models import Milestone
 from apps.projects.models import Project
 from apps.tasks.models import Task
 
@@ -608,6 +609,15 @@ SEARCH_INSTRUCTIONS = (
     '"status": [planned|ready|to-do|in-progress|in-review|done|cancelled], "priority": [1-4], '
     '"due": [overdue|soon|none], "date_field": created|updated|completed|due, '
     '"date_after": "YYYY-MM-DD", "date_before": "YYYY-MM-DD", "text": "words to match in titles", '
+    '"sizes": [1|2|3|5|8|13], "milestones": [milestone id or "none"], "epics": [epic KEY], '
+    '"exclude_projects": [PREFIX], "exclude_assignees": [username or "me"], "exclude_labels": [name], '
+    '"exclude_status": [status], "reporters": [username or "me"] (who created the task), '
+    '"missing": [size|assignee|due|description|labels|epic|milestone|priority] (all must be empty), '
+    '"has": [subtasks|parent|blockers|blocking|comments] (blockers = waits on an open task, blocking = '
+    'an open task waits on it), "commented_by": [username or "me"], "comments_min": N (a long '
+    'discussion is 5+), "touched_by": [username or "me"] (changed or commented the task), "agent": '
+    'true (changed by an AI agent), "touched_after": "YYYY-MM-DD" (limits touched_by and agent), '
+    '"order": id|title|status|priority|size|assignee|project|due|updated, "-" in front for descending, '
     '"explain": "one short sentence restating the filters". '
     "'Stuck' or 'stalled' work means status in-progress or in-review with date_field updated and "
     "date_before 7 days ago. 'Open' means every status except done and cancelled. Unless the "
@@ -647,6 +657,23 @@ def prepare_search(query: str, *, workspace, user) -> Prepared | None:
         .distinct()[:80],
     )
     labels = list(Label.objects.filter(workspace=workspace).order_by("name").values_list("id", "name")[:150])
+    milestones = list(
+        Milestone.objects.filter(workspace=workspace, closed_at__isnull=True)
+        .order_by("target_date")
+        .values_list("id", "name", "target_date")[:40],
+    )
+    epics = list(
+        Task.objects.epics()
+        .filter(project__workspace=workspace, archived_at__isnull=True)
+        .exclude(
+            status__in=[
+                Task.STATUS_DONE,
+                Task.STATUS_CANCELLED,
+            ],
+        )
+        .select_related("project")
+        .order_by("-updated_at")[:60],
+    )
     lines = [
         f"Today: {today.isoformat()} ({today.strftime('%A')})",
         f"The person asking: {user.username} ({_person(user)})",
@@ -657,16 +684,32 @@ def prepare_search(query: str, *, workspace, user) -> Prepared | None:
     ]
     if labels:
         lines.append("Labels: " + ", ".join(name for _id, name in labels))
+    if milestones:
+        lines.append(
+            "Open milestones (id: name, target date): "
+            + "; ".join(f"{pk}: {name}, {target}" for pk, name, target in milestones),
+        )
+    if epics:
+        lines.append("Open epics (KEY: title): " + "; ".join(f"{e.slug}: {_clip(e.title, 80)}" for e in epics))
     lines += ["", f"Request: {_clip(query, 300)}"]
     messages = _messages(SEARCH_INSTRUCTIONS + "\n\n" + "\n".join(lines), user)
     by_prefix = {prefix.upper(): pk for pk, prefix, _name, _description in projects}
     by_username = {m.username.lower(): m.pk for m in members}
     by_label = {name.lower(): pk for pk, name in labels}
+    by_epic = {e.slug.upper(): e.pk for e in epics}
+    by_milestone = {pk for pk, _name, _target in milestones}
 
     def job() -> dict:
         """Ask the model and translate its answer into checked query params."""
         answer = client.parse_json(client.complete(messages, max_tokens=None))
-        return search_params(answer, by_prefix=by_prefix, by_username=by_username, by_label=by_label)
+        return search_params(
+            answer,
+            by_prefix=by_prefix,
+            by_username=by_username,
+            by_label=by_label,
+            by_epic=by_epic,
+            by_milestone=by_milestone,
+        )
 
     return Prepared(runner.key_for("search", [messages, workspace.pk, user.pk]), job)
 
@@ -685,7 +728,45 @@ DATE_FIELDS = {
 }
 
 
-def search_params(answer: dict, *, by_prefix: dict, by_username: dict, by_label: dict) -> dict:
+SEARCH_MISSING = {
+    "size",
+    "assignee",
+    "due",
+    "description",
+    "labels",
+    "epic",
+    "milestone",
+    "priority",
+}
+SEARCH_HAS = {
+    "subtasks",
+    "parent",
+    "blockers",
+    "blocking",
+    "comments",
+}
+SEARCH_ORDER = {
+    "id",
+    "title",
+    "status",
+    "priority",
+    "size",
+    "assignee",
+    "project",
+    "due",
+    "updated",
+}
+
+
+def search_params(
+    answer: dict,
+    *,
+    by_prefix: dict,
+    by_username: dict,
+    by_label: dict,
+    by_epic: dict | None = None,
+    by_milestone: set | None = None,
+) -> dict:
     """Validate a model's filter answer into All Tasks query parameters.
 
     Anything that does not name a real project, person, label or allowed
@@ -697,34 +778,36 @@ def search_params(answer: dict, *, by_prefix: dict, by_username: dict, by_label:
         by_prefix: ``PREFIX -> project id`` of the workspace.
         by_username: ``lowercase username -> user id`` of its members.
         by_label: ``lowercase label name -> label id``.
+        by_epic: ``KEY -> epic id`` of the workspace's open epics.
+        by_milestone: Ids of its open milestones.
 
     Returns:
         ``{"params": [(key, value), ...], "explain": str}``.
     """
 
-    def as_list(value) -> list:
-        """Return ``value`` as a list of stripped strings."""
-        if value in (None, ""):
-            return []
-        values = value if isinstance(value, list) else [value]
-        return [str(v).strip() for v in values if str(v).strip()]
+    as_list = _as_list
+
+    def people(key: str, *, unassigned: bool = False) -> list[str]:
+        """Return ``me`` / user-id tokens for the usernames under ``key``."""
+        return _people(answer.get(key), by_username, unassigned=unassigned)
 
     params: list[tuple[str, str]] = []
-    for prefix in as_list(answer.get("projects")):
-        if prefix.upper() in by_prefix:
-            params.append(("project", str(by_prefix[prefix.upper()])))
-    for name in as_list(answer.get("assignees")):
-        low = name.lower()
-        if low in ("me", "unassigned"):
-            params.append(("assignee", low))
-        elif low.lstrip("@") in by_username:
-            params.append(("assignee", str(by_username[low.lstrip("@")])))
-    for name in as_list(answer.get("labels")):
-        if name.lower() in by_label:
-            params.append(("label", str(by_label[name.lower()])))
+    for key, name in (("projects", "project"), ("exclude_projects", "xproject")):
+        for prefix in as_list(answer.get(key)):
+            if prefix.upper() in by_prefix:
+                params.append((name, str(by_prefix[prefix.upper()])))
+    params += [("assignee", v) for v in people("assignees", unassigned=True)]
+    params += [("xassignee", v) for v in people("exclude_assignees", unassigned=True)]
+    for key, name in (("labels", "label"), ("exclude_labels", "xlabel")):
+        for label in as_list(answer.get(key)):
+            if label.lower() in by_label:
+                params.append((name, str(by_label[label.lower()])))
     statuses = [s for s in as_list(answer.get("status")) if s in Task.STATUS_VALUES]
     for status in statuses:
         params.append(("status", status))
+    for status in as_list(answer.get("exclude_status")):
+        if status in Task.STATUS_VALUES and status not in statuses:
+            params.append(("xstatus", status))
     if any(s in (Task.STATUS_PLANNED, Task.STATUS_READY) for s in statuses):
         params.append(("show_backlog", "1"))
     for value in as_list(answer.get("priority")):
@@ -745,7 +828,78 @@ def search_params(answer: dict, *, by_prefix: dict, by_username: dict, by_label:
     text = str(answer.get("text") or "").strip()
     if text:
         params.append(("q", text[:120]))
+    params += _deeper_params(answer, by_username, by_epic or {}, by_milestone or set())
     return {"params": params, "explain": _clip(str(answer.get("explain") or ""), 200)}
+
+
+def _as_list(value) -> list:
+    """Return ``value`` as a list of stripped strings."""
+    if value in (None, ""):
+        return []
+    values = value if isinstance(value, list) else [value]
+    return [str(v).strip() for v in values if str(v).strip()]
+
+
+def _people(value, by_username: dict, *, unassigned: bool = False) -> list[str]:
+    """Return ``me`` / ``unassigned`` / user-id tokens for a list of usernames.
+
+    Args:
+        value: The model's list (or single value) of usernames.
+        by_username: ``lowercase username -> user id``.
+        unassigned: Whether ``unassigned`` is a valid token here.
+
+    Returns:
+        The tokens of the names that are real members.
+    """
+    out = []
+    for name in _as_list(value):
+        low = name.lower().lstrip("@")
+        if low == "me" or (unassigned and low == "unassigned"):
+            out.append(low)
+        elif low in by_username:
+            out.append(str(by_username[low]))
+    return out
+
+
+def _deeper_params(answer: dict, by_username: dict, by_epic: dict, by_milestone: set) -> list[tuple[str, str]]:
+    """Validate the keys beyond the dock's chips: size, milestone, epic and the AI-only filters.
+
+    Args:
+        answer: The decoded JSON.
+        by_username: ``lowercase username -> user id``.
+        by_epic: ``KEY -> epic id`` of the open epics.
+        by_milestone: Ids of the open milestones.
+
+    Returns:
+        Query parameters, in the order the keys are checked.
+    """
+    params = []
+    for value in _as_list(answer.get("sizes")):
+        if value.isdigit() and int(value) in (1, 2, 3, 5, 8, 13):
+            params.append(("size", value))
+    for value in _as_list(answer.get("milestones")):
+        if value == "none" or (value.isdigit() and int(value) in by_milestone):
+            params.append(("milestone", value))
+    for key in _as_list(answer.get("epics")):
+        if key.upper() in by_epic:
+            params.append(("epic", str(by_epic[key.upper()])))
+    params += [("reporter", v) for v in _people(answer.get("reporters"), by_username)]
+    params += [("missing", v) for v in _as_list(answer.get("missing")) if v in SEARCH_MISSING]
+    params += [("has", v) for v in _as_list(answer.get("has")) if v in SEARCH_HAS]
+    params += [("commented_by", v) for v in _people(answer.get("commented_by"), by_username)]
+    comments_min = str(answer.get("comments_min") or "").strip()
+    if comments_min.isdigit() and 1 <= int(comments_min) <= 500:
+        params.append(("comments_min", comments_min))
+    params += [("touched_by", v) for v in _people(answer.get("touched_by"), by_username)]
+    if answer.get("agent") is True or str(answer.get("agent")).lower() == "true":
+        params.append(("agent", "1"))
+    touched_after = _iso_date(answer.get("touched_after"))
+    if touched_after and any(k in ("touched_by", "agent") for k, _v in params):
+        params.append(("touched_after", touched_after))
+    order = str(answer.get("order") or "").strip()
+    if order.lstrip("-") in SEARCH_ORDER:
+        params.append(("order", order))
+    return params
 
 
 def _iso_date(value) -> str:

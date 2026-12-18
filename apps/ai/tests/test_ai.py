@@ -494,6 +494,44 @@ class TestSearch:
         ]
         assert result["explain"] == "Stuck at Katya in EDBO"
 
+    def test_deeper_keys_are_validated(self):
+        result = features.search_params(
+            {
+                "exclude_projects": ["EDBO"],
+                "exclude_assignees": ["katya"],
+                "sizes": [8, 7],
+                "milestones": [5, 6, "none"],
+                "epics": ["edbo-3", "EDBO-99"],
+                "reporters": ["me", "ghost"],
+                "missing": ["size", "soul"],
+                "has": ["blockers", "wings"],
+                "comments_min": 5,
+                "agent": True,
+                "touched_after": "2026-12-01",
+                "order": "-updated",
+            },
+            by_prefix={"EDBO": 7},
+            by_username={"katya": 3},
+            by_label={},
+            by_epic={"EDBO-3": 40},
+            by_milestone={5},
+        )
+        assert result["params"] == [
+            ("xproject", "7"),
+            ("xassignee", "3"),
+            ("size", "8"),
+            ("milestone", "5"),
+            ("milestone", "none"),
+            ("epic", "40"),
+            ("reporter", "me"),
+            ("missing", "size"),
+            ("has", "blockers"),
+            ("comments_min", "5"),
+            ("agent", "1"),
+            ("touched_after", "2026-12-01"),
+            ("order", "-updated"),
+        ]
+
     @ON
     def test_redirects_to_filtered_list(self, client, setup):
         _, project, user = setup
