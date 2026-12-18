@@ -1,0 +1,31 @@
+{
+  "name": "acta",
+  "displayName": "Acta",
+  "version": "1.0.0",
+  "description": "Work on Acta tasks from Claude Code: the Acta MCP server, the find-start-log-finish loop as a skill, and a session hook that loads the task your git branch names.",
+  "author": {
+    "name": "Acta team"
+  },
+  "repository": "https://github.com/voxquietam/acta",
+  "keywords": [
+    "acta",
+    "tasks",
+    "mcp"
+  ],
+  "userConfig": {
+    "acta_url": {
+      "type": "string",
+      "title": "Acta address",
+      "description": "Your Acta instance, without a trailing slash, e.g. https://actaspace.com",
+      "required": true,
+      "default": "https://actaspace.com"
+    },
+    "api_token": {
+      "type": "string",
+      "title": "Acta API token",
+      "description": "Create one in Acta under Account settings, API tokens. Name it after this machine, e.g. Claude Code laptop: the name shows on everything the agent changes.",
+      "required": true,
+      "sensitive": true
+    }
+  }
+}

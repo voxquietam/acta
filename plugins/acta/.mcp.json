@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "acta": {
+      "type": "http",
+      "url": "${user_config.acta_url}/mcp/",
+      "headers": {
+        "Authorization": "Token ${user_config.api_token}"
+      }
+    }
+  }
+}

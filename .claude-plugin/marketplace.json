@@ -1,0 +1,16 @@
+{
+  "name": "acta",
+  "owner": {
+    "name": "Acta team"
+  },
+  "metadata": {
+    "description": "Claude Code plugins for working with Acta, the team's task tracker"
+  },
+  "plugins": [
+    {
+      "name": "acta",
+      "source": "./plugins/acta",
+      "description": "Acta's MCP server, the task work loop as a skill, and a session hook that picks up the task your git branch names"
+    }
+  ]
+}
