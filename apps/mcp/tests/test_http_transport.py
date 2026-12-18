@@ -269,7 +269,7 @@ class TestTools:
         names = {t["name"] for t in tools}
         assert "acta_context" in names
         assert "acta_task_save" in names
-        # The first catalogue is callable but no longer listed.
+        # The first catalogue's names were removed in phase 3.
         assert "acta_ping" not in names
         assert "acta_task_create" not in names
         reads = {t["name"] for t in tools if t["annotations"]["readOnlyHint"]}
@@ -282,23 +282,20 @@ class TestTools:
             "acta_project_health",
         }
 
-    def test_tools_call_acta_ping_returns_user_info(self, client, auth, user):
+    def test_the_first_catalogue_names_are_unknown(self, client, auth):
         _, plain = auth
-        status, body = _post(
-            client,
-            {
-                "jsonrpc": "2.0",
-                "id": 1,
-                "method": "tools/call",
-                "params": {"name": "acta_ping", "arguments": {}},
-            },
-            token=plain,
-        )
-        assert status == 200
-        result = body["result"]
-        assert result["isError"] is False
-        payload = json.loads(result["content"][0]["text"])
-        assert payload["user"] == user.username
+        for name in ("acta_ping", "acta_task_create", "acta_workspaces_list"):
+            status, body = _post(
+                client,
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "tools/call",
+                    "params": {"name": name, "arguments": {}},
+                },
+                token=plain,
+            )
+            assert body["error"]["code"] == -32602, name
 
     def test_tools_call_unknown_tool_returns_error(self, client, auth):
         _, plain = auth
@@ -330,13 +327,13 @@ class TestTools:
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": "acta_workspaces_list", "arguments": {}},
+                "params": {"name": "acta_context", "arguments": {}},
             },
             token=plain,
         )
         assert status == 200
         payload = json.loads(body["result"]["content"][0]["text"])
-        names = {ws["name"] for ws in payload}
+        names = {ws["name"] for ws in payload["workspaces"]}
         assert "VisibleToUser" in names
         assert "HiddenFromUser" not in names
 
@@ -347,8 +344,8 @@ class TestArgumentValidation:
 
     This transport dispatches straight from ``CALLABLES``, so until the
     guard went in, an unknown key reached the handler, was dropped, and
-    the call reported success: ``acta_task_update`` with ``kind="epic"``
-    answered 200 and converted nothing.
+    the call reported success: the old ``acta_task_update`` with
+    ``kind="epic"`` answered 200 and converted nothing.
     """
 
     def test_an_undeclared_argument_is_refused(self, client, auth):
@@ -359,7 +356,7 @@ class TestArgumentValidation:
                 "jsonrpc": "2.0",
                 "id": 1,
                 "method": "tools/call",
-                "params": {"name": "acta_task_update", "arguments": {"slug": "ACTA-1", "kind": "epic"}},
+                "params": {"name": "acta_get", "arguments": {"ref": "ACTA-1", "kind": "epic"}},
             },
             token=plain,
         )
@@ -375,11 +372,11 @@ class TestArgumentValidation:
                 "jsonrpc": "2.0",
                 "id": 2,
                 "method": "tools/call",
-                "params": {"name": "acta_task_update", "arguments": {"slug": "ACTA-1", "epicSlug": "ACTA-2"}},
+                "params": {"name": "acta_task_save", "arguments": {"slug": "ACTA-1", "epicSlug": "ACTA-2"}},
             },
             token=plain,
         )
-        assert "epic_slug" in body["error"]["message"]
+        assert "epic" in body["error"]["message"]
 
     def test_a_declared_argument_still_goes_through(self, client, auth):
         """The guard must not swallow a legitimate call."""
@@ -390,7 +387,7 @@ class TestArgumentValidation:
                 "jsonrpc": "2.0",
                 "id": 3,
                 "method": "tools/call",
-                "params": {"name": "acta_tasks_list", "arguments": {"kind": "epic"}},
+                "params": {"name": "acta_search", "arguments": {"kind": "epic"}},
             },
             token=plain,
         )

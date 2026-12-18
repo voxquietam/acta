@@ -66,9 +66,10 @@ class TestCatalogue:
     def test_every_listed_tool_is_callable(self):
         assert {tool.name for tool in TOOLS} <= set(CALLABLES)
 
-    def test_the_first_catalogue_is_still_callable(self):
-        assert "acta_task_create" in CALLABLES
-        assert "acta_tasks_list" in CALLABLES
+    def test_the_first_catalogue_names_are_gone(self):
+        assert "acta_task_create" not in CALLABLES
+        assert "acta_tasks_list" not in CALLABLES
+        assert set(CALLABLES) == {tool.name for tool in TOOLS}
 
 
 class TestParseRef:

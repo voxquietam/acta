@@ -7,9 +7,7 @@ import. The HTTP transport in :mod:`apps.mcp.views` serves the same
 catalogue.
 
 Tool catalogue lives in :mod:`apps.mcp.tools`, prompts and instructions
-in :mod:`apps.mcp.prompts`. ``acta_ping`` is the first catalogue's
-connectivity check; ``acta_context`` replaced it in the list, but the
-name still answers so old client configs keep working.
+in :mod:`apps.mcp.prompts`.
 """
 
 from __future__ import annotations
@@ -91,14 +89,6 @@ def build_server() -> Server:
         """
         session = await sync_to_async(_safe_authenticate)()
         args = arguments or {}
-
-        if name == "acta_ping":
-            payload = {
-                "version": ACTA_MCP_VERSION,
-                "user": session.user.username,
-                "display_name": session.user.display_name,
-            }
-            return [TextContent(type="text", text=json.dumps(payload, ensure_ascii=False))]
 
         handler = CALLABLES.get(name)
         if handler is None:

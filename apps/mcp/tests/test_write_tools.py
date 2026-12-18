@@ -15,7 +15,7 @@ import pytest
 from apps.accounts.tests.factories import UserFactory
 from apps.comments.models import Comment
 from apps.labels.tests.factories import LabelFactory
-from apps.mcp.tools import CALLABLES
+from apps.mcp.tools import read, write
 from apps.projects.tests.factories import ProjectFactory
 from apps.tasks.models import Task
 from apps.tasks.tests.factories import TaskFactory
@@ -36,7 +36,7 @@ def project_setup():
 class TestTaskCreate:
     def test_minimum_fields_create_task(self, project_setup):
         user, _, project = project_setup
-        result = CALLABLES["acta_task_create"](user, {"project": "ACTA", "title": "New task"})
+        result = write.task_create(user, {"project": "ACTA", "title": "New task"})
         assert result["title"] == "New task"
         assert result["status"] == Task.STATUS_PLANNED  # default = backlog
         assert result["project_slug_prefix"] == "ACTA"
@@ -50,7 +50,7 @@ class TestTaskCreate:
         """The caller gets a link it can hand straight to a human."""
         user, workspace, _ = project_setup
         with override_settings(ACTA_PUBLIC_BASE_URL="https://actaspace.com"):
-            result = CALLABLES["acta_task_create"](user, {"project": "ACTA", "title": "Linkable"})
+            result = write.task_create(user, {"project": "ACTA", "title": "Linkable"})
         number = result["slug"].split("-")[1]
         # Canonical, workspace-scoped path (ADR 0031) — these links leave the
         # app, so they must never be the ambiguous workspace-less kind.
@@ -60,12 +60,12 @@ class TestTaskCreate:
         """No base URL configured means no link, rather than a broken one."""
         user, _, _ = project_setup
         with override_settings(ACTA_PUBLIC_BASE_URL=""):
-            result = CALLABLES["acta_task_create"](user, {"project": "ACTA", "title": "No link"})
+            result = write.task_create(user, {"project": "ACTA", "title": "No link"})
         assert result["url"] is None
 
     def test_optional_fields_pass_through(self, project_setup):
         user, _, _ = project_setup
-        result = CALLABLES["acta_task_create"](
+        result = write.task_create(
             user,
             {
                 "project": "ACTA",
@@ -88,7 +88,7 @@ class TestTaskCreate:
         user, ws, _ = project_setup
         LabelFactory(workspace=ws, name="backend")
         LabelFactory(workspace=ws, name="bug")
-        result = CALLABLES["acta_task_create"](
+        result = write.task_create(
             user,
             {"project": "ACTA", "title": "t", "label_names": ["backend", "bug"]},
         )
@@ -109,7 +109,7 @@ class TestTaskCreate:
         other_ws = WorkspaceFactory()
         other_label = LabelFactory(workspace=other_ws, name="auto-me")
 
-        result = CALLABLES["acta_task_create"](
+        result = write.task_create(
             user,
             {"project": "ACTA", "title": "t", "label_names": ["auto-me"]},
         )
@@ -126,13 +126,13 @@ class TestTaskCreate:
         user, _, _ = project_setup
         intruder = UserFactory()  # not in any workspace
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_task_create"](intruder, {"project": "ACTA", "title": "t"})
+            write.task_create(intruder, {"project": "ACTA", "title": "t"})
 
     def test_assignee_not_in_workspace_rejected(self, project_setup):
         user, _, _ = project_setup
         outsider = UserFactory()
         with pytest.raises(ValueError, match="(workspace|not a member|validation)"):
-            CALLABLES["acta_task_create"](
+            write.task_create(
                 user,
                 {"project": "ACTA", "title": "t", "assignee_username": outsider.username},
             )
@@ -142,7 +142,7 @@ class TestTaskCreate:
         parent = TaskFactory(project=project, reporter=user)
         sub = TaskFactory(project=project, reporter=user, parent=parent)
         with pytest.raises(ValueError, match="validation"):
-            CALLABLES["acta_task_create"](
+            write.task_create(
                 user,
                 {"project": "ACTA", "title": "subsub", "parent_slug": sub.slug},
             )
@@ -150,7 +150,7 @@ class TestTaskCreate:
     def test_missing_title_rejected(self, project_setup):
         user, _, _ = project_setup
         with pytest.raises(ValueError, match="required"):
-            CALLABLES["acta_task_create"](user, {"project": "ACTA"})
+            write.task_create(user, {"project": "ACTA"})
 
 
 @pytest.mark.django_db
@@ -158,7 +158,7 @@ class TestTaskUpdate:
     def test_partial_update_changes_only_passed_fields(self, project_setup):
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user, title="old", status=Task.STATUS_TODO, priority=Task.MEDIUM)
-        result = CALLABLES["acta_task_update"](user, {"slug": task.slug, "status": Task.STATUS_DONE})
+        result = write.task_update(user, {"slug": task.slug, "status": Task.STATUS_DONE})
         assert result["status"] == Task.STATUS_DONE
         # Title untouched.
         assert result["title"] == "old"
@@ -169,7 +169,7 @@ class TestTaskUpdate:
     def test_clear_assignee_with_null(self, project_setup):
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user, assignee=user)
-        result = CALLABLES["acta_task_update"](user, {"slug": task.slug, "assignee_username": None})
+        result = write.task_update(user, {"slug": task.slug, "assignee_username": None})
         assert result["assignee_username"] is None
 
     def test_replace_labels(self, project_setup):
@@ -180,7 +180,7 @@ class TestTaskUpdate:
         task = TaskFactory(project=project, reporter=user)
         task.labels.add(a, b)
 
-        result = CALLABLES["acta_task_update"](user, {"slug": task.slug, "label_names": ["c"]})
+        result = write.task_update(user, {"slug": task.slug, "label_names": ["c"]})
         assert [lab["name"] for lab in result["labels"]] == ["c"]
 
     def test_other_users_task_raises(self, project_setup):
@@ -188,14 +188,14 @@ class TestTaskUpdate:
         intruder = UserFactory()
         task = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_task_update"](intruder, {"slug": task.slug, "title": "hacked"})
+            write.task_update(intruder, {"slug": task.slug, "title": "hacked"})
 
     def test_move_project_renumbers_and_cascades(self, project_setup):
         user, ws, project = project_setup
         dst = ProjectFactory(workspace=ws, slug_prefix="HRW")
         parent = TaskFactory(project=project, reporter=user)
         child = TaskFactory(project=project, reporter=user, parent=parent)
-        result = CALLABLES["acta_task_update"](user, {"slug": parent.slug, "project": "HRW"})
+        result = write.task_update(user, {"slug": parent.slug, "project": "HRW"})
         assert result["slug"].startswith("HRW-")
         parent.refresh_from_db()
         child.refresh_from_db()
@@ -209,12 +209,12 @@ class TestTaskUpdate:
         ProjectFactory(workspace=other_ws, slug_prefix="OTH")
         task = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="[Cc]ross-workspace"):
-            CALLABLES["acta_task_update"](user, {"slug": task.slug, "project": "OTH"})
+            write.task_update(user, {"slug": task.slug, "project": "OTH"})
 
     def test_set_cancelled_status(self, project_setup):
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user, status=Task.STATUS_TODO)
-        result = CALLABLES["acta_task_update"](user, {"slug": task.slug, "status": "cancelled"})
+        result = write.task_update(user, {"slug": task.slug, "status": "cancelled"})
         assert result["status"] == "cancelled"
 
 
@@ -227,7 +227,7 @@ class TestTaskReparent:
         user, _, project = project_setup
         parent = TaskFactory(project=project, reporter=user)
         task = TaskFactory(project=project, reporter=user)
-        CALLABLES["acta_task_update"](user, {"slug": task.slug, "parent_slug": parent.slug})
+        write.task_update(user, {"slug": task.slug, "parent_slug": parent.slug})
         task.refresh_from_db()
         assert task.parent_id == parent.pk
 
@@ -235,7 +235,7 @@ class TestTaskReparent:
         user, _, project = project_setup
         parent = TaskFactory(project=project, reporter=user)
         task = TaskFactory(project=project, reporter=user, parent=parent)
-        CALLABLES["acta_task_update"](user, {"slug": task.slug, "parent_slug": None})
+        write.task_update(user, {"slug": task.slug, "parent_slug": None})
         task.refresh_from_db()
         assert task.parent_id is None
 
@@ -245,7 +245,7 @@ class TestTaskReparent:
         user, _, project = project_setup
         parent = TaskFactory(project=project, reporter=user)
         task = TaskFactory(project=project, reporter=user)
-        CALLABLES["acta_task_update"](user, {"slug": task.slug, "parent_slug": parent.slug})
+        write.task_update(user, {"slug": task.slug, "parent_slug": parent.slug})
         event = ActivityLog.objects.filter(event_type="task.parent_changed", target_id=task.pk).first()
         assert event is not None
         assert event.payload["to_task_id"] == parent.pk
@@ -256,7 +256,7 @@ class TestTaskReparent:
         TaskFactory(project=project, reporter=user, parent=task)
         other = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="depth limit 1"):
-            CALLABLES["acta_task_update"](user, {"slug": task.slug, "parent_slug": other.slug})
+            write.task_update(user, {"slug": task.slug, "parent_slug": other.slug})
 
     def test_a_subtask_cannot_be_the_new_parent(self, project_setup):
         user, _, project = project_setup
@@ -264,13 +264,13 @@ class TestTaskReparent:
         sub = TaskFactory(project=project, reporter=user, parent=parent)
         task = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="depth limit 1"):
-            CALLABLES["acta_task_update"](user, {"slug": task.slug, "parent_slug": sub.slug})
+            write.task_update(user, {"slug": task.slug, "parent_slug": sub.slug})
 
     def test_a_task_cannot_be_its_own_parent(self, project_setup):
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="own parent"):
-            CALLABLES["acta_task_update"](user, {"slug": task.slug, "parent_slug": task.slug})
+            write.task_update(user, {"slug": task.slug, "parent_slug": task.slug})
 
     def test_parent_from_another_project_is_rejected(self, project_setup):
         user, ws, project = project_setup
@@ -278,13 +278,13 @@ class TestTaskReparent:
         parent = TaskFactory(project=other, reporter=user)
         task = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="same project"):
-            CALLABLES["acta_task_update"](user, {"slug": task.slug, "parent_slug": parent.slug})
+            write.task_update(user, {"slug": task.slug, "parent_slug": parent.slug})
 
     def test_bulk_reparents_a_whole_family_at_once(self, project_setup):
         user, _, project = project_setup
         parent = TaskFactory(project=project, reporter=user)
         kids = [TaskFactory(project=project, reporter=user) for _ in range(3)]
-        result = CALLABLES["acta_tasks_bulk_update"](
+        result = write.tasks_bulk_update(
             user,
             {"updates": [{"slug": kid.slug, "parent_slug": parent.slug} for kid in kids]},
         )
@@ -298,7 +298,7 @@ class TestTaskReparent:
         has_child = TaskFactory(project=project, reporter=user)
         TaskFactory(project=project, reporter=user, parent=has_child)
         with pytest.raises(ValueError, match="Bulk update failed at index 1"):
-            CALLABLES["acta_tasks_bulk_update"](
+            write.tasks_bulk_update(
                 user,
                 {
                     "updates": [
@@ -317,7 +317,7 @@ class TestTaskArchive:
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user)
         assert task.archived_at is None
-        result = CALLABLES["acta_task_archive"](user, {"slug": task.slug})
+        result = write.task_archive(user, {"slug": task.slug})
         task.refresh_from_db()
         assert task.archived_at is not None
         assert result["slug"] == task.slug
@@ -330,7 +330,7 @@ class TestTaskArchive:
         task.archived_at = timezone.now()
         task.save(update_fields=["archived_at"])
         original = task.archived_at
-        CALLABLES["acta_task_archive"](user, {"slug": task.slug})
+        write.task_archive(user, {"slug": task.slug})
         task.refresh_from_db()
         # Already archived — timestamp doesn't get re-set.
         assert task.archived_at == original
@@ -341,7 +341,7 @@ class TestCommentCreate:
     def test_creates_comment_under_calling_user(self, project_setup):
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user)
-        result = CALLABLES["acta_comment_create"](user, {"task": task.slug, "body": "Looks good"})
+        result = write.comment_create(user, {"task": task.slug, "body": "Looks good"})
         assert result["body"] == "Looks good"
         assert result["author_username"] == user.username
         assert Comment.objects.filter(task=task, body="Looks good").exists()
@@ -350,21 +350,21 @@ class TestCommentCreate:
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="required"):
-            CALLABLES["acta_comment_create"](user, {"task": task.slug, "body": "   "})
+            write.comment_create(user, {"task": task.slug, "body": "   "})
 
     def test_non_member_cant_comment(self, project_setup):
         user, _, project = project_setup
         intruder = UserFactory()
         task = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_comment_create"](intruder, {"task": task.slug, "body": "evil"})
+            write.comment_create(intruder, {"task": task.slug, "body": "evil"})
 
 
 @pytest.mark.django_db
 class TestBulkCreate:
     def test_creates_all_in_one_transaction(self, project_setup):
         user, _, project = project_setup
-        result = CALLABLES["acta_tasks_bulk_create"](
+        result = write.tasks_bulk_create(
             user,
             {
                 "tasks": [
@@ -385,7 +385,7 @@ class TestBulkCreate:
         before = Task.objects.filter(project=project).count()
         # Second task has an invalid assignee — whole batch should roll back.
         with pytest.raises(ValueError, match="index 1"):
-            CALLABLES["acta_tasks_bulk_create"](
+            write.tasks_bulk_create(
                 user,
                 {
                     "tasks": [
@@ -400,7 +400,7 @@ class TestBulkCreate:
     def test_empty_list_rejected(self, project_setup):
         user, _, _ = project_setup
         with pytest.raises(ValueError, match="non-empty list"):
-            CALLABLES["acta_tasks_bulk_create"](user, {"tasks": []})
+            write.tasks_bulk_create(user, {"tasks": []})
 
 
 @pytest.mark.django_db
@@ -409,7 +409,7 @@ class TestBulkUpdate:
         user, _, project = project_setup
         t1 = TaskFactory(project=project, reporter=user, status=Task.STATUS_TODO)
         t2 = TaskFactory(project=project, reporter=user, status=Task.STATUS_TODO)
-        result = CALLABLES["acta_tasks_bulk_update"](
+        result = write.tasks_bulk_update(
             user,
             {
                 "updates": [
@@ -428,7 +428,7 @@ class TestBulkUpdate:
         user, _, project = project_setup
         t1 = TaskFactory(project=project, reporter=user, status=Task.STATUS_TODO)
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_tasks_bulk_update"](
+            write.tasks_bulk_update(
                 user,
                 {
                     "updates": [
@@ -448,7 +448,7 @@ class TestBulkArchive:
         user, _, project = project_setup
         t1 = TaskFactory(project=project, reporter=user)
         t2 = TaskFactory(project=project, reporter=user)
-        result = CALLABLES["acta_tasks_bulk_archive"](user, {"slugs": [t1.slug, t2.slug]})
+        result = write.tasks_bulk_archive(user, {"slugs": [t1.slug, t2.slug]})
         assert result["count"] == 2
         t1.refresh_from_db()
         t2.refresh_from_db()
@@ -464,7 +464,7 @@ class TestBulkArchive:
         t.save(update_fields=["archived_at"])
         original = t.archived_at
         # Should not raise and not touch the existing timestamp.
-        CALLABLES["acta_tasks_bulk_archive"](user, {"slugs": [t.slug]})
+        write.tasks_bulk_archive(user, {"slugs": [t.slug]})
         t.refresh_from_db()
         assert t.archived_at == original
 
@@ -477,7 +477,7 @@ class TestTaskDelete:
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user, title="goner")
         task_id = task.id
-        result = CALLABLES["acta_task_delete"](user, {"slug": task.slug})
+        result = write.task_delete(user, {"slug": task.slug})
         assert not Task.objects.filter(pk=task_id).exists()
         assert result["snapshot"]["title"] == "goner"
         event = ActivityLog.objects.filter(event_type="task.deleted", target_id=task_id).first()
@@ -490,7 +490,7 @@ class TestTaskDelete:
         intruder = UserFactory()
         task = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_task_delete"](intruder, {"slug": task.slug})
+            write.task_delete(intruder, {"slug": task.slug})
 
 
 @pytest.mark.django_db
@@ -499,7 +499,7 @@ class TestBulkDelete:
         user, _, project = project_setup
         t1 = TaskFactory(project=project, reporter=user)
         t2 = TaskFactory(project=project, reporter=user)
-        result = CALLABLES["acta_tasks_bulk_delete"](user, {"slugs": [t1.slug, t2.slug]})
+        result = write.tasks_bulk_delete(user, {"slugs": [t1.slug, t2.slug]})
         assert result["count"] == 2
         assert not Task.objects.filter(pk__in=[t1.pk, t2.pk]).exists()
 
@@ -507,7 +507,7 @@ class TestBulkDelete:
         user, _, project = project_setup
         t1 = TaskFactory(project=project, reporter=user)
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_tasks_bulk_delete"](user, {"slugs": [t1.slug, "DOES-9999"]})
+            write.tasks_bulk_delete(user, {"slugs": [t1.slug, "DOES-9999"]})
         # First slug shouldn't have been deleted — atomic rollback.
         assert Task.objects.filter(pk=t1.pk).exists()
 
@@ -518,7 +518,7 @@ class TestLabelCrud:
         from apps.labels.models import Label
 
         user, ws, _ = project_setup
-        result = CALLABLES["acta_label_create"](user, {"workspace": ws.slug, "name": "backend", "color": "#10b981"})
+        result = write.label_create(user, {"workspace": ws.slug, "name": "backend", "color": "#10b981"})
         assert result["name"] == "backend"
         assert result["color"] == "#10b981"
         assert Label.objects.filter(workspace=ws, name="backend").exists()
@@ -527,12 +527,12 @@ class TestLabelCrud:
         user, _, _ = project_setup
         other_ws = WorkspaceFactory()
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_label_create"](user, {"workspace": other_ws.slug, "name": "x"})
+            write.label_create(user, {"workspace": other_ws.slug, "name": "x"})
 
     def test_update_label(self, project_setup):
         user, ws, _ = project_setup
         label = LabelFactory(workspace=ws, name="old", color="#000000")
-        result = CALLABLES["acta_label_update"](user, {"id": label.id, "name": "new", "color": "#ffffff"})
+        result = write.label_update(user, {"id": label.id, "name": "new", "color": "#ffffff"})
         assert result["name"] == "new"
         assert result["color"] == "#ffffff"
         label.refresh_from_db()
@@ -545,7 +545,7 @@ class TestLabelCrud:
         label = LabelFactory(workspace=ws, name="dropme")
         task = TaskFactory(project=project, reporter=user)
         task.labels.add(label)
-        result = CALLABLES["acta_label_delete"](user, {"id": label.id})
+        result = write.label_delete(user, {"id": label.id})
         assert result["deleted_id"] == label.id
         assert not Label.objects.filter(pk=label.id).exists()
         # Task survives, association is gone.
@@ -557,7 +557,7 @@ class TestLabelCrud:
         other_ws = WorkspaceFactory()
         label = LabelFactory(workspace=other_ws, name="not yours")
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_label_delete"](user, {"id": label.id})
+            write.label_delete(user, {"id": label.id})
 
 
 @pytest.mark.django_db
@@ -574,7 +574,7 @@ class TestActivityLogIntegration:
 
         user, _, project = project_setup
         before = ActivityLog.objects.filter(event_type="task.created").count()
-        result = CALLABLES["acta_task_create"](user, {"project": "ACTA", "title": "Logged"})
+        result = write.task_create(user, {"project": "ACTA", "title": "Logged"})
         after = ActivityLog.objects.filter(event_type="task.created").count()
         assert after - before == 1
         event = ActivityLog.objects.filter(event_type="task.created").order_by("-created_at").first()
@@ -589,7 +589,7 @@ class TestActivityLogIntegration:
 
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user, status=Task.STATUS_TODO)
-        CALLABLES["acta_task_update"](user, {"slug": task.slug, "status": Task.STATUS_DONE})
+        write.task_update(user, {"slug": task.slug, "status": Task.STATUS_DONE})
         events = ActivityLog.objects.filter(
             target_type="task",
             target_id=task.id,
@@ -605,7 +605,7 @@ class TestActivityLogIntegration:
 
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user)
-        CALLABLES["acta_task_archive"](user, {"slug": task.slug})
+        write.task_archive(user, {"slug": task.slug})
         archived_events = ActivityLog.objects.filter(
             target_type="task",
             target_id=task.id,
@@ -619,7 +619,7 @@ class TestActivityLogIntegration:
 
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user)
-        result = CALLABLES["acta_comment_create"](user, {"task": task.slug, "body": "audit me"})
+        result = write.comment_create(user, {"task": task.slug, "body": "audit me"})
         event = (
             ActivityLog.objects.filter(event_type="comment.created", target_id=result["id"])
             .order_by("-created_at")
@@ -641,20 +641,20 @@ class TestTaskLink:
     def test_link_blocks(self, project_setup):
         user, _, project = project_setup
         a, b = self._two_tasks(project)
-        CALLABLES["acta_task_link"](user, {"slug": a.slug, "target_slug": b.slug, "kind": "blocks"})
+        write.task_link(user, {"slug": a.slug, "target_slug": b.slug, "kind": "blocks"})
         assert b in a.blocks.all()
         assert a in b.blocked_by.all()
 
     def test_link_blocked_by_reverses(self, project_setup):
         user, _, project = project_setup
         a, b = self._two_tasks(project)
-        CALLABLES["acta_task_link"](user, {"slug": a.slug, "target_slug": b.slug, "kind": "blocked_by"})
+        write.task_link(user, {"slug": a.slug, "target_slug": b.slug, "kind": "blocked_by"})
         assert a in b.blocks.all()
 
     def test_link_related_symmetric(self, project_setup):
         user, _, project = project_setup
         a, b = self._two_tasks(project)
-        CALLABLES["acta_task_link"](user, {"slug": a.slug, "target_slug": b.slug, "kind": "related"})
+        write.task_link(user, {"slug": a.slug, "target_slug": b.slug, "kind": "related"})
         assert b in a.related.all()
         assert a in b.related.all()
 
@@ -662,33 +662,33 @@ class TestTaskLink:
         user, _, project = project_setup
         a, _b = self._two_tasks(project)
         with pytest.raises(ValueError, match="itself"):
-            CALLABLES["acta_task_link"](user, {"slug": a.slug, "target_slug": a.slug, "kind": "blocks"})
+            write.task_link(user, {"slug": a.slug, "target_slug": a.slug, "kind": "blocks"})
 
     def test_link_circular_rejected(self, project_setup):
         user, _, project = project_setup
         a, b = self._two_tasks(project)
-        CALLABLES["acta_task_link"](user, {"slug": a.slug, "target_slug": b.slug, "kind": "blocks"})
+        write.task_link(user, {"slug": a.slug, "target_slug": b.slug, "kind": "blocks"})
         with pytest.raises(ValueError, match="circular"):
-            CALLABLES["acta_task_link"](user, {"slug": b.slug, "target_slug": a.slug, "kind": "blocks"})
+            write.task_link(user, {"slug": b.slug, "target_slug": a.slug, "kind": "blocks"})
 
     def test_link_bad_kind_rejected(self, project_setup):
         user, _, project = project_setup
         a, b = self._two_tasks(project)
         with pytest.raises(ValueError, match="kind"):
-            CALLABLES["acta_task_link"](user, {"slug": a.slug, "target_slug": b.slug, "kind": "frobnicate"})
+            write.task_link(user, {"slug": a.slug, "target_slug": b.slug, "kind": "frobnicate"})
 
     def test_unlink_blocks(self, project_setup):
         user, _, project = project_setup
         a, b = self._two_tasks(project)
         a.blocks.add(b)
-        CALLABLES["acta_task_unlink"](user, {"slug": a.slug, "target_slug": b.slug, "kind": "blocks"})
+        write.task_unlink(user, {"slug": a.slug, "target_slug": b.slug, "kind": "blocks"})
         assert b not in a.blocks.all()
 
     def test_task_get_includes_links(self, project_setup):
         user, _, project = project_setup
         a, b = self._two_tasks(project)
         a.blocks.add(b)
-        payload = CALLABLES["acta_task_get"](user, {"slug": a.slug})
+        payload = read.task_get(user, {"slug": a.slug})
         assert "links" in payload
         blocks_slugs = [t["slug"] for t in payload["links"]["blocks"]]
         assert b.slug in blocks_slugs
@@ -708,7 +708,7 @@ def admin_project_setup():
 class TestProjectUpdate:
     def test_member_can_edit_description(self, project_setup):
         user, _, project = project_setup
-        result = CALLABLES["acta_project_update"](user, {"slug_prefix": "ACTA", "description": "New body"})
+        result = write.project_update(user, {"slug_prefix": "ACTA", "description": "New body"})
         assert result["description"] == "New body"
         project.refresh_from_db()
         assert project.description == "New body"
@@ -716,11 +716,11 @@ class TestProjectUpdate:
     def test_non_admin_cannot_archive(self, project_setup):
         user, _, _ = project_setup  # plain member, not admin/owner
         with pytest.raises(ValueError, match="Only workspace admins"):
-            CALLABLES["acta_project_update"](user, {"slug_prefix": "ACTA", "archived": True})
+            write.project_update(user, {"slug_prefix": "ACTA", "archived": True})
 
     def test_admin_can_archive_and_rename(self, admin_project_setup):
         user, _, project = admin_project_setup
-        result = CALLABLES["acta_project_update"](
+        result = write.project_update(
             user,
             {"slug_prefix": "ACTA", "archived": True, "name": "Renamed"},
         )
@@ -734,13 +734,13 @@ class TestProjectUpdate:
         user, ws, _ = admin_project_setup
         outsider = UserFactory()
         with pytest.raises(ValueError, match="must be a member"):
-            CALLABLES["acta_project_update"](user, {"slug_prefix": "ACTA", "lead_username": outsider.username})
+            write.project_update(user, {"slug_prefix": "ACTA", "lead_username": outsider.username})
 
     def test_lead_can_be_cleared_with_null(self, admin_project_setup):
         user, ws, project = admin_project_setup
         project.lead = user
         project.save(update_fields=["lead"])
-        result = CALLABLES["acta_project_update"](user, {"slug_prefix": "ACTA", "lead_username": None})
+        result = write.project_update(user, {"slug_prefix": "ACTA", "lead_username": None})
         assert result["lead_username"] is None
         project.refresh_from_db()
         assert project.lead_id is None
@@ -748,12 +748,12 @@ class TestProjectUpdate:
     def test_unknown_field_rejected(self, project_setup):
         user, _, _ = project_setup
         with pytest.raises(ValueError, match="Unknown field"):
-            CALLABLES["acta_project_update"](user, {"slug_prefix": "ACTA", "bogus": 1})
+            write.project_update(user, {"slug_prefix": "ACTA", "bogus": 1})
 
     def test_empty_update_rejected(self, project_setup):
         user, _, _ = project_setup
         with pytest.raises(ValueError, match="Nothing to update"):
-            CALLABLES["acta_project_update"](user, {"slug_prefix": "ACTA"})
+            write.project_update(user, {"slug_prefix": "ACTA"})
 
 
 @pytest.mark.django_db
@@ -762,7 +762,7 @@ class TestProjectPostUpdate:
         from apps.projects.models import ProjectUpdate
 
         user, _, project = project_setup
-        result = CALLABLES["acta_project_post_update"](
+        result = write.project_post_update(
             user,
             {"project": "ACTA", "health": "on_track", "body": "All good"},
         )
@@ -773,12 +773,12 @@ class TestProjectPostUpdate:
     def test_invalid_health_rejected(self, project_setup):
         user, _, _ = project_setup
         with pytest.raises(ValueError, match="health"):
-            CALLABLES["acta_project_post_update"](user, {"project": "ACTA", "health": "great", "body": "x"})
+            write.project_post_update(user, {"project": "ACTA", "health": "great", "body": "x"})
 
     def test_empty_body_rejected(self, project_setup):
         user, _, _ = project_setup
         with pytest.raises(ValueError, match="body"):
-            CALLABLES["acta_project_post_update"](user, {"project": "ACTA", "health": "on_track", "body": "  "})
+            write.project_post_update(user, {"project": "ACTA", "health": "on_track", "body": "  "})
 
 
 @pytest.mark.django_db
@@ -789,7 +789,7 @@ class TestCommentUpdate:
         user, _, project = project_setup
         task = TaskFactory(project=project, reporter=user)
         comment = Comment.objects.create(task=task, author=user, body="orig")
-        result = CALLABLES["acta_comment_update"](user, {"id": comment.id, "body": "edited"})
+        result = write.comment_update(user, {"id": comment.id, "body": "edited"})
         assert result["body"] == "edited"
         comment.refresh_from_db()
         assert comment.body == "edited"
@@ -806,7 +806,7 @@ class TestCommentUpdate:
         task = TaskFactory(project=project, reporter=user)
         comment = Comment.objects.create(task=task, author=user, body="orig")
         with pytest.raises(ValueError, match="author or a workspace admin"):
-            CALLABLES["acta_comment_update"](other, {"id": comment.id, "body": "hijack"})
+            write.comment_update(other, {"id": comment.id, "body": "hijack"})
 
     def test_admin_can_edit_others_comment(self, admin_project_setup):
         user, ws, project = admin_project_setup  # user is owner
@@ -814,7 +814,7 @@ class TestCommentUpdate:
         WorkspaceMember.objects.create(user=author, workspace=ws)
         task = TaskFactory(project=project, reporter=author)
         comment = Comment.objects.create(task=task, author=author, body="orig")
-        result = CALLABLES["acta_comment_update"](user, {"id": comment.id, "body": "moderated"})
+        result = write.comment_update(user, {"id": comment.id, "body": "moderated"})
         assert result["body"] == "moderated"
 
 
@@ -827,7 +827,7 @@ class TestCommentDelete:
         task = TaskFactory(project=project, reporter=user)
         comment = Comment.objects.create(task=task, author=user, body="bye")
         cid = comment.id
-        result = CALLABLES["acta_comment_delete"](user, {"id": cid})
+        result = write.comment_delete(user, {"id": cid})
         assert result["deleted_id"] == cid
         assert not Comment.objects.filter(id=cid).exists()
         assert ActivityLog.objects.filter(
@@ -843,7 +843,7 @@ class TestCommentDelete:
         task = TaskFactory(project=project, reporter=user)
         comment = Comment.objects.create(task=task, author=user, body="keep")
         with pytest.raises(ValueError, match="author or a workspace admin"):
-            CALLABLES["acta_comment_delete"](other, {"id": comment.id})
+            write.comment_delete(other, {"id": comment.id})
         assert Comment.objects.filter(id=comment.id).exists()
 
 
@@ -852,7 +852,7 @@ class TestProjectCreate:
     def test_admin_creates_project(self):
         user = UserFactory()
         ws = WorkspaceFactory(owner=user)  # owner = admin-equivalent member
-        result = CALLABLES["acta_project_create"](
+        result = write.project_create(
             user,
             {"workspace": ws.slug, "name": "Interface", "slug_prefix": "UI", "description": "UI work"},
         )
@@ -867,20 +867,20 @@ class TestProjectCreate:
         ws = WorkspaceFactory()
         WorkspaceMember.objects.create(user=user, workspace=ws)  # plain member
         with pytest.raises(ValueError, match="Only workspace admins"):
-            CALLABLES["acta_project_create"](user, {"workspace": ws.slug, "name": "X", "slug_prefix": "XX"})
+            write.project_create(user, {"workspace": ws.slug, "name": "X", "slug_prefix": "XX"})
 
     def test_invalid_slug_prefix_rejected(self):
         user = UserFactory()
         ws = WorkspaceFactory(owner=user)
         with pytest.raises(ValueError, match="validation failed"):
-            CALLABLES["acta_project_create"](user, {"workspace": ws.slug, "name": "Bad", "slug_prefix": "lower"})
+            write.project_create(user, {"workspace": ws.slug, "name": "Bad", "slug_prefix": "lower"})
 
     def test_lead_must_be_workspace_member(self):
         user = UserFactory()
         ws = WorkspaceFactory(owner=user)
         outsider = UserFactory()
         with pytest.raises(ValueError, match="must be a member"):
-            CALLABLES["acta_project_create"](
+            write.project_create(
                 user,
                 {"workspace": ws.slug, "name": "P", "slug_prefix": "PP", "lead_username": outsider.username},
             )
@@ -893,12 +893,10 @@ class TestLabelGroups:
         # name that isn't seeded to exercise the create (created=True) path.
         user = UserFactory()
         ws = WorkspaceFactory(owner=user)
-        grp = CALLABLES["acta_label_group_create"](
-            user, {"workspace": ws.slug, "name": "Severity", "is_exclusive": True}
-        )
+        grp = write.label_group_create(user, {"workspace": ws.slug, "name": "Severity", "is_exclusive": True})
         assert grp["is_exclusive"] is True
         assert grp["created"] is True
-        label = CALLABLES["acta_label_create"](
+        label = write.label_create(
             user, {"workspace": ws.slug, "name": "blocker", "color": "#ef4444", "group": "Severity"}
         )
         assert label["group_name"] == "Severity"
@@ -906,9 +904,9 @@ class TestLabelGroups:
     def test_group_create_is_idempotent(self):
         user = UserFactory()
         ws = WorkspaceFactory(owner=user)
-        first = CALLABLES["acta_label_group_create"](user, {"workspace": ws.slug, "name": "Severity"})
+        first = write.label_group_create(user, {"workspace": ws.slug, "name": "Severity"})
         assert first["created"] is True
-        again = CALLABLES["acta_label_group_create"](user, {"workspace": ws.slug, "name": "Severity"})
+        again = write.label_group_create(user, {"workspace": ws.slug, "name": "Severity"})
         assert again["created"] is False
 
     def test_non_admin_cannot_create_group(self):
@@ -916,23 +914,23 @@ class TestLabelGroups:
         ws = WorkspaceFactory()
         WorkspaceMember.objects.create(user=user, workspace=ws)
         with pytest.raises(ValueError, match="Only workspace admins"):
-            CALLABLES["acta_label_group_create"](user, {"workspace": ws.slug, "name": "Type"})
+            write.label_group_create(user, {"workspace": ws.slug, "name": "Type"})
 
     def test_label_create_with_unknown_group_errors(self):
         user = UserFactory()
         ws = WorkspaceFactory(owner=user)
         with pytest.raises(ValueError, match="not found in this workspace"):
-            CALLABLES["acta_label_create"](user, {"workspace": ws.slug, "name": "bug", "group": "Nope"})
+            write.label_create(user, {"workspace": ws.slug, "name": "bug", "group": "Nope"})
 
     def test_label_update_regroups_and_ungroups(self):
         user = UserFactory()
         ws = WorkspaceFactory(owner=user)
-        CALLABLES["acta_label_group_create"](user, {"workspace": ws.slug, "name": "Type"})
-        label = CALLABLES["acta_label_create"](user, {"workspace": ws.slug, "name": "perf"})
+        write.label_group_create(user, {"workspace": ws.slug, "name": "Type"})
+        label = write.label_create(user, {"workspace": ws.slug, "name": "perf"})
         assert label["group_name"] is None
-        regrouped = CALLABLES["acta_label_update"](user, {"id": label["id"], "group": "Type"})
+        regrouped = write.label_update(user, {"id": label["id"], "group": "Type"})
         assert regrouped["group_name"] == "Type"
-        cleared = CALLABLES["acta_label_update"](user, {"id": label["id"], "group": None})
+        cleared = write.label_update(user, {"id": label["id"], "group": None})
         assert cleared["group_name"] is None
 
 
@@ -947,7 +945,7 @@ class TestSelfAlias:
 
     def test_create_assigns_the_caller(self, project_setup):
         user, _, _ = project_setup
-        result = CALLABLES["acta_task_create"](
+        result = write.task_create(
             user,
             {"project": "ACTA", "title": "Mine", "assignee_username": "me"},
         )
@@ -956,13 +954,13 @@ class TestSelfAlias:
     def test_update_assigns_the_caller(self, project_setup):
         user, _, project = project_setup
         task = TaskFactory(project=project, assignee=None)
-        result = CALLABLES["acta_task_update"](user, {"slug": task.slug, "assignee_username": "me"})
+        result = write.task_update(user, {"slug": task.slug, "assignee_username": "me"})
         assert result["assignee_username"] == user.username
 
     def test_bulk_create_honours_the_alias(self, project_setup):
         """Bulk delegates to the single-task tool, so the alias rides along."""
         user, _, _ = project_setup
-        result = CALLABLES["acta_tasks_bulk_create"](
+        result = write.tasks_bulk_create(
             user,
             {"tasks": [{"project": "ACTA", "title": "One", "assignee_username": "me"}]},
         )
@@ -973,7 +971,7 @@ class TestSelfAlias:
         user, ws, _ = project_setup
         impostor = UserFactory(username="me")
         WorkspaceMember.objects.create(user=impostor, workspace=ws)
-        result = CALLABLES["acta_task_create"](
+        result = write.task_create(
             user,
             {"project": "ACTA", "title": "Mine", "assignee_username": "me"},
         )
@@ -982,7 +980,7 @@ class TestSelfAlias:
     def test_unknown_username_still_errors(self, project_setup):
         user, _, _ = project_setup
         with pytest.raises(ValueError, match="does not exist"):
-            CALLABLES["acta_task_create"](
+            write.task_create(
                 user,
                 {"project": "ACTA", "title": "t", "assignee_username": "nobody"},
             )
@@ -990,13 +988,13 @@ class TestSelfAlias:
     def test_omitting_the_assignee_leaves_the_task_unassigned(self, project_setup):
         """The tool never picks an assignee on its own — silence means nobody."""
         user, _, _ = project_setup
-        result = CALLABLES["acta_task_create"](user, {"project": "ACTA", "title": "Ownerless"})
+        result = write.task_create(user, {"project": "ACTA", "title": "Ownerless"})
         assert result["assignee_username"] is None
 
     def test_project_create_leads_and_members_accept_the_alias(self):
         user = UserFactory()
         ws = WorkspaceFactory(owner=user)
-        result = CALLABLES["acta_project_create"](
+        result = write.project_create(
             user,
             {
                 "workspace": ws.slug,
@@ -1012,7 +1010,7 @@ class TestSelfAlias:
         user = UserFactory()
         ws = WorkspaceFactory(owner=user)
         project = ProjectFactory(workspace=ws, slug_prefix="SLR", lead=None)
-        result = CALLABLES["acta_project_update"](user, {"slug_prefix": "SLR", "lead_username": "me"})
+        result = write.project_update(user, {"slug_prefix": "SLR", "lead_username": "me"})
         assert result["lead_username"] == user.username
         project.refresh_from_db()
         assert project.lead_id == user.id

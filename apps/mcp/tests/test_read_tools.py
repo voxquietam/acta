@@ -14,7 +14,7 @@ import pytest
 
 from apps.accounts.tests.factories import UserFactory
 from apps.labels.tests.factories import LabelFactory
-from apps.mcp.tools import CALLABLES
+from apps.mcp.tools import CALLABLES, read
 from apps.mcp.tools._shared import resolve_project, resolve_task
 from apps.projects.tests.factories import ProjectFactory
 from apps.tasks.models import Task
@@ -33,7 +33,7 @@ class TestWorkspacesList:
         WorkspaceMember.objects.create(user=user, workspace=ws2)
         WorkspaceFactory(name="HiddenFromUser")  # user is NOT a member of this one
 
-        result = CALLABLES["acta_workspaces_list"](user, {})
+        result = read.workspaces_list(user, {})
         names = {row["name"] for row in result}
         assert names == {"Alpha", "Beta"}
         assert "HiddenFromUser" not in names
@@ -50,7 +50,7 @@ class TestProjectsList:
         my_proj = ProjectFactory(workspace=ws, name="My Proj")
         ProjectFactory(name="Other Proj")  # different workspace
 
-        result = CALLABLES["acta_projects_list"](user, {})
+        result = read.projects_list(user, {})
         slugs = {row["slug_prefix"] for row in result}
         assert my_proj.slug_prefix in slugs
         assert len(slugs) == 1
@@ -64,7 +64,7 @@ class TestProjectsList:
         ProjectFactory(workspace=ws_a, name="In A")
         ProjectFactory(workspace=ws_b, name="In B")
 
-        result = CALLABLES["acta_projects_list"](user, {"workspace": ws_a.slug})
+        result = read.projects_list(user, {"workspace": ws_a.slug})
         assert [row["name"] for row in result] == ["In A"]
 
     def test_archived_excluded_by_default(self):
@@ -74,10 +74,10 @@ class TestProjectsList:
         ProjectFactory(workspace=ws, name="Active", archived=False)
         ProjectFactory(workspace=ws, name="Archived", archived=True)
 
-        result = CALLABLES["acta_projects_list"](user, {})
+        result = read.projects_list(user, {})
         assert [row["name"] for row in result] == ["Active"]
 
-        result_all = CALLABLES["acta_projects_list"](user, {"include_archived": True})
+        result_all = read.projects_list(user, {"include_archived": True})
         names = {row["name"] for row in result_all}
         assert names == {"Active", "Archived"}
 
@@ -92,7 +92,7 @@ class TestTasksList:
         mine = TaskFactory(project=my_proj, reporter=user, title="mine")
         TaskFactory(title="theirs")  # different workspace, no membership
 
-        result = CALLABLES["acta_tasks_list"](user, {})
+        result = read.tasks_list(user, {})
         titles = {row["title"] for row in result}
         assert "mine" in titles
         assert "theirs" not in titles
@@ -106,7 +106,7 @@ class TestTasksList:
         TaskFactory(project=p, reporter=user, status=Task.STATUS_TODO, title="todo")
         TaskFactory(project=p, reporter=user, status=Task.STATUS_DONE, title="done")
 
-        result = CALLABLES["acta_tasks_list"](user, {"status": Task.STATUS_TODO})
+        result = read.tasks_list(user, {"status": Task.STATUS_TODO})
         assert {row["title"] for row in result} == {"todo"}
 
     def test_status_filter_list(self):
@@ -118,7 +118,7 @@ class TestTasksList:
         TaskFactory(project=p, reporter=user, status=Task.STATUS_IN_PROGRESS, title="in-progress")
         TaskFactory(project=p, reporter=user, status=Task.STATUS_DONE, title="done")
 
-        result = CALLABLES["acta_tasks_list"](user, {"status": [Task.STATUS_TODO, Task.STATUS_IN_PROGRESS]})
+        result = read.tasks_list(user, {"status": [Task.STATUS_TODO, Task.STATUS_IN_PROGRESS]})
         assert {row["title"] for row in result} == {"todo", "in-progress"}
 
     def test_assignee_me_filter(self):
@@ -131,7 +131,7 @@ class TestTasksList:
         TaskFactory(project=p, reporter=user, assignee=user, title="mine")
         TaskFactory(project=p, reporter=user, assignee=other, title="theirs")
 
-        result = CALLABLES["acta_tasks_list"](user, {"assignee": "me"})
+        result = read.tasks_list(user, {"assignee": "me"})
         assert {row["title"] for row in result} == {"mine"}
 
     def test_assignee_unassigned_filter(self):
@@ -142,7 +142,7 @@ class TestTasksList:
         TaskFactory(project=p, reporter=user, assignee=None, title="no one")
         TaskFactory(project=p, reporter=user, assignee=user, title="me")
 
-        result = CALLABLES["acta_tasks_list"](user, {"assignee": "unassigned"})
+        result = read.tasks_list(user, {"assignee": "unassigned"})
         assert {row["title"] for row in result} == {"no one"}
 
     def test_project_filter_by_slug_prefix(self):
@@ -154,7 +154,7 @@ class TestTasksList:
         TaskFactory(project=a, reporter=user, title="in-a")
         TaskFactory(project=b, reporter=user, title="in-b")
 
-        result = CALLABLES["acta_tasks_list"](user, {"project": "AAA"})
+        result = read.tasks_list(user, {"project": "AAA"})
         assert {row["title"] for row in result} == {"in-a"}
 
     def test_search_q_matches_title_or_description(self):
@@ -166,7 +166,7 @@ class TestTasksList:
         TaskFactory(project=p, reporter=user, title="other", description="needle in body")
         TaskFactory(project=p, reporter=user, title="no match")
 
-        result = CALLABLES["acta_tasks_list"](user, {"q": "needle"})
+        result = read.tasks_list(user, {"q": "needle"})
         titles = {row["title"] for row in result}
         assert titles == {"needle here", "other"}
 
@@ -180,10 +180,10 @@ class TestTasksList:
         archived.archived_at = timezone.now()
         archived.save(update_fields=["archived_at"])
 
-        result = CALLABLES["acta_tasks_list"](user, {})
+        result = read.tasks_list(user, {})
         assert {row["title"] for row in result} == {"live"}
 
-        result_all = CALLABLES["acta_tasks_list"](user, {"include_archived": True})
+        result_all = read.tasks_list(user, {"include_archived": True})
         assert {row["title"] for row in result_all} == {"live", "archived"}
 
     def test_labels_in_payload(self):
@@ -196,7 +196,7 @@ class TestTasksList:
         task = TaskFactory(project=p, reporter=user)
         task.labels.add(backend, bug)
 
-        result = CALLABLES["acta_tasks_list"](user, {})
+        result = read.tasks_list(user, {})
         row = next(r for r in result if r["slug"] == task.slug)
         names = {lab["name"] for lab in row["labels"]}
         assert names == {"backend", "bug"}
@@ -211,10 +211,10 @@ class TestTasksList:
         for i in range(5):
             TaskFactory(project=p, reporter=user, title=f"t{i}")
 
-        result = CALLABLES["acta_tasks_list"](user, {"limit": 2})
+        result = read.tasks_list(user, {"limit": 2})
         assert len(result) == 2
 
-        result_huge = CALLABLES["acta_tasks_list"](user, {"limit": 9999})
+        result_huge = read.tasks_list(user, {"limit": 9999})
         # 5 tasks total, limit capped at 200 internally; we only have 5.
         assert len(result_huge) == 5
 
@@ -242,7 +242,7 @@ class TestTaskGet:
         backend = LabelFactory(workspace=ws, name="backend", color="#10b981")
         task.labels.add(backend)
 
-        result = CALLABLES["acta_task_get"](user, {"slug": task.slug})
+        result = read.task_get(user, {"slug": task.slug})
         assert result["slug"] == task.slug
         assert result["title"] == "Add bulk archive cascade"
         assert "Walk subtasks" in result["description"]
@@ -260,7 +260,7 @@ class TestTaskGet:
         sub_a = TaskFactory(project=p, reporter=user, parent=parent, title="Step A")
         sub_b = TaskFactory(project=p, reporter=user, parent=parent, title="Step B")
 
-        result = CALLABLES["acta_task_get"](user, {"slug": parent.slug})
+        result = read.task_get(user, {"slug": parent.slug})
         sub_titles = [s["title"] for s in result["subtasks"]]
         assert set(sub_titles) == {sub_a.title, sub_b.title}
 
@@ -273,7 +273,7 @@ class TestTaskGet:
         Comment.objects.create(task=task, author=user, body="First comment")
         Comment.objects.create(task=task, author=user, body="Second comment")
 
-        result = CALLABLES["acta_task_get"](user, {"slug": task.slug})
+        result = read.task_get(user, {"slug": task.slug})
         bodies = [c["body"] for c in result["comments"]]
         assert bodies == ["First comment", "Second comment"]
         assert result["comments"][0]["author_username"] == user.username
@@ -296,7 +296,7 @@ class TestTaskGet:
             payload={"from": "to-do", "to": "in-progress"},
         )
 
-        result = CALLABLES["acta_task_get"](user, {"slug": task.slug})
+        result = read.task_get(user, {"slug": task.slug})
         assert len(result["activity"]) == 1
         event = result["activity"][0]
         assert event["event_type"] == "task.status_changed"
@@ -306,12 +306,12 @@ class TestTaskGet:
     def test_missing_slug_raises(self):
         user = UserFactory()
         with pytest.raises(ValueError, match="required"):
-            CALLABLES["acta_task_get"](user, {})
+            read.task_get(user, {})
 
     def test_malformed_slug_raises(self):
         user = UserFactory()
         with pytest.raises(ValueError, match="Invalid task slug"):
-            CALLABLES["acta_task_get"](user, {"slug": "not-a-real-slug-format"})
+            read.task_get(user, {"slug": "not-a-real-slug-format"})
 
     def test_other_user_task_raises_not_found(self):
         owner = UserFactory()
@@ -319,7 +319,7 @@ class TestTaskGet:
         _, p = self._setup(owner)
         task = TaskFactory(project=p, reporter=owner)
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_task_get"](intruder, {"slug": task.slug})
+            read.task_get(intruder, {"slug": task.slug})
 
 
 @pytest.mark.django_db
@@ -360,7 +360,7 @@ class TestActivityList:
             payload={},
         )
 
-        result = CALLABLES["acta_activity_list"](user, {})
+        result = read.activity_list(user, {})
         events = [(e["event_type"], e["workspace_slug"]) for e in result]
         assert ("task.created", ws.slug) in events
         assert ("task.created", other_ws.slug) not in events
@@ -388,7 +388,7 @@ class TestActivityList:
             payload={},
         )
 
-        result = CALLABLES["acta_activity_list"](user, {"event_type": "task.status_changed"})
+        result = read.activity_list(user, {"event_type": "task.status_changed"})
         types = {e["event_type"] for e in result}
         assert types == {"task.status_changed"}
 
@@ -427,7 +427,7 @@ class TestActivityList:
             payload={"task_id": 99999, "comment_id": 43},
         )
 
-        result = CALLABLES["acta_activity_list"](user, {"task": task.slug})
+        result = read.activity_list(user, {"task": task.slug})
         event_types = sorted(e["event_type"] for e in result)
         assert event_types == ["comment.created", "task.created"]
 
@@ -458,7 +458,7 @@ class TestActivityList:
             payload={},
         )
 
-        result = CALLABLES["acta_activity_list"](user, {"actor": "kate"})
+        result = read.activity_list(user, {"actor": "kate"})
         assert {e["actor_username"] for e in result} == {"kate"}
 
 
@@ -483,7 +483,7 @@ class TestCommentsList:
         other_task = TaskFactory(project=other_proj, reporter=user)
         Comment.objects.create(task=other_task, author=user, body="hidden — different ws")
 
-        result = CALLABLES["acta_comments_list"](user, {})
+        result = read.comments_list(user, {})
         bodies = {c["body"] for c in result}
         assert "visible" in bodies
         assert "hidden — different ws" not in bodies
@@ -496,7 +496,7 @@ class TestCommentsList:
         Comment.objects.create(task=t1, author=user, body="on t1")
         Comment.objects.create(task=t2, author=user, body="on t2")
 
-        result = CALLABLES["acta_comments_list"](user, {"task": t1.slug})
+        result = read.comments_list(user, {"task": t1.slug})
         assert {c["body"] for c in result} == {"on t1"}
 
     def test_q_searches_body(self):
@@ -506,7 +506,7 @@ class TestCommentsList:
         Comment.objects.create(task=task, author=user, body="cascade subtasks on archive")
         Comment.objects.create(task=task, author=user, body="not related")
 
-        result = CALLABLES["acta_comments_list"](user, {"q": "cascade"})
+        result = read.comments_list(user, {"q": "cascade"})
         assert len(result) == 1
         assert "cascade" in result[0]["body"]
 
@@ -533,10 +533,10 @@ class TestQueryCounts:
             t.labels.set(labels)
 
         with CaptureQueriesContext(connection) as ctx_small:
-            CALLABLES["acta_tasks_list"](user, {"limit": 5})
+            read.tasks_list(user, {"limit": 5})
 
         with CaptureQueriesContext(connection) as ctx_large:
-            CALLABLES["acta_tasks_list"](user, {"limit": 20})
+            read.tasks_list(user, {"limit": 20})
 
         # Same query count regardless of row count — the prefetch
         # for ``labels`` is one extra query, not one per task.
@@ -557,10 +557,10 @@ class TestQueryCounts:
             Comment.objects.create(task=task, author=user, body=f"c{i}")
 
         with CaptureQueriesContext(connection) as ctx_small:
-            CALLABLES["acta_comments_list"](user, {"limit": 5})
+            read.comments_list(user, {"limit": 5})
 
         with CaptureQueriesContext(connection) as ctx_large:
-            CALLABLES["acta_comments_list"](user, {"limit": 20})
+            read.comments_list(user, {"limit": 20})
 
         assert len(ctx_small.captured_queries) == len(ctx_large.captured_queries)
         # ws-ids + main comments query (with select_related → author /
@@ -587,10 +587,10 @@ class TestQueryCounts:
             )
 
         with CaptureQueriesContext(connection) as ctx_small:
-            CALLABLES["acta_activity_list"](user, {"limit": 5})
+            read.activity_list(user, {"limit": 5})
 
         with CaptureQueriesContext(connection) as ctx_large:
-            CALLABLES["acta_activity_list"](user, {"limit": 20})
+            read.activity_list(user, {"limit": 20})
 
         assert len(ctx_small.captured_queries) == len(ctx_large.captured_queries)
         assert len(ctx_large.captured_queries) <= 4
@@ -615,7 +615,7 @@ class TestProjectGet:
         TaskFactory(project=project, reporter=user, status=Task.STATUS_DONE)
         TaskFactory(project=project, reporter=user, status=Task.STATUS_CANCELLED)
 
-        result = CALLABLES["acta_project_get"](user, {"slug_prefix": "ACTA"})
+        result = read.project_get(user, {"slug_prefix": "ACTA"})
         assert result["description"] == "The tracker"
         assert result["task_counts"] == {"total": 3, "open": 1, "done": 1, "cancelled": 1}
         assert {m["username"] for m in result["members"]} == {user.username, member.username}
@@ -625,7 +625,7 @@ class TestProjectGet:
         WorkspaceMember.objects.create(user=user, workspace=WorkspaceFactory())
         foreign = ProjectFactory(slug_prefix="ZZZ")
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_project_get"](user, {"slug_prefix": foreign.slug_prefix})
+            read.project_get(user, {"slug_prefix": foreign.slug_prefix})
 
 
 @pytest.mark.django_db
@@ -638,7 +638,7 @@ class TestWorkspaceMembersList:
         member = UserFactory(first_name="Mary")
         WorkspaceMember.objects.create(user=member, workspace=ws, role=WorkspaceMember.MEMBER)
 
-        result = CALLABLES["acta_workspace_members_list"](owner, {"workspace": ws.slug})
+        result = read.workspace_members_list(owner, {"workspace": ws.slug})
         roles = [row["role"] for row in result]
         assert roles == [WorkspaceMember.OWNER, WorkspaceMember.ADMIN, WorkspaceMember.MEMBER]
         assert {row["username"] for row in result} == {owner.username, admin.username, member.username}
@@ -648,7 +648,7 @@ class TestWorkspaceMembersList:
         outsider = UserFactory()
         WorkspaceMember.objects.create(user=outsider, workspace=WorkspaceFactory())
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_workspace_members_list"](outsider, {"workspace": ws.slug})
+            read.workspace_members_list(outsider, {"workspace": ws.slug})
 
     def test_marks_the_calling_member_with_is_you(self):
         """Without this flag a client resolving "me" picks whoever sorts first."""
@@ -656,7 +656,7 @@ class TestWorkspaceMembersList:
         caller = UserFactory(first_name="Mary")
         WorkspaceMember.objects.create(user=caller, workspace=ws, role=WorkspaceMember.MEMBER)
 
-        result = CALLABLES["acta_workspace_members_list"](caller, {"workspace": ws.slug})
+        result = read.workspace_members_list(caller, {"workspace": ws.slug})
         flagged = [row["username"] for row in result if row["is_you"]]
         assert flagged == [caller.username]
         # The owner sorts first and is emphatically not the caller.
@@ -676,7 +676,7 @@ class TestProjectUpdatesList:
         ProjectUpdate.objects.create(project=project, author=user, health=ProjectUpdate.ON_TRACK, body="first")
         ProjectUpdate.objects.create(project=project, author=user, health=ProjectUpdate.AT_RISK, body="second")
 
-        result = CALLABLES["acta_project_updates_list"](user, {"project": "ACTA"})
+        result = read.project_updates_list(user, {"project": "ACTA"})
         assert [row["body"] for row in result] == ["second", "first"]
         assert result[0]["health"] == ProjectUpdate.AT_RISK
         assert result[0]["author_username"] == user.username
@@ -703,7 +703,7 @@ class TestProjectUpdatesList:
         ProjectUpdate.objects.filter(pk__in=[first.pk, second.pk]).update(created_at=stamp)
 
         for _ in range(3):
-            result = CALLABLES["acta_project_updates_list"](user, {"project": "TIE"})
+            result = read.project_updates_list(user, {"project": "TIE"})
             assert [row["body"] for row in result] == ["second", "first"]
 
     def test_foreign_project_raises(self):
@@ -711,7 +711,7 @@ class TestProjectUpdatesList:
         WorkspaceMember.objects.create(user=user, workspace=WorkspaceFactory())
         foreign = ProjectFactory(slug_prefix="ZZZ")
         with pytest.raises(ValueError, match="not found or not accessible"):
-            CALLABLES["acta_project_updates_list"](user, {"project": foreign.slug_prefix})
+            read.project_updates_list(user, {"project": foreign.slug_prefix})
 
 
 @pytest.mark.django_db
@@ -728,7 +728,7 @@ class TestLabelGroupsList:
         Label.objects.create(workspace=ws, name="feature", color="#8b5cf6", group=grp)
         LabelGroup.objects.create(workspace=ws, name="Phase")  # empty group
 
-        result = CALLABLES["acta_label_groups_list"](user, {"workspace": ws.slug})
+        result = read.label_groups_list(user, {"workspace": ws.slug})
         by_name = {g["name"]: g for g in result}
         assert by_name["Severity"]["label_count"] == 2
         assert by_name["Severity"]["is_exclusive"] is True
@@ -741,7 +741,7 @@ class TestLabelGroupsList:
         WorkspaceMember.objects.create(user=user, workspace=WorkspaceFactory())
         foreign_ws = WorkspaceFactory()
         LabelGroup.objects.create(workspace=foreign_ws, name="Hidden")
-        result = CALLABLES["acta_label_groups_list"](user, {})
+        result = read.label_groups_list(user, {})
         assert all(g["name"] != "Hidden" for g in result)
 
 
@@ -856,7 +856,7 @@ class TestFindSimilar:
             self._stub(monkeypatch, mapping)
             similarity.store([existing])
             self._stub(monkeypatch, mapping)
-            result = CALLABLES["acta_tasks_find_similar"](
+            result = read.tasks_find_similar(
                 user,
                 {"text": "настроить бекапы", "workspace": ws.slug},
             )
@@ -874,7 +874,7 @@ class TestFindSimilar:
             self._stub(monkeypatch, mapping)
             similarity.store([anchor, other])
             self._stub(monkeypatch, mapping)
-            result = CALLABLES["acta_tasks_find_similar"](user, {"slug": anchor.slug})
+            result = read.tasks_find_similar(user, {"slug": anchor.slug})
         assert [m["slug"] for m in result["matches"]] == [other.slug]
 
     def test_without_a_host_it_says_so_rather_than_claiming_nothing_matches(self, project_setup):
@@ -887,7 +887,7 @@ class TestFindSimilar:
         user, ws, project = project_setup
         TaskFactory(project=project, title="Налаштувати бекапи", reporter=user)
         with override_settings(ACTA_EMBEDDING_URL=""):
-            result = CALLABLES["acta_tasks_find_similar"](
+            result = read.tasks_find_similar(
                 user,
                 {"text": "настроить бекапы", "workspace": ws.slug},
             )
@@ -913,7 +913,7 @@ class TestFindSimilar:
         with self.settings_on:
             similarity._CACHE.clear()
             monkeypatch.setattr(similarity, "embed", refuse)
-            result = CALLABLES["acta_tasks_find_similar"](
+            result = read.tasks_find_similar(
                 user,
                 {"text": "настроить бекапы", "workspace": ws.slug},
             )
@@ -926,7 +926,7 @@ class TestFindSimilar:
         TaskFactory(project=project, title="Налаштувати бекапи", reporter=user)
         with self.settings_on:
             self._stub(monkeypatch, {"настроить бекапы": [1.0, 0.0], "ping": [1.0, 0.0]})
-            result = CALLABLES["acta_tasks_find_similar"](
+            result = read.tasks_find_similar(
                 user,
                 {"text": "настроить бекапы", "workspace": ws.slug},
             )
@@ -949,7 +949,7 @@ class TestFindSimilar:
             self._stub(monkeypatch, mapping)
             similarity.store([existing])
             self._stub(monkeypatch, mapping)
-            result = CALLABLES["acta_tasks_find_similar"](
+            result = read.tasks_find_similar(
                 user,
                 {"text": "зовсім інша робота", "workspace": ws.slug},
             )
@@ -979,7 +979,7 @@ class TestFindSimilar:
             # The meaning side genuinely finds nothing — that is the bug
             # being worked around, not something to stub away.
             self._stub(monkeypatch, {query: [0.0, 1.0], "ping": [1.0, 0.0]})
-            result = CALLABLES["acta_tasks_find_similar"](user, {"text": query, "workspace": ws.slug})
+            result = read.tasks_find_similar(user, {"text": query, "workspace": ws.slug})
 
         assert [match["slug"] for match in result["matches"]] == [existing.slug]
         assert result["matches"][0]["via"] == "words"
@@ -991,7 +991,7 @@ class TestFindSimilar:
         existing = TaskFactory(project=project, title="Довідник кваліфікації", reporter=user)
         with self.settings_on:
             self._stub(monkeypatch, {"Імпорт кваліфікацій": [0.0, 1.0], "ping": [1.0, 0.0]})
-            result = CALLABLES["acta_tasks_find_similar"](
+            result = read.tasks_find_similar(
                 user,
                 {"text": "Імпорт кваліфікацій", "workspace": ws.slug},
             )
@@ -1015,7 +1015,7 @@ class TestFindSimilar:
             self._stub(monkeypatch, mapping)
             similarity.store([both, meaning_only])
             self._stub(monkeypatch, mapping)
-            result = CALLABLES["acta_tasks_find_similar"](
+            result = read.tasks_find_similar(
                 user,
                 {"text": "Налаштувати бекапи", "workspace": ws.slug},
             )
@@ -1027,7 +1027,7 @@ class TestFindSimilar:
     def test_text_or_slug_is_required(self, project_setup):
         user, _, _ = project_setup
         with pytest.raises(ValueError, match="text.*slug"):
-            CALLABLES["acta_tasks_find_similar"](user, {})
+            read.tasks_find_similar(user, {})
 
 
 @pytest.mark.django_db
@@ -1052,7 +1052,7 @@ class TestReadToolsCarryUrls:
         task = TaskFactory(project=project, reporter=user)
 
         with override_settings(ACTA_PUBLIC_BASE_URL="https://actaspace.com"):
-            rows = CALLABLES["acta_tasks_list"](user, {})
+            rows = read.tasks_list(user, {})
 
         assert rows[0]["url"] == f"https://actaspace.com/{ws.slug}/projects/ACTA/{task.number}/"
 
@@ -1064,7 +1064,7 @@ class TestReadToolsCarryUrls:
         task.blocked_by.add(blocker)
 
         with override_settings(ACTA_PUBLIC_BASE_URL="https://actaspace.com"):
-            payload = CALLABLES["acta_task_get"](user, {"slug": task.slug})
+            payload = read.task_get(user, {"slug": task.slug})
 
         base = f"https://actaspace.com/{ws.slug}/projects/ACTA/"
         assert payload["url"] == f"{base}{task.number}/"
@@ -1079,7 +1079,7 @@ class TestReadToolsCarryUrls:
         Comment.objects.create(task=task, author=user, body="hi")
 
         with override_settings(ACTA_PUBLIC_BASE_URL="https://actaspace.com"):
-            rows = CALLABLES["acta_comments_list"](user, {})
+            rows = read.comments_list(user, {})
 
         assert rows[0]["task_url"] == f"https://actaspace.com/{ws.slug}/projects/ACTA/{task.number}/"
 
@@ -1088,7 +1088,7 @@ class TestReadToolsCarryUrls:
         TaskFactory(project=project, reporter=user)
 
         with override_settings(ACTA_PUBLIC_BASE_URL=""):
-            rows = CALLABLES["acta_tasks_list"](user, {})
+            rows = read.tasks_list(user, {})
 
         assert rows[0]["url"] is None
 
@@ -1108,8 +1108,8 @@ class TestReadToolsCarryUrls:
 
         with override_settings(ACTA_PUBLIC_BASE_URL="https://actaspace.com"):
             with CaptureQueriesContext(connection) as ctx_small:
-                CALLABLES["acta_task_get"](user, {"slug": small.slug})
+                read.task_get(user, {"slug": small.slug})
             with CaptureQueriesContext(connection) as ctx_large:
-                CALLABLES["acta_task_get"](user, {"slug": large.slug})
+                read.task_get(user, {"slug": large.slug})
 
         assert len(ctx_small.captured_queries) == len(ctx_large.captured_queries)

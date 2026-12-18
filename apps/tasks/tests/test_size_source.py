@@ -139,7 +139,7 @@ class TestThroughMcp:
     def test_an_agents_own_number_is_marked_as_its_own(self, project):
         task = TaskFactory(project=project)
 
-        self._call("acta_task_update", project.workspace.owner, {"slug": task.slug, "size": 5})
+        self._call("acta_task_save", project.workspace.owner, {"slug": task.slug, "size": 5})
 
         task.refresh_from_db()
         assert task.size == 5
@@ -149,7 +149,7 @@ class TestThroughMcp:
         task = TaskFactory(project=project)
 
         self._call(
-            "acta_task_update",
+            "acta_task_save",
             project.workspace.owner,
             {"slug": task.slug, "size": 5, "size_from_user": True},
         )
@@ -159,7 +159,7 @@ class TestThroughMcp:
 
     def test_a_task_created_by_an_agent_keeps_the_agents_mark(self, project):
         self._call(
-            "acta_task_create",
+            "acta_task_save",
             project.workspace.owner,
             {"project": project.slug_prefix, "title": "Guessed at", "size": 8},
         )

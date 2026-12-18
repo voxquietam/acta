@@ -15,7 +15,7 @@ from django.utils import timezone
 import pytest
 
 from apps.accounts.tests.factories import UserFactory
-from apps.mcp.tools import CALLABLES, reject_unknown_arguments
+from apps.mcp.tools import read, reject_unknown_arguments, write
 from apps.milestones.models import Milestone
 from apps.projects.tests.factories import ProjectFactory
 from apps.tasks.models import Task
@@ -53,7 +53,7 @@ class TestCommittingAtCreation:
     def test_a_task_can_name_its_milestone_as_it_is_created(self, setup):
         user, _ws, backend, _web, milestone = setup
 
-        result = CALLABLES["acta_task_create"](
+        result = write.task_create(
             user,
             {
                 "project": backend.slug_prefix,
@@ -73,7 +73,7 @@ class TestCommittingAtCreation:
 
         user, _ws, backend, _web, milestone = setup
 
-        result = CALLABLES["acta_task_create"](
+        result = write.task_create(
             user,
             {"project": backend.slug_prefix, "title": "Logged join", "milestone_id": milestone.id},
         )
@@ -98,7 +98,7 @@ class TestCommittingAtCreation:
         before = Task.objects.count()
 
         with pytest.raises(Exception):
-            CALLABLES["acta_task_create"](
+            write.task_create(
                 user,
                 {"project": web.slug_prefix, "title": "Out of scope", "milestone_id": milestone.id},
             )
@@ -110,7 +110,7 @@ class TestCommittingAtCreation:
         before = Task.objects.count()
 
         with pytest.raises(Exception):
-            CALLABLES["acta_task_create"](
+            write.task_create(
                 user,
                 {"project": backend.slug_prefix, "title": "Bad id", "milestone_id": 10_000_000},
             )
@@ -120,7 +120,7 @@ class TestCommittingAtCreation:
     def test_a_batch_can_commit_as_it_creates(self, setup):
         user, _ws, backend, _web, milestone = setup
 
-        result = CALLABLES["acta_tasks_bulk_create"](
+        result = write.tasks_bulk_create(
             user,
             {
                 "tasks": [
@@ -136,7 +136,7 @@ class TestCommittingAtCreation:
     def test_a_task_with_no_milestone_says_so_rather_than_omitting_it(self, setup):
         user, _ws, backend, _web, _milestone = setup
 
-        result = CALLABLES["acta_task_create"](user, {"project": backend.slug_prefix, "title": "Loose"})
+        result = write.task_create(user, {"project": backend.slug_prefix, "title": "Loose"})
 
         assert result["milestone_id"] is None
         assert result["milestone_name"] is None
@@ -155,7 +155,7 @@ class TestReading:
             due_date=milestone.target_date + datetime.timedelta(days=5),
         )
 
-        rows = CALLABLES["acta_milestones_list"](user, {})
+        rows = read.milestones_list(user, {})
 
         assert len(rows) == 1
         assert (rows[0]["done"], rows[0]["total"]) == (1, 2)
@@ -172,7 +172,7 @@ class TestReading:
             due_date=milestone.target_date + datetime.timedelta(days=3),
         )
 
-        payload = CALLABLES["acta_milestone_get"](user, {"milestone_id": milestone.id})
+        payload = read.milestone_get(user, {"milestone_id": milestone.id})
 
         assert payload["at_risk_tasks"][0]["days_over"] == 3
         assert payload["at_risk_tasks"][0]["why"] == "due after the milestone"
@@ -184,7 +184,7 @@ class TestReading:
         milestone.save()
         TaskFactory(project=backend, milestone=milestone, status=Task.STATUS_TODO, due_date=None)
 
-        payload = CALLABLES["acta_milestone_get"](user, {"milestone_id": milestone.id})
+        payload = read.milestone_get(user, {"milestone_id": milestone.id})
 
         assert payload["state"] == Milestone.STATE_OVERDUE
         assert payload["at_risk_tasks"][0]["why"] == "still open"
@@ -196,7 +196,7 @@ class TestWriting:
         """Two projects aiming at one date is the shared-commitment case."""
         user, _, _, _, _ = setup
 
-        payload = CALLABLES["acta_milestone_create"](
+        payload = write.milestone_create(
             user,
             {
                 "name": "Public API",
@@ -216,7 +216,7 @@ class TestWriting:
         kept = TaskFactory(project=backend, milestone=milestone)
         dropped = TaskFactory(project=web, milestone=milestone)
 
-        payload = CALLABLES["acta_milestone_update"](
+        payload = write.milestone_update(
             user,
             {"milestone_id": milestone.id, "projects": ["BCK"]},
         )
@@ -233,7 +233,7 @@ class TestWriting:
         outsider = TaskFactory(project=web)
 
         with pytest.raises(Exception):  # noqa: B017 — DRF ValidationError
-            CALLABLES["acta_tasks_set_milestone"](
+            write.tasks_set_milestone(
                 user,
                 {"tasks": [outsider.slug], "milestone_id": milestone.id},
             )
@@ -247,7 +247,7 @@ class TestWriting:
         epic = TaskFactory(project=backend, kind=Task.KIND_EPIC)
 
         with pytest.raises(Exception):  # noqa: B017 — DRF ValidationError
-            CALLABLES["acta_tasks_set_milestone"](
+            write.tasks_set_milestone(
                 user,
                 {"tasks": [epic.slug], "milestone_id": milestone.id},
             )
@@ -267,7 +267,7 @@ class TestWriting:
         open_task = TaskFactory(project=backend, milestone=milestone, status=Task.STATUS_TODO)
         TaskFactory(project=backend, milestone=milestone, status=Task.STATUS_DONE)
 
-        payload = CALLABLES["acta_milestone_close"](
+        payload = write.milestone_close(
             user,
             {"milestone_id": milestone.id, "move_open_to": nxt.id},
         )
@@ -282,7 +282,7 @@ class TestWriting:
         user, _, backend, _, milestone = setup
         open_task = TaskFactory(project=backend, milestone=milestone, status=Task.STATUS_TODO)
 
-        payload = CALLABLES["acta_milestone_close"](user, {"milestone_id": milestone.id})
+        payload = write.milestone_close(user, {"milestone_id": milestone.id})
 
         open_task.refresh_from_db()
         assert open_task.milestone_id == milestone.id
@@ -294,9 +294,9 @@ class TestWriting:
         task = TaskFactory(project=backend, milestone=milestone)
 
         with pytest.raises(ValueError, match="confirm=true"):
-            CALLABLES["acta_milestone_delete"](user, {"milestone_id": milestone.id})
+            write.milestone_delete(user, {"milestone_id": milestone.id})
 
-        payload = CALLABLES["acta_milestone_delete"](
+        payload = write.milestone_delete(
             user,
             {"milestone_id": milestone.id, "confirm": True},
         )
@@ -308,17 +308,11 @@ class TestWriting:
 
 
 @pytest.mark.django_db
-def test_every_milestone_tool_closes_its_schema():
+def test_the_milestone_tool_closes_its_schema():
     """An unknown argument must be refused, not ignored into a false success."""
     for name in (
-        "acta_milestones_list",
-        "acta_milestone_get",
-        "acta_milestone_create",
-        "acta_milestone_update",
-        "acta_milestone_close",
-        "acta_milestone_reopen",
-        "acta_milestone_delete",
-        "acta_tasks_set_milestone",
+        "acta_milestone",
+        "acta_tasks_bulk",
     ):
         with pytest.raises(ValueError, match="does not take"):
             reject_unknown_arguments(name, {"nonsense": 1})

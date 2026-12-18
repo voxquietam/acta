@@ -1,4 +1,4 @@
-"""Tests for the MCP server bootstrap + the ``acta_ping`` tool.
+"""Tests for the MCP server bootstrap (stdio transport).
 
 The MCP framework runs over stdio, but we don't need to spin up an
 actual subprocess to test the tool catalogue. We grab the internal
@@ -8,13 +8,12 @@ fast and deterministic.
 """
 
 import asyncio
-import json
 
 import pytest
 
 from apps.accounts.models import ApiToken
 from apps.accounts.tests.factories import UserFactory
-from apps.mcp.server import ACTA_MCP_VERSION, build_server
+from apps.mcp.server import build_server
 
 
 def _run(coro):
@@ -49,18 +48,15 @@ class TestMcpServer:
         assert "acta_search similar_to" in options.instructions
         assert options.capabilities.prompts is not None
 
-    def test_acta_ping_returns_version_and_user(self, monkeypatch):
-        user = UserFactory(username="vox", first_name="Vox", last_name="Quietam")
-        _, plain = ApiToken.generate(user=user, name="claude-desktop")
+    def test_the_first_catalogue_names_are_gone(self, monkeypatch):
+        """Phase 3 dropped the deprecated names; a call to one is an unknown tool."""
+        user = UserFactory()
+        _, plain = ApiToken.generate(user=user, name="t")
         monkeypatch.setenv("ACTA_API_TOKEN", plain)
-
         server = build_server()
-        result = asyncio.run(_invoke_call_tool(server, "acta_ping", {}))
-        assert len(result) == 1
-        payload = json.loads(result[0].text)
-        assert payload["version"] == ACTA_MCP_VERSION
-        assert payload["user"] == "vox"
-        assert payload["display_name"] == "Vox Quietam"
+        for name in ("acta_ping", "acta_task_create", "acta_tasks_list"):
+            with pytest.raises(ValueError, match="Unknown tool"):
+                asyncio.run(_invoke_call_tool(server, name, {}))
 
     def test_unknown_tool_raises(self, monkeypatch):
         user = UserFactory()
@@ -84,13 +80,13 @@ class TestMcpServer:
         monkeypatch.setenv("ACTA_API_TOKEN", plain)
         server = build_server()
         with pytest.raises(Exception, match="not allowed|does not take"):
-            asyncio.run(_invoke_call_tool(server, "acta_task_update", {"slug": "ACTA-1", "kind": "epic"}))
+            asyncio.run(_invoke_call_tool(server, "acta_task_save", {"slug": "ACTA-1", "nonsense": "epic"}))
 
     def test_auth_failure_surfaces_to_client(self, monkeypatch):
         monkeypatch.delenv("ACTA_API_TOKEN", raising=False)
         server = build_server()
         with pytest.raises(RuntimeError, match="authentication failed"):
-            asyncio.run(_invoke_call_tool(server, "acta_ping", {}))
+            asyncio.run(_invoke_call_tool(server, "acta_context", {}))
 
 
 async def _invoke_list_tools(server):

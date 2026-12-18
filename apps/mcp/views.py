@@ -223,17 +223,9 @@ async def _dispatch(session: AuthenticatedSession, method: str | None, params: d
 
 
 async def _call_tool(session: AuthenticatedSession, params: dict, req_id: Any) -> dict:
-    """Invoke one tool from CALLABLES (or the inline ``acta_ping``)."""
+    """Invoke one tool from CALLABLES."""
     name = params.get("name")
     arguments = params.get("arguments") or {}
-
-    if name == "acta_ping":
-        payload = {
-            "version": ACTA_MCP_VERSION,
-            "user": session.user.username,
-            "display_name": session.user.display_name,
-        }
-        return _tool_result(req_id, payload)
 
     handler = CALLABLES.get(name)
     if handler is None:

@@ -355,10 +355,8 @@ a silently dropped field from one that took effect.
 
 The tools of the first catalogue (`acta_ping`, `acta_tasks_list`,
 `acta_task_create`, `acta_task_update`, `acta_tasks_find_similar`, and
-the rest) are no longer listed, so a model never sees them, but they
-still answer when called by name. A script or a saved client config that
-uses them keeps working; move it to the new names, as the old ones will
-be removed in a later release. Field names in the new catalogue are
+the rest) were unlisted in MCP 2.0 and removed in phase 3: calling one
+now answers "Unknown tool". Field names in the current catalogue are
 shorter: `assignee` for `assignee_username`, `parent`/`epic` for
 `parent_slug`/`epic_slug`, `labels` for `label_names`, `milestone` for
 `milestone_id`.
