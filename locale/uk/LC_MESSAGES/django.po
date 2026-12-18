@@ -8735,3 +8735,118 @@ msgstr "Небезпечна зона"
 
 #~ msgid "No comments yet"
 #~ msgstr "Коментарів ще немає"
+
+#: apps/web/views_ai.py
+msgid "Summarising…"
+msgstr "Підсумовую…"
+
+#: apps/web/views_ai.py
+msgid "Reading the discussion…"
+msgstr "Читаю обговорення…"
+
+#: apps/web/views_ai.py
+msgid "Thinking where this belongs…"
+msgstr "Думаю, куди це віднести…"
+
+#: apps/web/views_ai.py
+msgid "Turning your words into filters…"
+msgstr "Перетворюю ваш запит на фільтри…"
+
+#: apps/web/views_ai.py
+msgid "AI extras turned on."
+msgstr "ШІ-функції увімкнено."
+
+#: apps/web/views_ai.py
+msgid "AI extras turned off."
+msgstr "ШІ-функції вимкнено."
+
+#: apps/web/views_palette.py
+#, python-format
+msgid "Find with AI: “%(q)s”"
+msgstr "Знайти з ШІ: «%(q)s»"
+
+#: apps/web/views_palette.py templates/web/_command_palette.html
+msgid "Ask AI"
+msgstr "Запитати ШІ"
+
+#: templates/web/ai/_create_suggestions.html
+msgid "AI suggests"
+msgstr "ШІ радить"
+
+#: templates/web/ai/_discussion.html
+msgid "Discussion so far"
+msgstr "Підсумок обговорення"
+
+#: templates/web/ai/_discussion_shell.html
+#, python-format
+msgid "Summarise the discussion · %(count)s comments"
+msgstr "Підсумувати обговорення · коментарів: %(count)s"
+
+#: templates/web/ai/_milestone.html templates/web/ai/_tldr.html
+msgid "TL;DR"
+msgstr "Коротко"
+
+#: templates/web/ai/_milestone.html
+msgid "Watch"
+msgstr "Під наглядом"
+
+#: templates/web/ai/_milestone.html
+msgid "What slows it"
+msgstr "Що гальмує"
+
+#: templates/web/ai/_search_fallback.html
+msgid "AI could not turn this into filters right now."
+msgstr "ШІ зараз не зміг перетворити це на фільтри."
+
+#: templates/web/ai/_search_fallback.html
+#, python-format
+msgid "Search the text “%(query)s”"
+msgstr "Шукати текст «%(query)s»"
+
+#: templates/web/ai/_search_note.html
+msgid "Clear AI filters"
+msgstr "Скинути фільтри ШІ"
+
+#: templates/web/ai/_tldr.html
+msgid "Written by AI from the task, its subtasks and comments. It can be wrong."
+msgstr "Написано ШІ на основі задачі, підзадач і коментарів. Може помилятися."
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "AI"
+msgstr "ШІ"
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "TL;DR on tasks, epics and milestones, discussion summaries, suggestions while creating a task, and search in plain words. If the model is unreachable these simply disappear; the rest of Acta works the same."
+msgstr "Коротко про задачі, епіки й віхи, підсумки обговорень, підказки під час створення задачі та пошук звичайними словами. Якщо модель недоступна, ці елементи просто зникають; решта Acta працює як завжди."
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "on"
+msgstr "увімк."
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "not answering"
+msgstr "не відповідає"
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "off"
+msgstr "вимк."
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "Use AI in this workspace"
+msgstr "Використовувати ШІ в цьому воркспейсі"
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "Applies at once for everyone. “Already in this workspace” suggestions keep working either way."
+msgstr "Діє одразу для всіх. Підказки «Вже є в цьому воркспейсі» працюють у будь-якому разі."
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "Only workspace admins can change this."
+msgstr "Змінювати це можуть лише адміни воркспейсу."
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "No chat model is configured on this server, so nothing is shown whatever this switch says."
+msgstr "На цьому сервері не налаштовано чат-модель, тож нічого не показується незалежно від перемикача."
+
+#: templates/web/workspaces/_settings_ai.html
+msgid "The model did not answer a moment ago. Acta stops asking for a couple of minutes, then tries again."
+msgstr "Модель щойно не відповіла. Acta кілька хвилин не звертатиметься до неї, потім спробує знову."
