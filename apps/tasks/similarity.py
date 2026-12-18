@@ -742,3 +742,58 @@ def _no_vectors_reason(workspace_id: int) -> str | None:
         "This workspace has no vectors yet, so nothing was compared by meaning. Run "
         "'manage.py backfill_embeddings' (and check the worker that builds them is running)."
     )
+
+
+def close_pairs(
+    workspace_id: int,
+    *,
+    among: dict[int, int],
+    min_score: float,
+    limit: int,
+    skip: set[tuple[int, int]] | None = None,
+) -> list[tuple[int, int, float]]:
+    """Return the closest pairs of tasks that sit in different projects.
+
+    Reads only stored vectors — never calls the embedding host — so it is
+    safe from a background job and cheap enough for a dashboard card.
+
+    Args:
+        workspace_id: Workspace whose vectors to use.
+        among: ``task id -> project id`` of the tasks to pair up; tasks
+            without a stored vector are left out.
+        min_score: Lowest similarity worth returning.
+        limit: Most pairs to return.
+        skip: ``(low id, high id)`` pairs already linked, left out.
+
+    Returns:
+        ``(task id, task id, score)``, best first, lower id first.
+    """
+    import numpy as np
+
+    if not among or not is_enabled():
+        return []
+    ids, matrix = _matrix(workspace_id)
+    picked = [(position, task_id) for position, task_id in enumerate(ids) if task_id in among]
+    if len(picked) < 2:
+        return []
+    rows = matrix[[position for position, _ in picked]]
+    task_ids = [task_id for _, task_id in picked]
+    scores = rows @ rows.T
+    np.fill_diagonal(scores, -1.0)
+    skip = skip or set()
+    found = []
+    flat = np.argsort(-scores, axis=None)
+    for index in flat:
+        i, j = divmod(int(index), len(task_ids))
+        if i >= j:
+            continue
+        score = float(scores[i, j])
+        if score < min_score:
+            break
+        a, b = sorted((task_ids[i], task_ids[j]))
+        if among[a] == among[b] or (a, b) in skip:
+            continue
+        found.append((a, b, score))
+        if len(found) >= limit:
+            break
+    return found
