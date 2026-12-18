@@ -28,6 +28,8 @@ Acta is the team's task tracker and the shared record of who did what, people an
 Everything you change is logged under the user's name with via=mcp, and they will see it.
 
 Keys: a task is PREFIX-NUMBER (ACTA-128), a project is its prefix (ACTA). acta_get also takes Acta URLs.
+Prefixes are unique per workspace only: when one is ambiguous, qualify it with the workspace slug \
+(team/SER, team/SER-12); the error names the options.
 
 Working rules:
 - Start with acta_context to learn who the user is and which projects exist; pick the project from its \

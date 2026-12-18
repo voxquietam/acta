@@ -75,11 +75,12 @@ _SIZES = [
     8,
     13,
 ]
-_TASK_SLUG = re.compile(r"^([A-Za-z][A-Za-z0-9]*)-(\d+)$")
-_PROJECT_PREFIX = re.compile(r"^[A-Za-z][A-Za-z0-9]{1,9}$")
+_WORKSPACE_QUALIFIER = r"(?:([a-z0-9][a-z0-9_-]*)/)?"
+_TASK_SLUG = re.compile(rf"^{_WORKSPACE_QUALIFIER}([A-Za-z][A-Za-z0-9]*)-(\d+)$")
+_PROJECT_PREFIX = re.compile(rf"^{_WORKSPACE_QUALIFIER}([A-Za-z][A-Za-z0-9]{{1,9}})$")
 _MILESTONE_REF = re.compile(r"^(?:milestone[:#-]?|m)(\d+)$", re.IGNORECASE)
-_URL_TASK = re.compile(r"/projects/([A-Za-z0-9]+)/(\d+)/?(?:[?#].*)?$")
-_URL_PROJECT = re.compile(r"/projects/([A-Za-z0-9]+)/?(?:[a-z-]+/?)?(?:[?#].*)?$")
+_URL_TASK = re.compile(r"(?:/([a-z0-9][a-z0-9_-]*))?/projects/([A-Za-z0-9]+)/(\d+)/?(?:[?#].*)?$")
+_URL_PROJECT = re.compile(r"(?:/([a-z0-9][a-z0-9_-]*))?/projects/([A-Za-z0-9]+)/?(?:[a-z-]+/?)?(?:[?#].*)?$")
 _URL_MILESTONE = re.compile(r"/milestones/(\d+)/?")
 
 
@@ -227,6 +228,19 @@ def context(user: User, arguments: dict[str, Any]) -> Any:
     return payload
 
 
+def _qualified(workspace_slug: str | None, key: str) -> str:
+    """Prefix a task key or project prefix with its workspace slug when one is known.
+
+    Args:
+        workspace_slug: The workspace slug from a URL or a ``ws/`` qualifier, or ``None``.
+        key: A task key or project prefix.
+
+    Returns:
+        ``ws/KEY`` when the workspace is known, otherwise ``KEY``.
+    """
+    return f"{workspace_slug}/{key}" if workspace_slug else key
+
+
 def parse_ref(ref: str) -> tuple[str, Any]:
     """Work out what a reference names: a task, a project or a milestone.
 
@@ -247,18 +261,18 @@ def parse_ref(ref: str) -> tuple[str, Any]:
     if "://" in text or text.startswith("/"):
         path = re.sub(r"^[a-z]+://[^/]+", "", text)
         if match := _URL_TASK.search(path):
-            return "task", f"{match.group(1).upper()}-{match.group(2)}"
+            return "task", _qualified(match.group(1), f"{match.group(2).upper()}-{match.group(3)}")
         if match := _URL_MILESTONE.search(path):
             return "milestone", int(match.group(1))
         if match := _URL_PROJECT.search(path):
-            return "project", match.group(1).upper()
+            return "project", _qualified(match.group(1), match.group(2).upper())
         raise ValueError(f"Cannot tell what {ref!r} points at. Pass a task, project or milestone URL.")
     if match := _TASK_SLUG.match(text):
-        return "task", f"{match.group(1).upper()}-{match.group(2)}"
+        return "task", _qualified(match.group(1), f"{match.group(2).upper()}-{match.group(3)}")
     if match := _MILESTONE_REF.match(text):
         return "milestone", int(match.group(1))
-    if _PROJECT_PREFIX.match(text):
-        return "project", text.upper()
+    if match := _PROJECT_PREFIX.match(text):
+        return "project", _qualified(match.group(1), match.group(2).upper())
     raise ValueError(f"Cannot tell what {ref!r} is. Use ACTA-128, ACTA, milestone:12 or a URL.")
 
 
@@ -406,8 +420,8 @@ def search(user: User, arguments: dict[str, Any]) -> Any:
     if args.get("similar_to"):
         _only("acta_search (similar_to)", args, _SEARCH_FIELDS["similar"])
         text = args["similar_to"].strip()
-        if _TASK_SLUG.match(text):
-            query = {"slug": text.upper()}
+        if match := _TASK_SLUG.match(text):
+            query = {"slug": _qualified(match.group(1), f"{match.group(2).upper()}-{match.group(3)}")}
         else:
             query = {"text": text}
         for key in ("workspace", "project", "limit"):

@@ -310,7 +310,7 @@ class TestTaskGet:
 
     def test_malformed_slug_raises(self):
         user = UserFactory()
-        with pytest.raises(ValueError, match="Invalid slug format"):
+        with pytest.raises(ValueError, match="Invalid task slug"):
             CALLABLES["acta_task_get"](user, {"slug": "not-a-real-slug-format"})
 
     def test_other_user_task_raises_not_found(self):
@@ -780,6 +780,39 @@ class TestAmbiguousSlugPrefix:
         message = str(exc.value)
         assert "ambiguous" in message
         assert first.slug in message and second.slug in message
+        assert f"'{first.slug}/SER'" in message
+
+    def test_workspace_qualifier_picks_one(self):
+        user, first, second = self._two_workspaces_sharing_a_prefix()
+        assert resolve_project(user, f"{second.slug}/SER").workspace == second
+        assert resolve_task(user, f"{first.slug}/SER-2").project.workspace == first
+
+    def test_qualifier_for_a_foreign_workspace_is_refused(self):
+        user, _, _ = self._two_workspaces_sharing_a_prefix()
+        foreign = WorkspaceFactory()
+        ProjectFactory(workspace=foreign, slug_prefix="SER")
+        with pytest.raises(ValueError):
+            resolve_project(user, f"{foreign.slug}/SER")
+
+    def test_project_tools_take_the_qualified_prefix(self):
+        user, first, second = self._two_workspaces_sharing_a_prefix()
+        payload = CALLABLES["acta_get"](user, {"ref": f"{second.slug}/SER"})
+        assert payload["workspace_slug"] == second.slug
+        CALLABLES["acta_project"](user, {"action": "update", "project": f"{first.slug}/SER", "description": "About"})
+        assert first.projects.get(slug_prefix="SER").description == "About"
+        assert second.projects.get(slug_prefix="SER").description == ""
+
+    def test_task_url_keeps_its_workspace(self):
+        user, first, _ = self._two_workspaces_sharing_a_prefix()
+        payload = CALLABLES["acta_get"](user, {"ref": f"https://acta.example/{first.slug}/projects/SER/2/"})
+        assert payload["workspace_slug"] == first.slug
+
+    def test_task_list_narrows_to_the_qualified_project(self):
+        user, first, _ = self._two_workspaces_sharing_a_prefix()
+        rows = CALLABLES["acta_search"](user, {"project": f"{first.slug}/SER"})
+        assert {row["workspace_slug"] for row in rows} == {
+            first.slug,
+        }
 
 
 @pytest.fixture

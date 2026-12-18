@@ -18,6 +18,7 @@ from mcp.types import Tool
 
 from apps.accounts.models import User
 from apps.mcp.tools._shared import (
+    prefix_filter,
     resolve_milestone,
     resolve_project,
     resolve_task,
@@ -83,15 +84,11 @@ def project_get(user: User, arguments: dict[str, Any]) -> Any:
     slug_prefix = (arguments or {}).get("slug_prefix")
     if not slug_prefix:
         raise ValueError("Argument 'slug_prefix' is required (e.g. 'ACTA').")
-    try:
-        project = (
-            Project.objects.filter(workspace_id__in=user_workspace_ids(user))
-            .select_related("workspace", "lead")
-            .prefetch_related("members")
-            .get(slug_prefix=slug_prefix)
-        )
-    except Project.DoesNotExist:
-        raise ValueError(f"Project {slug_prefix!r} not found or not accessible to this user.")
+    project = (
+        Project.objects.select_related("workspace", "lead")
+        .prefetch_related("members")
+        .get(pk=resolve_project(user, slug_prefix).pk)
+    )
 
     counts = (
         Task.objects.work()
@@ -184,24 +181,16 @@ def project_updates_list(user: User, arguments: dict[str, Any]) -> Any:
     + optional frozen stats), distinct from the activity log. Required:
     ``project`` (slug prefix). Optional ``limit`` (default 20, max 100).
     """
-    from apps.projects.models import Project, ProjectUpdate
+    from apps.projects.models import ProjectUpdate
 
     args = arguments or {}
     project_prefix = args.get("project")
     if not project_prefix:
         raise ValueError("Argument 'project' is required (slug prefix, e.g. 'ACTA').")
-    if not Project.objects.filter(
-        slug_prefix=project_prefix,
-        workspace_id__in=user_workspace_ids(user),
-    ).exists():
-        raise ValueError(f"Project {project_prefix!r} not found or not accessible to this user.")
+    project = resolve_project(user, project_prefix)
 
     limit = min(int(args.get("limit", 20)), 100)
-    qs = (
-        ProjectUpdate.objects.filter(project__slug_prefix=project_prefix)
-        .select_related("author")
-        .order_by("-created_at", "-id")[:limit]
-    )
+    qs = ProjectUpdate.objects.filter(project=project).select_related("author").order_by("-created_at", "-id")[:limit]
     return [
         {
             "id": u.id,
@@ -240,11 +229,11 @@ def tasks_list(user: User, arguments: dict[str, Any]) -> Any:
         qs = qs.filter(project__workspace__slug=workspace)
     project = args.get("project")
     if project:
-        qs = qs.filter(project__slug_prefix=project)
+        qs = qs.filter(**prefix_filter(project))
     epic = args.get("epic")
     if epic:
         prefix, _, number = str(epic).rpartition("-")
-        qs = qs.filter(epic__project__slug_prefix=prefix, epic__number=number or 0)
+        qs = qs.filter(**prefix_filter(prefix, "epic__project"), epic__number=number or 0)
     status = args.get("status")
     if isinstance(status, str):
         qs = qs.filter(status=status)
@@ -333,7 +322,7 @@ def activity_list(user: User, arguments: dict[str, Any]) -> Any:
         qs = qs.filter(workspace__slug=ws)
     project_prefix = args.get("project")
     if project_prefix:
-        qs = qs.filter(project__slug_prefix=project_prefix)
+        qs = qs.filter(**prefix_filter(project_prefix))
 
     task_slug = args.get("task")
     if task_slug:
@@ -344,9 +333,11 @@ def activity_list(user: User, arguments: dict[str, Any]) -> Any:
             raise ValueError(f"Invalid task slug: {task_slug!r}. Expected 'PREFIX-NUMBER'.")
         from django.db.models import Q
 
-        task_id_subq = Task.objects.filter(project__slug_prefix=prefix, number=number_int).values_list("id", flat=True)[
-            :1
-        ]
+        task_id_subq = Task.objects.filter(
+            **prefix_filter(prefix),
+            number=number_int,
+            project__workspace_id__in=user_workspace_ids(user),
+        ).values_list("id", flat=True)[:1]
         # Match events targeting the task itself OR comment events
         # whose payload.task_id points at it.
         qs = qs.filter(
@@ -422,7 +413,7 @@ def comments_list(user: User, arguments: dict[str, Any]) -> Any:
         qs = qs.filter(task__project__workspace__slug=ws)
     project_prefix = args.get("project")
     if project_prefix:
-        qs = qs.filter(task__project__slug_prefix=project_prefix)
+        qs = qs.filter(**prefix_filter(project_prefix, "task__project"))
 
     task_slug = args.get("task")
     if task_slug:
@@ -431,7 +422,7 @@ def comments_list(user: User, arguments: dict[str, Any]) -> Any:
             number_int = int(number)
         except (ValueError, AttributeError):
             raise ValueError(f"Invalid task slug: {task_slug!r}. Expected 'PREFIX-NUMBER'.")
-        qs = qs.filter(task__project__slug_prefix=prefix, task__number=number_int)
+        qs = qs.filter(**prefix_filter(prefix, "task__project"), task__number=number_int)
 
     author = args.get("author")
     if author:
@@ -499,38 +490,29 @@ def task_get(user: User, arguments: dict[str, Any]) -> Any:
     slug = (arguments or {}).get("slug")
     if not slug:
         raise ValueError("Argument 'slug' is required (e.g. 'ACTA-128').")
-    try:
-        prefix, number = slug.rsplit("-", 1)
-        number_int = int(number)
-    except (ValueError, AttributeError):
-        raise ValueError(f"Invalid slug format: {slug!r}. Expected 'PREFIX-NUMBER' (e.g. 'ACTA-128').")
-
-    try:
-        task = (
-            Task.objects.filter(project__workspace_id__in=user_workspace_ids(user))
-            .select_related("project__workspace", "assignee", "reporter", "parent")
-            .prefetch_related(
-                "labels",
-                # One ``Prefetch`` rather than ``subtasks__…`` strings
-                # because the payload below wants them in ``number``
-                # order, and calling ``.order_by()`` on the related
-                # manager throws the prefetched rows away and re-queries
-                # — un-joined, so every subtask's url then cost a project
-                # and a workspace query of its own.
-                Prefetch(
-                    "subtasks",
-                    queryset=Task.objects.select_related("project__workspace", "assignee").order_by("number"),
-                ),
-                # ``__workspace`` is not decoration here either: each link
-                # row carries a url, which reads the task's workspace slug.
-                "blocked_by__project__workspace",
-                "blocks__project__workspace",
-                "related__project__workspace",
-            )
-            .get(project__slug_prefix=prefix, number=number_int)
+    task_id = resolve_task(user, slug).pk
+    task = (
+        Task.objects.select_related("project__workspace", "assignee", "reporter", "parent")
+        .prefetch_related(
+            "labels",
+            # One ``Prefetch`` rather than ``subtasks__…`` strings
+            # because the payload below wants them in ``number``
+            # order, and calling ``.order_by()`` on the related
+            # manager throws the prefetched rows away and re-queries
+            # — un-joined, so every subtask's url then cost a project
+            # and a workspace query of its own.
+            Prefetch(
+                "subtasks",
+                queryset=Task.objects.select_related("project__workspace", "assignee").order_by("number"),
+            ),
+            # ``__workspace`` is not decoration here either: each link
+            # row carries a url, which reads the task's workspace slug.
+            "blocked_by__project__workspace",
+            "blocks__project__workspace",
+            "related__project__workspace",
         )
-    except Task.DoesNotExist:
-        raise ValueError(f"Task {slug!r} not found or not accessible to this user.")
+        .get(pk=task_id)
+    )
 
     comments = [
         {

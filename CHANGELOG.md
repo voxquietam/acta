@@ -66,6 +66,13 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   a hook that brings up agents' questions waiting on you, and one that
   has Claude log each commit on its task.
 
+### Fixed
+
+- **Projects that share a prefix across workspaces can be reached over
+  MCP.** A prefix or task key may be qualified with the workspace slug
+  (`team/SER`, `team/SER-12`), Acta URLs keep their workspace, and the
+  ambiguity error names both options instead of a dead end.
+
 ### Upgrade notes
 
 - Migrations `agents.0001` and `activity.0008`. Re-run

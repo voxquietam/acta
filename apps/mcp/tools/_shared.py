@@ -27,39 +27,109 @@ def user_workspace_ids(user: User) -> list[int]:
     return list(user.workspace_memberships.values_list("workspace_id", flat=True))
 
 
+def split_workspace_qualifier(ref: str) -> tuple[str | None, str]:
+    """Split an optional ``workspace/`` qualifier off a project or task reference.
+
+    Slug prefixes are unique per workspace, not globally, so ``SER`` can
+    name two projects for someone in two workspaces. ``ksu24/SER`` and
+    ``ksu24/SER-2`` say which one is meant.
+
+    Args:
+        ref: A prefix or task key, optionally preceded by ``<workspace slug>/``.
+
+    Returns:
+        The workspace slug (or ``None`` when there is no qualifier) and the bare reference.
+    """
+    if isinstance(ref, str) and "/" in ref:
+        workspace_slug, _, bare = ref.partition("/")
+        return workspace_slug.strip() or None, bare.strip()
+    return None, ref
+
+
+def prefix_filter(ref: str, path: str = "project") -> dict[str, str]:
+    """Build queryset filter kwargs for a project prefix that may be workspace-qualified.
+
+    For list filters a bare prefix matching projects in several workspaces
+    is fine (the rows say which workspace they are from); ``ksu24/SER``
+    narrows to one.
+
+    Args:
+        ref: A project prefix, optionally preceded by ``<workspace slug>/``.
+        path: The lookup path to the project from the queried model.
+
+    Returns:
+        Keyword arguments for ``QuerySet.filter``.
+    """
+    workspace_slug, prefix = split_workspace_qualifier(ref)
+    lookups = {
+        f"{path}__slug_prefix": prefix,
+    }
+    if workspace_slug:
+        lookups[f"{path}__workspace__slug"] = workspace_slug
+    return lookups
+
+
+def _scoped_workspace_ids(user: User, workspace_slug: str | None) -> list[int]:
+    """Return the user's workspace ids, narrowed to one workspace when a slug is given.
+
+    Args:
+        user: The authenticated user.
+        workspace_slug: A workspace slug from a ``workspace/`` qualifier, or ``None``.
+
+    Returns:
+        The workspace ids to search in.
+
+    Raises:
+        ValueError: If the user does not belong to the named workspace.
+    """
+    if workspace_slug is None:
+        return user_workspace_ids(user)
+    return [
+        resolve_workspace(user, workspace_slug).id,
+    ]
+
+
 def resolve_project(user: User, slug_prefix: str):
     """Look up a project by ``slug_prefix``, scoped to the user's workspaces.
 
-    Raises ``ValueError`` (not 404) — MCP wraps thrown exceptions as
-    tool-call errors with a readable message for the client.
+    ``slug_prefix`` may carry a ``workspace/`` qualifier (``ksu24/SER``)
+    for prefixes that exist in more than one of the user's workspaces.
+
+    Args:
+        user: The authenticated user.
+        slug_prefix: A project prefix, optionally qualified by workspace slug.
+
+    Returns:
+        The matching :class:`~apps.projects.models.Project`.
+
+    Raises:
+        ValueError: If no project matches, or the bare prefix matches more than one.
+            MCP wraps thrown exceptions as readable tool-call errors.
     """
     from apps.projects.models import Project
 
+    workspace_slug, prefix = split_workspace_qualifier(slug_prefix)
+    workspace_ids = _scoped_workspace_ids(user, workspace_slug)
     try:
-        return Project.objects.get(
-            slug_prefix=slug_prefix,
-            workspace_id__in=user_workspace_ids(user),
+        return Project.objects.select_related("workspace").get(
+            slug_prefix=prefix,
+            workspace_id__in=workspace_ids,
         )
     except Project.DoesNotExist:
         raise ValueError(f"Project {slug_prefix!r} not found or not accessible to this user.")
     except Project.MultipleObjectsReturned:
-        # Prefixes are unique per workspace, not globally, so a user in
-        # two workspaces that both have this prefix matches twice. Refuse
-        # rather than guess — picking one silently would let a write tool
-        # edit the wrong project.
-        where = ", ".join(
-            sorted(
-                p.workspace.slug
-                for p in Project.objects.filter(
-                    slug_prefix=slug_prefix,
-                    workspace_id__in=user_workspace_ids(user),
-                ).select_related("workspace")
-            )
+        # Refuse rather than guess: picking one silently would let a write
+        # tool edit the wrong project.
+        workspaces = sorted(
+            Project.objects.filter(
+                slug_prefix=prefix,
+                workspace_id__in=workspace_ids,
+            ).values_list("workspace__slug", flat=True)
         )
+        options = " or ".join(f"'{ws}/{prefix}'" for ws in workspaces)
         raise ValueError(
             f"Project {slug_prefix!r} is ambiguous — that prefix exists in more than one "
-            f"workspace you belong to ({where}). Slug prefixes are unique per workspace, "
-            "not globally."
+            f"workspace you belong to ({', '.join(workspaces)}). Pass {options}."
         )
 
 
@@ -156,36 +226,48 @@ def as_cleared(value):
 
 
 def resolve_task(user: User, slug: str):
-    """Look up a Task by ``PREFIX-NUMBER`` slug, scoped to the user's workspaces."""
+    """Look up a Task by ``PREFIX-NUMBER`` slug, scoped to the user's workspaces.
+
+    The slug may carry a ``workspace/`` qualifier (``ksu24/SER-2``) for
+    prefixes that exist in more than one of the user's workspaces.
+
+    Args:
+        user: The authenticated user.
+        slug: A task key, optionally qualified by workspace slug.
+
+    Returns:
+        The matching :class:`~apps.tasks.models.Task`.
+
+    Raises:
+        ValueError: If the slug is malformed, matches nothing, or matches more than one task.
+    """
+    workspace_slug, bare = split_workspace_qualifier(slug)
     try:
-        prefix, number = slug.rsplit("-", 1)
+        prefix, number = bare.rsplit("-", 1)
         number_int = int(number)
     except (ValueError, AttributeError):
         raise ValueError(f"Invalid task slug: {slug!r}. Expected 'PREFIX-NUMBER'.")
+    workspace_ids = _scoped_workspace_ids(user, workspace_slug)
     try:
         return Task.objects.get(
             project__slug_prefix=prefix,
             number=number_int,
-            project__workspace_id__in=user_workspace_ids(user),
+            project__workspace_id__in=workspace_ids,
         )
     except Task.DoesNotExist:
         raise ValueError(f"Task {slug!r} not found or not accessible to this user.")
     except Task.MultipleObjectsReturned:
-        # See ``resolve_project`` — same per-workspace uniqueness trap.
-        where = ", ".join(
-            sorted(
-                t.project.workspace.slug
-                for t in Task.objects.filter(
-                    project__slug_prefix=prefix,
-                    number=number_int,
-                    project__workspace_id__in=user_workspace_ids(user),
-                ).select_related("project__workspace")
-            )
+        workspaces = sorted(
+            Task.objects.filter(
+                project__slug_prefix=prefix,
+                number=number_int,
+                project__workspace_id__in=workspace_ids,
+            ).values_list("project__workspace__slug", flat=True)
         )
+        options = " or ".join(f"'{ws}/{bare}'" for ws in workspaces)
         raise ValueError(
             f"Task {slug!r} is ambiguous — that project prefix exists in more than one "
-            f"workspace you belong to ({where}). Slug prefixes are unique per workspace, "
-            "not globally."
+            f"workspace you belong to ({', '.join(workspaces)}). Pass {options}."
         )
 
 

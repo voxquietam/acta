@@ -27,6 +27,7 @@ from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.mcp.tools._shared import (
+    prefix_filter,
     resolve_project,
     resolve_user_reference,
     resolve_workspace,
@@ -291,7 +292,7 @@ def activity_digest(user: User, arguments: dict[str, Any]) -> Any:
     if args.get("workspace"):
         qs = qs.filter(workspace__slug=args["workspace"])
     if args.get("project"):
-        qs = qs.filter(project__slug_prefix=args["project"])
+        qs = qs.filter(**prefix_filter(args["project"]))
     actor = args.get("actor")
     if actor == "me":
         qs = qs.filter(actor=user)
