@@ -431,9 +431,10 @@ def prepare_before_start(tasks, *, user) -> Prepared | None:
 PREP_INSTRUCTIONS = (
     "The reader is about to work on the task below. Under it are finished tasks that are similar. "
     "From them, write what is useful before starting: how similar work was done, decisions already "
-    "made, and the traps people hit, naming the task key each point comes from. Only what the "
-    "material shows; if the past tasks do not really help, say so in one line. 2-5 lines, each "
-    "starting with '- ', no headings."
+    "made, and the traps people hit. Only what the material shows; if the past tasks do not "
+    "really help, say so in one line. Otherwise answer with 2-5 Markdown bullets, one point "
+    "each, 30 words at most: '- KEY-1: the point', starting with the key of the task the point "
+    "comes from. No headings, no other text."
 )
 
 

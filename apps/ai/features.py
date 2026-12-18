@@ -59,8 +59,8 @@ LANGUAGE_NAMES = {
 SYSTEM = (
     "You are the assistant inside Acta, a task tracker. Use only the data you are given. "
     "Never invent tasks, people, dates or decisions. Be concrete and brief. "
-    "{language_rule} Keep names, task keys and code exactly as written. "
-    "Do not repeat the question, do not add a preamble."
+    "{language_rule} Keep names, task keys and code exactly as written, and wrap code, field, "
+    "file and function names in backticks. Do not repeat the question, do not add a preamble."
 )
 
 
@@ -234,9 +234,11 @@ def _comment_lines(comments: list) -> list[str]:
 
 
 TLDR_INSTRUCTIONS = (
-    "Write a TL;DR of this {what} in 2-3 short sentences, 60 words at most: where it stands now, what blocks it "
-    "or is the risk (only if the data shows one), and what the next step is. Plain text, no "
-    "lists, no headings, no markdown, no task keys unless needed to name a blocker."
+    "Write a TL;DR of this {what} as 2-3 Markdown bullets, 60 words at most in all, one short "
+    "sentence each. Start every bullet with a bold label in the answer language: '- **Status:**' "
+    "where it stands now; '- **Risk:**' what blocks it or could go wrong, only if the data shows "
+    "one; '- **Next:**' the next step and who takes it, if known. No headings, no other text. "
+    "Name a task by its key only when it is the blocker or the next step."
 )
 
 
@@ -300,7 +302,7 @@ def prepare_task_tldr(task, *, user=None) -> Prepared | None:
         lines += ["", f"Comments ({comment_count} in total, latest shown):"] + _comment_lines(comments)
     prompt = TLDR_INSTRUCTIONS.format(what="task") + "\n\n" + "\n".join(lines)
     messages = _messages(prompt, user)
-    return Prepared(runner.key_for("tldr", messages), _text_job(messages, max_chars=600))
+    return Prepared(runner.key_for("tldr", messages), _text_job(messages, max_chars=700))
 
 
 def _prepare_epic_tldr(epic, *, user=None) -> Prepared | None:
@@ -356,7 +358,7 @@ def _prepare_epic_tldr(epic, *, user=None) -> Prepared | None:
         lines += ["", "Latest comments on the epic:"] + _comment_lines(comments)
     prompt = TLDR_INSTRUCTIONS.format(what="epic") + "\n\n" + "\n".join(lines)
     messages = _messages(prompt, user)
-    return Prepared(runner.key_for("tldr", messages), _text_job(messages, max_chars=600))
+    return Prepared(runner.key_for("tldr", messages), _text_job(messages, max_chars=700))
 
 
 # ---------------------------------------------------------------- milestone
@@ -480,10 +482,11 @@ def prepare_milestone_tldr(
 
 
 DISCUSSION_INSTRUCTIONS = (
-    "Condense this discussion. Answer in at most 5 short lines, each starting with one of these "
-    "words translated into the answer language: 'Decided:', 'Open:', 'Next:'. Use 'Open:' for "
-    "questions nobody answered. Skip a kind that does not occur. Name who owns a next step when "
-    "the comments say so. Plain text, no markdown."
+    "Condense this discussion into at most 5 Markdown bullets, one short sentence each. Start "
+    "every bullet with one of these bold labels translated into the answer language: "
+    "'- **Decided:**', '- **Open:**', '- **Next:**'. Use Open for questions nobody answered. "
+    "Skip a kind that does not occur. Name who owns a next step when the comments say so. "
+    "No headings, no other text."
 )
 
 
