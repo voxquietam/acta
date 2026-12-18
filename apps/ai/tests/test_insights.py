@@ -1,0 +1,226 @@
+"""AI insight cards on the Dashboard, My Work, the Inbox and the task page.
+
+Each card must vanish when AI is off or the model fails, keep only answers
+that name real rows, and count whatever is countable itself.
+"""
+
+import json
+from unittest import mock
+
+from django.core.cache import cache
+
+import pytest
+
+from apps.accounts.tests.factories import UserFactory
+from apps.ai import insights
+from apps.ai.tests.test_ai import ON, answer, unreachable
+from apps.comments.models import Comment
+from apps.comments.tests.factories import CommentFactory
+from apps.milestones.tests.factories import MilestoneFactory
+from apps.notifications.models import Notification
+from apps.notifications.tests.factories import NotificationFactory
+from apps.projects.tests.factories import ProjectFactory
+from apps.tasks.models import Task
+from apps.tasks.tests.factories import TaskFactory
+from apps.workspaces.models import WorkspaceMember
+from apps.workspaces.tests.factories import WorkspaceFactory
+
+
+@pytest.fixture(autouse=True)
+def fresh_cache():
+    """Start every test with no cached answers and a closed breaker."""
+    cache.clear()
+    yield
+    cache.clear()
+
+
+@pytest.fixture
+def ai_on(settings):
+    """Configure a model, run jobs inline (classes can't take ``override_settings``)."""
+    settings.ACTA_AI_ENABLED = True
+    settings.ACTA_AI_MODEL = "test-model"
+    settings.ACTA_AI_URL = "http://llm.test/v1"
+    settings.ACTA_AI_INLINE = True
+
+
+@pytest.fixture
+def setup(db, client):
+    """A workspace, its owner (logged in), a second member and two projects."""
+    workspace = WorkspaceFactory()
+    owner = workspace.owner
+    other = UserFactory(username="olena", first_name="Олена")
+    WorkspaceMember.objects.create(user=other, workspace=workspace)
+    edbo = ProjectFactory(workspace=workspace, slug_prefix="EDBO")
+    hrw = ProjectFactory(workspace=workspace, slug_prefix="HRW")
+    client.force_login(owner)
+    return workspace, owner, other, edbo, hrw
+
+
+def get(client, url):
+    """Return the decoded body of a GET."""
+    return client.get(url).content.decode()
+
+
+class TestOff:
+    def test_cards_absent_and_endpoints_empty(self, client, setup):
+        assert "ai/dashboard/" not in get(client, "/")
+        assert "ai/my-work/" not in get(client, "/my-work/")
+        assert "ai/inbox/" not in get(client, "/inbox/")
+        assert get(client, "/ai/dashboard/themes/") == ""
+        assert get(client, "/ai/inbox/urgent/") == ""
+
+    @ON
+    def test_shells_render_when_on(self, client, setup):
+        assert "/ai/dashboard/themes/?days=" in get(client, "/")
+        assert "/ai/my-work/before-start/" in get(client, "/my-work/")
+        assert "/ai/inbox/urgent/" in get(client, "/inbox/")
+
+    @ON
+    def test_a_dead_model_removes_the_card(self, client, setup):
+        _, owner, _, edbo, _ = setup
+        TaskFactory(project=edbo, assignee=owner, description="Do the thing")
+        with unreachable():
+            assert get(client, "/ai/my-work/before-start/") == ""
+
+
+@pytest.mark.usefixtures("ai_on")
+class TestDashboard:
+    def test_themes_are_counted_here(self, client, setup):
+        _, _, _, edbo, hrw = setup
+        tasks = [TaskFactory(project=edbo if i % 2 else hrw) for i in range(10)]
+        keys = [t.slug for t in tasks]
+        reply = {
+            "themes": [
+                {"name": "Imports", "keys": keys[:6] + ["NOPE-1"], "note": "Mostly imports."},
+                {"name": "Again", "keys": keys[:2]},
+                {"name": "Staff", "keys": keys[6:8]},
+            ],
+        }
+        with answer(json.dumps(reply)):
+            body = get(client, "/ai/dashboard/themes/?days=14d")
+        assert "Imports" in body and "6 · 60%" in body
+        assert "Staff" in body and "2 · 20%" in body
+        assert "Again" not in body
+
+    def test_quiet_period_asks_nothing(self, client, setup):
+        _, _, _, edbo, _ = setup
+        TaskFactory(project=edbo)
+        with mock.patch("urllib.request.urlopen") as call:
+            assert get(client, "/ai/dashboard/themes/") == ""
+        call.assert_not_called()
+
+    def test_links_keep_only_real_pairs(self, client, setup):
+        _, _, _, edbo, hrw = setup
+        a = TaskFactory(project=edbo, title="Import staff from EDBO")
+        b = TaskFactory(project=hrw, title="Staff import rules")
+        c = TaskFactory(project=hrw, title="Staff list export")
+        pairs = [
+            (a.pk, b.pk, 0.8),
+            (a.pk, c.pk, 0.7),
+        ]
+        reply = {
+            "pairs": [
+                {"n": 1, "kind": "same", "why": "Both import staff."},
+                {"n": 2, "kind": "none"},
+                {"n": 9, "kind": "same"},
+            ],
+        }
+        with mock.patch("apps.tasks.similarity.close_pairs", return_value=pairs), answer(json.dumps(reply)):
+            body = get(client, "/ai/dashboard/links/")
+        assert a.slug in body and b.slug in body and "Both import staff." in body
+        assert c.slug not in body
+
+    def test_drift_verdicts(self, client, setup):
+        workspace, _, _, edbo, _ = setup
+        milestone = MilestoneFactory(workspace=workspace, description="Ship the staff import")
+        for _ in range(3):
+            TaskFactory(project=edbo, milestone=milestone)
+        reply = {"milestones": [{"id": milestone.pk, "verdict": "drifting", "note": "Work is about exports."}]}
+        with answer(json.dumps(reply)):
+            body = get(client, "/ai/dashboard/drift/")
+        assert milestone.name in body and "Work is about exports." in body
+
+
+@pytest.mark.usefixtures("ai_on")
+class TestMyWork:
+    def test_gaps_and_splits(self, client, setup):
+        _, owner, _, edbo, _ = setup
+        vague = TaskFactory(project=edbo, assignee=owner, status=Task.STATUS_TODO, description="Fix import")
+        big = TaskFactory(project=edbo, assignee=owner, status=Task.STATUS_READY, description="Everything")
+        parent = TaskFactory(project=edbo, assignee=owner, status=Task.STATUS_TODO)
+        TaskFactory(project=edbo, parent=parent)
+        reply = {
+            "tasks": [
+                {"key": vague.slug, "gaps": ["Which import?"], "split": []},
+                {"key": big.slug, "gaps": [], "split": ["Part one", "Part two"], "split_why": "Two things."},
+                {"key": parent.slug, "gaps": [], "split": ["A", "B"]},
+                {"key": "NOPE-1", "gaps": ["x"]},
+            ],
+        }
+        with answer(json.dumps(reply)):
+            body = get(client, "/ai/my-work/before-start/")
+        assert "Which import?" in body
+        assert "Part one" in body and "Two things." in body
+        assert parent.slug not in body
+
+    def test_prep_without_similar_tasks(self, client, setup):
+        _, owner, _, edbo, _ = setup
+        task = TaskFactory(project=edbo, assignee=owner)
+        body = get(client, f"/projects/EDBO/{task.number}/ai/prep/")
+        assert "No similar finished tasks" in body
+
+    def test_prep_brief(self, client, setup):
+        _, owner, _, edbo, _ = setup
+        task = TaskFactory(project=edbo, assignee=owner)
+        done = TaskFactory(project=edbo, status=Task.STATUS_DONE, title="Old import")
+        CommentFactory(task=done, author=owner, body="Watch the encoding")
+        with mock.patch("apps.tasks.similarity.stored_neighbours_of_task", return_value=[(done.pk, 0.9)]):
+            with answer(f"- {done.slug}: watch the encoding\n- Reuse the parser"):
+                body = get(client, f"/projects/EDBO/{task.number}/ai/prep/")
+        assert "watch the encoding" in body and "Reuse the parser" in body
+
+
+@pytest.mark.usefixtures("ai_on")
+class TestInbox:
+    def test_urgent_keeps_real_ids(self, client, setup):
+        workspace, owner, other, edbo, _ = setup
+        hot = NotificationFactory(recipient=owner, workspace=workspace, actor=other, preview="Prod is down, help")
+        NotificationFactory(recipient=owner, workspace=workspace, actor=other, preview="When you have time")
+        reply = {"urgent": [{"id": hot.pk, "why": "prod is down"}, {"id": 999999, "why": "x"}]}
+        with answer(json.dumps(reply)):
+            body = get(client, "/ai/inbox/urgent/")
+        assert "prod is down" in body and f"/inbox/{hot.pk}/open/" in body
+
+    def test_questions_skip_mentions_and_own(self, client, setup):
+        workspace, owner, other, edbo, _ = setup
+        task = TaskFactory(project=edbo)
+        asked = CommentFactory(task=task, author=other, body="Who handles the EDBO token?")
+        CommentFactory(task=task, author=owner, body="My own question?")
+        tagged = CommentFactory(task=task, author=other, body="Can you look?")
+        NotificationFactory(
+            recipient=owner,
+            workspace=workspace,
+            kind=Notification.Kind.MENTION,
+            comment=tagged,
+        )
+        candidates = insights.question_candidates(
+            Comment.objects.all(),
+            user=owner,
+        )
+        assert [c.pk for c in candidates] == [
+            asked.pk,
+        ]
+        reply = {"questions": [{"id": asked.pk, "why": "you own EDBO tokens"}]}
+        with answer(json.dumps(reply)):
+            body = get(client, "/ai/inbox/questions/")
+        assert "you own EDBO tokens" in body
+
+    def test_decisions(self, client, setup):
+        _, owner, other, edbo, _ = setup
+        task = TaskFactory(project=edbo, assignee=owner, description="Import by CSV")
+        for text in ("CSV or API?", "Let's use the API", "Agreed, API"):
+            CommentFactory(task=task, author=other, body=text)
+        reply = {"tasks": [{"key": task.slug, "decisions": ["Import goes through the API, not CSV"]}]}
+        with answer(json.dumps(reply)):
+            body = get(client, "/ai/inbox/decisions/")
+        assert "Import goes through the API, not CSV" in body
