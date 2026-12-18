@@ -511,9 +511,12 @@ class TestBurndown:
         self._replayable(backend, milestone, closed=12, open_tasks=20)
         steady = services.burndown(milestone, today=today)
 
-        for index in range(10):
+        # Slower than the close rate (12 over 24 days): ten in ten days filled
+        # it faster than it closed, so for some milestone ids (the replay's
+        # seed) the median never arrived and the test failed on the full suite.
+        for index in range(5):
             late = TaskFactory(project=backend, milestone=milestone, status=Task.STATUS_TODO)
-            milestone_event(late, milestone, timezone.now() - datetime.timedelta(days=index + 1))
+            milestone_event(late, milestone, timezone.now() - datetime.timedelta(days=index * 4 + 2))
 
         grown = services.burndown(milestone, today=today)
 
