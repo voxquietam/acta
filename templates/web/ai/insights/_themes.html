@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n web_extras %}
 {% comment %}
 Dashboard "themes of the period" (ADR 0047): the model named the groups;
 counts and shares are counted from the task keys it returned.
@@ -15,7 +15,7 @@ counts and shares are counted from the task keys it returned.
         <span class="font-mono text-[11px] text-placeholder-foreground">{{ theme.count }} · {{ theme.share }}%</span>
       </div>
       <div class="mt-0.5 h-1 rounded-full bg-muted overflow-hidden"><div class="h-full bg-brand-600" style="width: {{ theme.share }}%"></div></div>
-      {% if theme.note %}<div class="text-xs text-placeholder-foreground mt-0.5">{{ theme.note }}</div>{% endif %}
+      {% if theme.note %}<div class="text-xs text-placeholder-foreground mt-0.5"><span class="acta-ai-inline">{{ theme.note|ai_inline }}</span></div>{% endif %}
     </li>
     {% endfor %}
   </ul>

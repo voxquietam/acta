@@ -1724,6 +1724,50 @@ html.dark .acta-mention {
   background: rgb(var(--border-strong));
 }
 
+/* Formatted AI answers (ADR 0047, apps/ai/render.py): short lines, small
+   bulleted lists, bold labels and inline code, in the theme's colours. */
+.acta-ai-text {
+  color: rgb(var(--muted-foreground));
+  line-height: 1.45;
+}
+.acta-ai-text > * + * {
+  margin-top: 0.375rem;
+}
+.acta-ai-text ul,
+.acta-ai-text ol {
+  padding-left: 1.1rem;
+}
+.acta-ai-text ul {
+  list-style: disc;
+}
+.acta-ai-text ol {
+  list-style: decimal;
+}
+.acta-ai-text li + li {
+  margin-top: 0.25rem;
+}
+.acta-ai-text li::marker {
+  color: rgb(var(--placeholder-foreground));
+}
+.acta-ai-text strong {
+  color: rgb(var(--foreground));
+  font-weight: 600;
+}
+.acta-ai-text code,
+.acta-ai-inline code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+  background: rgb(var(--muted));
+  color: rgb(var(--foreground));
+  padding: 0.05rem 0.3rem;
+  border-radius: 0.25rem;
+  overflow-wrap: anywhere;
+}
+.acta-ai-inline strong {
+  color: rgb(var(--foreground));
+  font-weight: 600;
+}
+
 /* ``@``-picker dropdown (vanilla, no tippy) — Users + Issues sections. */
 .acta-mention-popup {
   position: fixed;

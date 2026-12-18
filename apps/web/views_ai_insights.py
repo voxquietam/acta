@@ -219,11 +219,10 @@ def task_prep_fragment(request, slug_prefix, number):
         return insights.prepare_prep(task, past, user=request.user)
 
     def ready(text):
-        """Render the brief's lines."""
-        lines = [line.strip(" •-*") for line in (text or "").splitlines() if line.strip(" •-*")]
-        if not lines:
+        """Render the brief as formatted text."""
+        if not (text or "").strip():
             return _empty()
-        return render(request, "web/ai/insights/_prep.html", {"lines": lines})
+        return render(request, "web/ai/insights/_prep.html", {"text": text})
 
     return _answer(
         request,

@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n web_extras %}
 {% load lucide %}
 {% comment %}
 The create dialog's AI row (ADR 0047), under the embedding hint: where
@@ -36,7 +36,7 @@ embedding chips above, so one writer stays one writer.
   {% endif %}
   {% for slug, reason in why %}
   <p class="text-[11px] text-placeholder-foreground leading-snug {% if forloop.first and suggested_project or forloop.first and suggested_priority or forloop.first and suggested_labels %}pt-1 border-t border-border{% endif %}">
-    <span class="font-mono text-subtle-foreground">{{ slug }}</span> · {{ reason }}
+    <span class="font-mono text-subtle-foreground">{{ slug }}</span> · <span class="acta-ai-inline">{{ reason|ai_inline }}</span>
   </p>
   {% endfor %}
 </div>

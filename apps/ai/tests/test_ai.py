@@ -293,7 +293,7 @@ class TestTaskTldr:
         client.force_login(user)
         with answer("<think>hm</think>Almost done <b>now</b>."):
             body = client.get(f"/projects/{project.slug_prefix}/{task.number}/ai/tldr/").content.decode()
-        assert "Almost done &lt;b&gt;now&lt;/b&gt;." in body
+        assert "Almost done now." in body and "<b>" not in body
         assert "hm" not in body
 
     @ON
@@ -434,6 +434,7 @@ class TestDiscussion:
             body = client.get(f"/projects/{project.slug_prefix}/{task.number}/ai/discussion/").content.decode()
         assert "<li>Decided: ship on Friday.</li>" in body
         assert "<li>Open: who reviews?</li>" in body
+        assert "acta-ai-text" in body
 
 
 @pytest.mark.django_db

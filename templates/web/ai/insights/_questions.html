@@ -11,7 +11,7 @@
         <span class="text-placeholder-foreground text-xs shrink-0">{{ row.comment.author.display_name }}:</span>
         <span class="text-muted-foreground truncate">{{ row.comment.body|truncatechars:140 }}</span>
       </div>
-      {% if row.why %}<div class="text-xs text-placeholder-foreground">{{ row.why }}</div>{% endif %}
+      {% if row.why %}<div class="text-xs text-placeholder-foreground"><span class="acta-ai-inline">{{ row.why|ai_inline }}</span></div>{% endif %}
     </li>
     {% endfor %}
   </ul>

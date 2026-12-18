@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n web_extras %}
 {% comment %}
 Task "how was this done before" (ADR 0047): a brief from similar finished
 tasks and their comments.
@@ -6,7 +6,5 @@ tasks and their comments.
 <div class="rounded-lg border border-border bg-subtle px-3 py-2 mb-3">
   {% trans "From similar finished tasks" as title %}{% trans "AI read the closest finished tasks and their comments. It can be wrong." as hint %}
   {% include "web/ai/insights/_card_head.html" %}
-  <ul class="mt-1 space-y-0.5 text-sm text-muted-foreground leading-snug">
-    {% for line in lines %}<li>{{ line }}</li>{% endfor %}
-  </ul>
+  <div class="acta-ai-text text-sm mt-1">{% ai_text text %}</div>
 </div>

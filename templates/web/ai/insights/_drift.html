@@ -1,4 +1,4 @@
-{% load i18n %}
+{% load i18n web_extras %}
 {% comment %}
 Dashboard "plan vs reality" (ADR 0047): each open milestone's goal read
 against the tasks and commits attached to it.
@@ -16,7 +16,7 @@ against the tasks and commits attached to it.
           {% if row.verdict == 'drifting' %}{% trans "drifting from the goal" %}{% elif row.verdict == 'on_goal' %}{% trans "on goal" %}{% else %}{% trans "hard to tell" %}{% endif %}
         </span>
       </div>
-      {% if row.note %}<div class="text-xs text-placeholder-foreground mt-0.5">{{ row.note }}</div>{% endif %}
+      {% if row.note %}<div class="text-xs text-placeholder-foreground mt-0.5"><span class="acta-ai-inline">{{ row.note|ai_inline }}</span></div>{% endif %}
     </li>
     {% endfor %}
   </ul>

@@ -11,7 +11,7 @@
         <span class="text-muted-foreground truncate">{{ row.task.title }}</span>
       </div>
       <ul class="text-xs text-subtle-foreground space-y-0.5 pl-3">
-        {% for d in row.decisions %}<li>· {{ d }}</li>{% endfor %}
+        {% for d in row.decisions %}<li>· <span class="acta-ai-inline">{{ d|ai_inline }}</span></li>{% endfor %}
       </ul>
     </li>
     {% endfor %}

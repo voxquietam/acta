@@ -980,6 +980,59 @@ def ai_on(workspace) -> bool:
     return switch.enabled_for(workspace)
 
 
+@register.simple_tag(takes_context=True)
+def ai_text(context, text):
+    """Render a model answer as formatted text, linking the tasks it names.
+
+    Task keys become links only for tasks that exist and the reader may
+    open; everything else in the answer is sanitised Markdown (lists, bold,
+    code). One query for the whole answer.
+
+    Args:
+        context: Template context, for ``request.user``.
+        text: The model's answer.
+
+    Returns:
+        Safe HTML.
+    """
+    from apps.ai import render
+    from apps.web.views_common import _user_task_qs
+
+    keys = render.keys_in(text)
+    urls = {}
+    request = context.get("request")
+    user = getattr(request, "user", None)
+    if keys and user is not None and user.is_authenticated:
+        pairs = [key.rsplit("-", 1) for key in keys]
+        found = (
+            _user_task_qs(user)
+            .select_related("project__workspace")
+            .prefetch_related(None)
+            .filter(
+                project__slug_prefix__in={prefix for prefix, _n in pairs},
+                number__in={int(number) for _p, number in pairs},
+            )
+        )
+        for task in found:
+            urls.setdefault(task.slug, task_url(task))
+    return render.render(text, link=urls.get)
+
+
+@register.filter
+def ai_inline(text):
+    """Render one short model-written line: bold, italic and code only.
+
+    Args:
+        text: A line from a model answer, such as an insight card's note.
+
+    Returns:
+        Safe HTML without block elements or links.
+    """
+    from apps.ai import render
+
+    return render.render(text, inline=True)
+
+
 @register.filter
 def ai_wants(user, key: str) -> bool:
     """Return whether ``user`` kept the AI feature ``key`` on in their settings.

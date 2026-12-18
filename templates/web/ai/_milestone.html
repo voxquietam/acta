@@ -1,5 +1,5 @@
 {% load i18n %}
-{% load lucide %}
+{% load lucide web_extras %}
 {% comment %}
 Milestone summary (ADR 0047). The badge comes from the forecast's own
 arithmetic (apps.ai.features.milestone_risk); the model only writes the
@@ -23,11 +23,11 @@ two sentences and, when the badge is not green, what slows it down.
     </span>
     {% endif %}
   </div>
-  <p class="text-sm text-muted-foreground leading-snug mt-1.5">{{ tldr }}</p>
+  <div class="acta-ai-text text-sm mt-1.5">{% ai_text tldr %}</div>
   {% if slowdown %}
   <p class="text-sm text-muted-foreground leading-snug mt-1.5">
     <span class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "What slows it" %}</span>
-    {{ slowdown }}
+    <span class="acta-ai-inline">{{ slowdown|ai_inline }}</span>
   </p>
   {% endif %}
 </section>

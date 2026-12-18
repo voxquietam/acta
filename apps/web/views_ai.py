@@ -257,7 +257,7 @@ def task_discussion_fragment(request, slug_prefix, number):
         ready=lambda text: render(
             request,
             "web/ai/_discussion.html",
-            {"lines": [line.strip(" •-*") for line in text.splitlines() if line.strip(" •-*")]},
+            {"text": text},
         ),
         label=_("Reading the discussion…"),
     )
