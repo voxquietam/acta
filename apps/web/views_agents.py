@@ -16,7 +16,7 @@ from django.utils.translation import gettext as _
 from django.views.decorators.http import require_POST
 
 from apps.activity.models import ActivityLog
-from apps.agents.models import AgentDecision, AgentSession
+from apps.agents.models import AgentDecision, AgentProposal, AgentSession
 from apps.agents.services import code_entries_for, sessions_for_workspace
 from apps.agents.undo import build_plan, can_revert, revert_session
 from apps.tasks.models import Task
@@ -221,11 +221,17 @@ def task_agent_work_fragment(request, slug_prefix, number):
             status=AgentDecision.STATUS_OPEN,
         ).select_related("task__project__workspace", "asked_by", "addressed_to", "session"),
     )
+    proposals = list(
+        AgentProposal.objects.filter(task=task, status=AgentProposal.STATUS_OPEN).select_related(
+            "proposed_by",
+            "addressed_to",
+        ),
+    )
     spec_lists = [
         (_("Plan"), task.plan or []),
         (_("Done when"), task.done_criteria or []),
     ]
-    if not sessions and not code_links and not questions and not task.plan and not task.done_criteria:
+    if not any([sessions, code_links, questions, proposals, task.plan, task.done_criteria]):
         return HttpResponse("")
     return render(
         request,
@@ -236,5 +242,6 @@ def task_agent_work_fragment(request, slug_prefix, number):
             "code_links": code_links,
             "questions": questions,
             "spec_lists": spec_lists,
+            "proposals": proposals,
         },
     )

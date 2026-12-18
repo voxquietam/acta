@@ -364,3 +364,126 @@ class AgentDecision(models.Model):
     def __str__(self) -> str:
         """Return ``#<id> <first 60 characters of the question>``."""
         return f"#{self.pk} {self.question[:60]}"
+
+
+class AgentProposal(models.Model):
+    """A batch of task changes an agent proposes and a person approves.
+
+    Proposal mode (ADR 0046): instead of re-planning fifty tasks at once,
+    an agent files the changes as one proposal with a diff. The person
+    reviews it in their own AI client (or in its MCP Apps card) and
+    applies all of it, part of it, or none. Nothing touches the tasks
+    until then.
+    """
+
+    STATUS_OPEN = "open"
+    STATUS_APPLIED = "applied"
+    STATUS_PARTIAL = "partial"
+    STATUS_REJECTED = "rejected"
+    STATUS_WITHDRAWN = "withdrawn"
+    STATUS_CHOICES = [
+        (STATUS_OPEN, _("Waiting for review")),
+        (STATUS_APPLIED, _("Applied")),
+        (STATUS_PARTIAL, _("Partly applied")),
+        (STATUS_REJECTED, _("Rejected")),
+        (STATUS_WITHDRAWN, _("Withdrawn")),
+    ]
+
+    workspace = models.ForeignKey(
+        "workspaces.Workspace",
+        on_delete=models.CASCADE,
+        related_name="agent_proposals",
+        help_text="Workspace every task of the proposal belongs to",
+    )
+    session = models.ForeignKey(
+        AgentSession,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="proposals",
+        help_text="Agent session that proposed the changes",
+    )
+    task = models.ForeignKey(
+        "tasks.Task",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="agent_proposals",
+        help_text="Task the proposal is about as a whole, such as the epic being planned",
+    )
+    proposed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="agent_proposals_made",
+        help_text="Person whose agent proposed: the owner of the API token",
+    )
+    addressed_to = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="agent_proposals_received",
+        help_text="Person who should review it; the proposer when the agent named nobody",
+    )
+    title = models.CharField(
+        max_length=200,
+        help_text="What the proposal does, in a line",
+    )
+    summary = models.TextField(
+        blank=True,
+        help_text="Why the agent proposes it, in Markdown",
+    )
+    items = models.JSONField(
+        default=list,
+        help_text="The changes: a list of {op, slug, args, before, status, result, error}",
+    )
+    status = models.CharField(
+        max_length=12,
+        choices=STATUS_CHOICES,
+        default=STATUS_OPEN,
+        db_index=True,
+        help_text="open until applied, rejected or withdrawn",
+    )
+    decided_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="agent_proposals_decided",
+        help_text="Person who applied, rejected or withdrew it",
+    )
+    decided_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When it was applied, rejected or withdrawn",
+    )
+    note = models.TextField(
+        blank=True,
+        help_text="What the reviewer said when deciding",
+    )
+    created_at = models.DateTimeField(
+        auto_now_add=True,
+        db_index=True,
+        help_text="When the agent proposed it",
+    )
+
+    class Meta:
+        verbose_name = _("Agent proposal")
+        verbose_name_plural = _("Agent proposals")
+        ordering = [
+            "-created_at",
+            "-id",
+        ]
+        indexes = [
+            models.Index(
+                fields=[
+                    "addressed_to",
+                    "status",
+                    "-created_at",
+                ],
+            ),
+        ]
+
+    def __str__(self) -> str:
+        """Return ``#<id> <title>``."""
+        return f"#{self.pk} {self.title}"

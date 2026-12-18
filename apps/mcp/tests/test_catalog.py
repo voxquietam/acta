@@ -53,10 +53,14 @@ def setup(db):
 
 class TestCatalogue:
     def test_the_catalogue_stays_small(self):
-        """The reason for the rewrite: every listed byte is paid in every chat."""
+        """The reason for the rewrite: every listed byte is paid in every chat.
+
+        Phase 3 added ``acta_proposal`` and the MCP Apps links; the budget
+        grew by what they cost and no more (ADR 0046).
+        """
         size = sum(len(json.dumps(tool.model_dump(exclude_none=True, by_alias=True))) for tool in TOOLS)
         assert len(TOOLS) <= 15
-        assert size < 16000
+        assert size < 17500
 
     def test_every_tool_says_whether_it_writes(self):
         for tool in TOOLS:

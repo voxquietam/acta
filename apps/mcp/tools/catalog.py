@@ -31,6 +31,7 @@ import re
 from typing import Any, Callable
 
 from django.db import transaction
+from django.db.models import Q
 
 from mcp.types import Tool, ToolAnnotations
 
@@ -157,9 +158,13 @@ def context(user: User, arguments: dict[str, Any]) -> Any:
 
     Returns:
         ``{you, server_version, workspaces: [...]}``, plus
-        ``questions_for_you`` when agents are waiting on the caller.
+        ``questions_for_you`` and ``proposals_for_you`` when agents are
+        waiting on the caller, and ``milestone_warnings`` when a forecast
+        has slipped past a milestone's date.
     """
+    from apps.agents.proposals import open_proposals_for, serialize_proposal
     from apps.agents.services import open_questions_for, serialize_decision
+    from apps.milestones.services import milestone_warnings
     from apps.projects.models import Project
 
     args = arguments or {}
@@ -225,6 +230,14 @@ def context(user: User, arguments: dict[str, Any]) -> Any:
     questions = [serialize_decision(decision) for decision in open_questions_for(user)[:10]]
     if questions:
         payload["questions_for_you"] = questions
+    reviews = [serialize_proposal(row, detail=False) for row in open_proposals_for(user)[:10]]
+    if reviews:
+        payload["proposals_for_you"] = reviews
+    # The early warning: a milestone whose forecast slipped past its date
+    # surfaces here, at the start of the next chat, instead of as a push.
+    warnings = milestone_warnings([row.id for row in workspaces])
+    if warnings:
+        payload["milestone_warnings"] = warnings
     return payload
 
 
@@ -951,6 +964,92 @@ def agent_session(user: User, arguments: dict[str, Any]) -> Any:
     return services.serialize_session(session, detail=action == "check")
 
 
+_PROPOSAL_ACTIONS = {
+    "create": {"title", "items", "summary", "to", "task"},
+    "list": {"status", "workspace"},
+    "get": {"id"},
+    "apply": {"id", "items", "force", "note"},
+    "reject": {"id", "note"},
+    "withdraw": {"id", "note"},
+}
+
+
+def proposal(user: User, arguments: dict[str, Any]) -> Any:
+    """Propose a batch of task changes, or review, apply or reject one.
+
+    See :mod:`apps.agents.proposals` and docs/decisions/0046-mcp-phase-3.md.
+
+    Args:
+        user: The authenticated caller.
+        arguments: ``action`` plus the fields that action takes.
+
+    Returns:
+        The proposal with its diff, a list of proposals, or the apply result.
+    """
+    from apps.agents import proposals as service
+    from apps.agents import services
+    from apps.agents.models import AgentProposal
+    from apps.mcp.tools._shared import resolve_user_reference
+
+    args = dict(arguments or {})
+    action = _action(args, list(_PROPOSAL_ACTIONS), "acta_proposal")
+    _only(f"acta_proposal/{action}", args, _PROPOSAL_ACTIONS[action])
+    if action == "create":
+        scope = services.current_scope() or services.AgentScope(user=user, token=None)
+        created = service.create_proposal(
+            scope,
+            title=args.get("title") or "",
+            items=args.get("items"),
+            summary=args.get("summary") or "",
+            to=resolve_user_reference(user, args["to"]) if args.get("to") else None,
+            task=resolve_task(user, args["task"]) if args.get("task") else None,
+        )
+        return {
+            **service.serialize_proposal(created),
+            "note": "Nothing changed yet. Show the person this diff; apply only after they approve it "
+            "(acta_proposal action=apply id=..., items=[...] for part of it). If someone else reviews it, "
+            "they see it in their own AI client.",
+        }
+    workspaces = user_workspace_ids(user)
+    if action == "list":
+        rows = AgentProposal.objects.filter(workspace_id__in=workspaces).select_related(
+            "proposed_by",
+            "addressed_to",
+            "task__project",
+            "decided_by",
+        )
+        rows = rows.filter(Q(addressed_to=user) | Q(proposed_by=user))
+        if args.get("workspace"):
+            rows = rows.filter(workspace__slug=args["workspace"])
+        rows = rows.filter(status=args.get("status") or AgentProposal.STATUS_OPEN)
+        return [service.serialize_proposal(row, detail=False) for row in rows.order_by("-created_at")[:50]]
+    try:
+        found = AgentProposal.objects.select_related(
+            "proposed_by",
+            "addressed_to",
+            "task__project",
+            "decided_by",
+        ).get(pk=int(args.get("id")), workspace_id__in=workspaces)
+    except (AgentProposal.DoesNotExist, TypeError, ValueError):
+        raise ValueError(f"Proposal {args.get('id')!r} not found.")
+    if action == "get":
+        return service.serialize_proposal(found)
+    try:
+        if action == "apply":
+            result = service.apply_proposal(
+                found,
+                user=user,
+                indexes=args.get("items"),
+                force=bool(args.get("force")),
+                note=args.get("note") or "",
+            )
+            return {**result, "proposal": service.serialize_proposal(found, detail=False)}
+        service.reject_proposal(found, user=user, note=args.get("note") or "", withdraw=action == "withdraw")
+    except PermissionError as exc:
+        raise ValueError(str(exc)) from exc
+    return service.serialize_proposal(found, detail=False)
+
+
 # ------------------------------------------------------------------- schemas
 
 _STR = {"type": "string"}
@@ -997,8 +1096,8 @@ TOOLS: list[Tool] = [
         description=(
             "The caller, server version and every workspace with its projects (prefix, name, one-line about, "
             "lead). Pass workspace for its members (is_you marks the caller), labels, label groups and open "
-            "milestones. Call first in a session, and to pick a project for new work. questions_for_you lists "
-            "agents' questions waiting on the caller: show them to the person."
+            "milestones. Call first in a session, and to pick a project for new work. questions_for_you, "
+            "proposals_for_you and milestone_warnings are waiting on the caller: show them to the person."
         ),
         inputSchema=_obj({"workspace": _STR, "include_archived": _BOOL}),
         annotations=_READ,
@@ -1263,15 +1362,11 @@ TOOLS: list[Tool] = [
         name="acta_session",
         title="Your work log",
         description=(
-            "Your work log in Acta, shown to people on the task and the Agents page. Your changes are already "
-            "grouped into a session they can review and undo; this says what the work is. start: task, title, "
-            "plan (list of steps), when you begin work on a task. log: text, kind (step|note|pr|commit|test|"
-            "result|error), url, ok (passed?), plan (whole checklist again, steps as {text, done}). finish: "
-            "status (done|failed|cancelled), summary (what changed, what to check). ask: question, options, to "
-            "(username), task: when someone not in this chat must decide; they answer through their own AI "
-            "client. Go on with other work or end the turn. check: your log, plan, questions and answers "
-            "(session: another of yours). answer: decision, answer: record the person's answer to a question "
-            "from questions_for_you. withdraw: decision: nobody needs to answer it any more."
+            "Your work log, shown on the task; your changes are already grouped into an undoable session. "
+            "start: task, title, plan (steps). log: text, kind, url, ok, plan (whole list, {text, done}). "
+            "finish: status, summary. ask: question, options, to, task, when someone not in this chat must "
+            "decide; carry on and read the answer with check. check: log, plan, answers (session: another of "
+            "yours). answer: decision, answer, for questions_for_you. withdraw: decision."
         ),
         inputSchema=_obj(
             {
@@ -1296,7 +1391,36 @@ TOOLS: list[Tool] = [
         ),
         annotations=_WRITE,
     ),
+    Tool(
+        name="acta_proposal",
+        title="Propose changes for a person to approve",
+        description=(
+            "For changes across many tasks or that are the person's call (re-planning, triage, scope cuts, an "
+            "epic from a spec): propose, do not apply. create: title, summary, items (acta_task_save argument "
+            "objects; '$0' in parent/epic/link = the task item 0 creates), to, task; returns the diff. list "
+            "(status), get: id. apply: id, items (numbers, default all; the rest is rejected), force, note: only "
+            "after the person approved. reject / withdraw: id, note."
+        ),
+        inputSchema=_obj(
+            {
+                "action": {"type": "string", "enum": list(_PROPOSAL_ACTIONS)},
+                "id": _INT,
+                "title": _STR,
+                "summary": _STR,
+                "items": {"type": "array", "items": {"type": ["object", "integer"]}},
+                "to": _STR,
+                "task": _STR,
+                "status": {"type": "string", "enum": ["open", "applied", "partial", "rejected", "withdrawn"]},
+                "workspace": _STR,
+                "force": _BOOL,
+                "note": _STR,
+            },
+            ["action"],
+        ),
+        annotations=_WRITE,
+    ),
 ]
+
 
 CALLABLES: dict[str, Callable[[User, dict[str, Any]], Any]] = {
     "acta_context": context,
@@ -1312,4 +1436,5 @@ CALLABLES: dict[str, Callable[[User, dict[str, Any]], Any]] = {
     "acta_project": project,
     "acta_label": label,
     "acta_session": agent_session,
+    "acta_proposal": proposal,
 }

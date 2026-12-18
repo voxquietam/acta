@@ -25,6 +25,17 @@ through their AI client. Kept apart from the comments so people's discussion and
   </div>
   {% endif %}
   {% endfor %}
+  {% for proposal in proposals %}
+  <div class="text-xs">
+    <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "Proposed changes" %}</div>
+    <div class="mt-1 flex items-center gap-1.5 min-w-0 text-muted-foreground">
+      {% lucide "list-checks" "w-3.5 h-3.5 shrink-0" %}
+      <span class="truncate">{{ proposal.title }}</span>
+      <span class="ml-auto shrink-0 text-[10px] text-placeholder-foreground">{{ proposal.items|length }}</span>
+    </div>
+    <div class="mt-1 text-subtle-foreground">{% blocktrans with who=proposal.addressed_to.display_name|default:proposal.addressed_to.username %}Waiting for {{ who }} to review it in their AI client{% endblocktrans %}</div>
+  </div>
+  {% endfor %}
   {% for decision in questions %}
   {% include "web/agents/_decision_card.html" %}
   {% endfor %}

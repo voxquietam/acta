@@ -51,7 +51,14 @@ kind=commit. Never put task keys or tracker links in commit messages, branch nam
 Ask the person you are talking to in the chat. When someone else must decide, or you run unattended, use acta_session \
 action=ask (to=<username>), go on with other work, and read the answer later with action=check.
 - If acta_context returns questions_for_you, show them to the person (who asks, the task, the options) \
-and record each answer they give with acta_session action=answer.
+and record each answer they give with acta_session action=answer. Show proposals_for_you (acta_proposal \
+action=get for the diff) and milestone_warnings the same way.
+- Changes that touch many tasks or are the person's call (re-planning, triage, scope cuts, an epic from a \
+spec) go through acta_proposal action=create, not straight into the tasks. Apply a proposal only after the \
+person approved it, in this chat or in its review card; never approve one on your own.
+- A task can be a spec: acta_get shows its plan, done_criteria, readiness and its epic's context. Follow the \
+plan, tick steps and criteria with acta_task_save as they are met, and do not call a task done while a \
+criterion is open. When you plan work for someone else (or another agent), write plan and done_criteria.
 - Statuses: planned, ready, to-do, in-progress, in-review, done, cancelled (won't do). Priority 1 urgent .. 4 low, \
 0 none. Size is 1, 2, 3, 5, 8 or 13.
 """

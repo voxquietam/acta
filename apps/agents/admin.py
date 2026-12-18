@@ -2,7 +2,7 @@ from django.contrib import admin
 
 from unfold.admin import ModelAdmin, TabularInline
 
-from .models import AgentDecision, AgentSession, AgentSessionEntry
+from .models import AgentDecision, AgentProposal, AgentSession, AgentSessionEntry
 
 
 class AgentSessionEntryInline(TabularInline):
@@ -78,4 +78,31 @@ class AgentDecisionAdmin(ModelAdmin):
         "asked_by",
         "addressed_to",
         "answered_by",
+    ]
+
+
+@admin.register(AgentProposal)
+class AgentProposalAdmin(ModelAdmin):
+    list_display = [
+        "created_at",
+        "proposed_by",
+        "addressed_to",
+        "status",
+        "title",
+    ]
+    list_filter = [
+        "status",
+        "workspace",
+    ]
+    search_fields = [
+        "title",
+        "summary",
+    ]
+    raw_id_fields = [
+        "workspace",
+        "session",
+        "task",
+        "proposed_by",
+        "addressed_to",
+        "decided_by",
     ]
