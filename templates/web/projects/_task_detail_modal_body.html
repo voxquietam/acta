@@ -42,6 +42,8 @@ listens for ``refresh`` on ``#task-meta-compact``, the timeline on
     {% include "web/projects/_title_cell.html" %}
   </div>
 
+  {% include "web/ai/_task_tldr_shell.html" %}
+
   {# Description — full width #}
   <div id="description"
        data-description-for-task="{{ task.id }}"
@@ -79,6 +81,7 @@ listens for ``refresh`` on ``#task-meta-compact``, the timeline on
   {# Unified comments + activity timeline #}
   <div id="task-timeline">
     <div class="text-xs uppercase tracking-wider text-placeholder-foreground mb-2">{% trans "Activity" %}</div>
+    {% include "web/ai/_discussion_shell.html" %}
     <div id="task-timeline-wrap"
          data-timeline-for-task="{{ task.id }}"
          hx-get="{% url 'web:task_timeline_fragment' slug_prefix=task.project.slug_prefix number=task.number %}"

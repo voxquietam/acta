@@ -1,0 +1,14 @@
+{% load i18n %}
+{% load lucide %}
+{% comment %}
+Shown in place of the AI search banner when the model is off, down, or
+could not make filters out of the request: the person asked for
+something, so they get the plain text search instead of silence.
+{% endcomment %}
+<div class="flex items-center gap-2 rounded-lg border border-border bg-subtle px-3 py-1.5 text-xs text-placeholder-foreground">
+  {% lucide "sparkles" "w-3 h-3 shrink-0" %}
+  <span class="min-w-0 truncate">{% trans "AI could not turn this into filters right now." %}</span>
+  {% if query %}
+  <a href="{{ text_url }}" class="text-brand-500 hover:underline shrink-0">{% blocktrans %}Search the text “{{ query }}”{% endblocktrans %}</a>
+  {% endif %}
+</div>

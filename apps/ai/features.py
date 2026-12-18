@@ -1,0 +1,674 @@
+"""What each AI extra asks the model, and how its answer is checked.
+
+Every feature is split the same way. A ``prepare_*`` function reads the
+database in the request — cheap, a few queries — and turns what it found
+into plain text. It returns a :class:`Prepared`: the cache key for that
+exact prompt and a job that only talks to the model. The job runs on the
+background pool (:mod:`apps.ai.runner`) and never sees the ORM.
+
+The prompts share three rules: use only the data given, never invent a
+task, a person or a date, and answer in the reader's language. Whatever
+the model returns is treated as untrusted text: free text is rendered
+escaped, and structured answers (filters, suggestions) are checked
+against what actually exists before anything is shown.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+import datetime
+from typing import Any, Callable
+
+from django.contrib.auth import get_user_model
+from django.db.models import Count, Q
+from django.utils import timezone, translation
+
+from apps.ai import client, runner
+from apps.labels.models import Label
+from apps.projects.models import Project
+from apps.tasks.models import Task
+
+User = get_user_model()
+
+#: Below this much material a task gets no TL;DR: its title already is one.
+TLDR_MIN_DESCRIPTION = 280
+TLDR_MIN_COMMENTS = 3
+TLDR_MIN_SUBTASKS = 2
+
+#: A discussion this long is worth condensing.
+DISCUSSION_MIN_COMMENTS = 5
+
+#: Longest slice of any one text that travels to the model.
+DESCRIPTION_CHARS = 1500
+COMMENT_CHARS = 500
+
+#: Rows of each list a prompt carries, so a big epic stays a short prompt.
+MAX_ROWS = 25
+MAX_COMMENTS = 15
+
+#: Days without an update after which active work reads as stuck.
+STALE_DAYS = 7
+
+LANGUAGE_NAMES = {
+    "uk": "Ukrainian",
+    "ru": "Russian",
+    "en": "English",
+}
+
+SYSTEM = (
+    "You are the assistant inside Acta, a task tracker. Use only the data you are given. "
+    "Never invent tasks, people, dates or decisions. Be concrete and brief. "
+    "Write in {language}. Do not repeat the question, do not add a preamble."
+)
+
+
+@dataclass
+class Prepared:
+    """One prompt ready to run: where its answer lives and how to get it."""
+
+    key: str
+    job: Callable[[], Any]
+
+
+def language_name() -> str:
+    """Return the English name of the active UI language, for the prompt."""
+    code = (translation.get_language() or "en").split("-")[0]
+    return LANGUAGE_NAMES.get(code, "English")
+
+
+def _messages(user_prompt: str) -> list[dict]:
+    """Wrap a feature prompt with the shared system message.
+
+    Args:
+        user_prompt: The feature's own instructions and data.
+
+    Returns:
+        OpenAI-style messages.
+    """
+    return [
+        {"role": "system", "content": SYSTEM.format(language=language_name())},
+        {"role": "user", "content": user_prompt},
+    ]
+
+
+def _text_job(messages: list[dict], *, max_chars: int = 700) -> Callable[[], str]:
+    """Return a job that asks for free text and trims it.
+
+    Args:
+        messages: The prompt.
+        max_chars: Hard cap on what is kept, whatever the model wrote.
+
+    Returns:
+        A zero-argument callable for the runner.
+    """
+
+    def job() -> str:
+        """Call the model and return its cleaned, capped answer."""
+        return client.complete(messages)[:max_chars].strip()
+
+    return job
+
+
+def _clip(text: str, limit: int) -> str:
+    """Shorten ``text`` to ``limit`` characters on one line-ish block.
+
+    Args:
+        text: Any text.
+        limit: Maximum length.
+
+    Returns:
+        The text, cut with an ellipsis when it was longer.
+    """
+    text = (text or "").strip()
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _status(code: str) -> str:
+    """Return the English status label the prompts use."""
+    return {
+        Task.STATUS_PLANNED: "planned",
+        Task.STATUS_READY: "ready",
+        Task.STATUS_TODO: "to do",
+        Task.STATUS_IN_PROGRESS: "in progress",
+        Task.STATUS_IN_REVIEW: "in review",
+        Task.STATUS_DONE: "done",
+        Task.STATUS_CANCELLED: "cancelled",
+    }.get(code, code)
+
+
+def _person(user) -> str:
+    """Return a person's display name, or ``unassigned``."""
+    return user.display_name if user is not None else "unassigned"
+
+
+def _task_line(task, today: datetime.date) -> str:
+    """Describe one task in a single prompt line.
+
+    Args:
+        task: A task with ``assignee`` loaded.
+        today: Reference date for "stale".
+
+    Returns:
+        ``SLUG [status] title — assignee, due …, idle N days``.
+    """
+    bits = [_person(task.assignee)]
+    if task.due_date:
+        bits.append(f"due {task.due_date.isoformat()}")
+    if task.status in (Task.STATUS_IN_PROGRESS, Task.STATUS_IN_REVIEW) and task.updated_at:
+        idle = (today - timezone.localtime(task.updated_at).date()).days
+        if idle >= STALE_DAYS:
+            bits.append(f"no update for {idle} days")
+    return f"{task.slug} [{_status(task.status)}] {_clip(task.title, 140)} — {', '.join(bits)}"
+
+
+def _comment_lines(comments: list) -> list[str]:
+    """Render comments oldest first as ``date author: body`` lines.
+
+    Args:
+        comments: Comments with ``author`` loaded, oldest first.
+
+    Returns:
+        One line per comment.
+    """
+    return [
+        f"{timezone.localtime(c.created_at).date().isoformat()} {_person(c.author)}: "
+        f"{_clip(c.body.replace(chr(10), ' '), COMMENT_CHARS)}"
+        for c in comments
+    ]
+
+
+# ---------------------------------------------------------------- TL;DR
+
+
+TLDR_INSTRUCTIONS = (
+    "Write a TL;DR of this {what} in 2-3 short sentences: where it stands now, what blocks it "
+    "or is the risk (only if the data shows one), and what the next step is. Plain text, no "
+    "lists, no headings, no markdown, no task keys unless needed to name a blocker."
+)
+
+
+def task_worth_tldr(task, *, comment_count: int, subtask_count: int) -> bool:
+    """Return whether a task has enough material for a TL;DR to add anything.
+
+    Args:
+        task: The task.
+        comment_count: Its comments.
+        subtask_count: Its subtasks.
+
+    Returns:
+        True when a summary would say more than the title does.
+    """
+    return (
+        len(task.description or "") >= TLDR_MIN_DESCRIPTION
+        or comment_count >= TLDR_MIN_COMMENTS
+        or subtask_count >= TLDR_MIN_SUBTASKS
+    )
+
+
+def prepare_task_tldr(task) -> Prepared | None:
+    """Build the TL;DR prompt for a task or an epic.
+
+    Args:
+        task: The task (``project``, ``assignee`` loaded or loadable).
+
+    Returns:
+        The prepared prompt, or ``None`` when there is too little to say.
+    """
+    if task.kind == Task.KIND_EPIC:
+        return _prepare_epic_tldr(task)
+    today = timezone.localdate()
+    comments = list(task.comments.select_related("author").order_by("-created_at")[:MAX_COMMENTS])
+    comments.reverse()
+    comment_count = task.comments.count()
+    subtasks = list(task.subtasks.select_related("assignee", "project").order_by("number")[:MAX_ROWS])
+    if not task_worth_tldr(task, comment_count=comment_count, subtask_count=len(subtasks)):
+        return None
+    blockers = list(
+        task.blocked_by.exclude(status__in=[Task.STATUS_DONE, Task.STATUS_CANCELLED]).select_related(
+            "assignee",
+            "project",
+        )[:10],
+    )
+    lines = [
+        f"Today: {today.isoformat()}",
+        f"Task {task.slug}: {task.title}",
+        f"Project: {task.project.name}",
+        f"Status: {_status(task.status)}; priority: {task.get_priority_display()}; "
+        f"assignee: {_person(task.assignee)}; due: {task.due_date.isoformat() if task.due_date else 'none'}",
+    ]
+    if task.description:
+        lines += ["", "Description:", _clip(task.description, DESCRIPTION_CHARS)]
+    if subtasks:
+        lines += ["", "Subtasks:"] + [_task_line(t, today) for t in subtasks]
+    if blockers:
+        lines += ["", "Blocked by (still open):"] + [_task_line(t, today) for t in blockers]
+    if comments:
+        lines += ["", f"Comments ({comment_count} in total, latest shown):"] + _comment_lines(comments)
+    prompt = TLDR_INSTRUCTIONS.format(what="task") + "\n\n" + "\n".join(lines)
+    messages = _messages(prompt)
+    return Prepared(runner.key_for("tldr", messages), _text_job(messages, max_chars=600))
+
+
+def _prepare_epic_tldr(epic) -> Prepared | None:
+    """Build the TL;DR prompt for an epic from the work it collects.
+
+    Args:
+        epic: An epic task.
+
+    Returns:
+        The prepared prompt, or ``None`` for an epic with no work yet.
+    """
+    today = timezone.localdate()
+    children = list(
+        Task.objects.filter(epic=epic)
+        .exclude(status=Task.STATUS_CANCELLED)
+        .select_related("assignee", "project")
+        .order_by("status", "due_date", "number"),
+    )
+    if not children:
+        return None
+    done = [t for t in children if t.status == Task.STATUS_DONE]
+    open_work = [t for t in children if t.status != Task.STATUS_DONE]
+    recent_done = sorted(
+        (t for t in done if t.completed_at),
+        key=lambda t: t.completed_at,
+        reverse=True,
+    )[:8]
+    blocked_ids = set(
+        Task.objects.filter(pk__in=[t.pk for t in open_work])
+        .filter(blocked_by__isnull=False)
+        .exclude(blocked_by__status__in=[Task.STATUS_DONE, Task.STATUS_CANCELLED])
+        .values_list("pk", flat=True),
+    )
+    comments = list(epic.comments.select_related("author").order_by("-created_at")[:6])
+    comments.reverse()
+    lines = [
+        f"Today: {today.isoformat()}",
+        f"Epic {epic.slug}: {epic.title}",
+        f"Progress: {len(done)} of {len(children)} done",
+    ]
+    if epic.description:
+        lines += ["", "Goal / description:", _clip(epic.description, DESCRIPTION_CHARS)]
+    if open_work:
+        lines += ["", "Open work:"] + [
+            _task_line(t, today) + (" — BLOCKED" if t.pk in blocked_ids else "") for t in open_work[:MAX_ROWS]
+        ]
+        if len(open_work) > MAX_ROWS:
+            lines.append(f"… and {len(open_work) - MAX_ROWS} more open")
+    if recent_done:
+        lines += ["", "Recently finished:"] + [f"{t.slug} {_clip(t.title, 120)}" for t in recent_done]
+    if comments:
+        lines += ["", "Latest comments on the epic:"] + _comment_lines(comments)
+    prompt = TLDR_INSTRUCTIONS.format(what="epic") + "\n\n" + "\n".join(lines)
+    messages = _messages(prompt)
+    return Prepared(runner.key_for("tldr", messages), _text_job(messages, max_chars=600))
+
+
+# ---------------------------------------------------------------- milestone
+
+
+MILESTONE_INSTRUCTIONS = (
+    "Summarise this milestone for its owner. Answer with a JSON object only, no code fence: "
+    '{{"tldr": "2-3 short sentences: where it stands and what comes next", '
+    '"slowdown": "{slowdown_rule}"}}'
+)
+
+
+def milestone_risk(*, warning: dict | None, burndown: dict | None, risk_count: int, closed: bool) -> str:
+    """Return the badge level for a milestone, without any model.
+
+    The badge is arithmetic on the forecast the page already draws — the
+    early warning of ADR 0046 decides "at risk" — so it is shown, and
+    right, whether or not the model is up. The model only explains it.
+
+    Args:
+        warning: ``services.forecast_warning(milestone)``.
+        burndown: ``services.burndown(milestone)``, or ``None``.
+        risk_count: How many counted tasks are already late for the date.
+        closed: Whether the milestone is closed.
+
+    Returns:
+        ``""`` (nothing to say), ``ok``, ``watch`` or ``risk``.
+    """
+    if closed:
+        return ""
+    if warning:
+        return "risk"
+    reading = (burndown or {}).get("reading") or ""
+    if reading == "coin" or risk_count:
+        return "watch"
+    if reading == "likely":
+        return "ok"
+    return ""
+
+
+def prepare_milestone_tldr(milestone, *, burndown: dict | None, risk_rows: list, level: str) -> Prepared | None:
+    """Build the milestone summary prompt, with the "what slows it" ask.
+
+    Args:
+        milestone: The milestone.
+        burndown: ``services.burndown(milestone)``.
+        risk_rows: ``services.at_risk(milestone)`` rows.
+        level: From :func:`milestone_risk`.
+
+    Returns:
+        The prepared prompt, or ``None`` when no work is attached.
+    """
+    today = timezone.localdate()
+    counted = list(milestone.counted_tasks().select_related("assignee", "project").order_by("status", "due_date"))
+    if not counted:
+        return None
+    done = [t for t in counted if t.status == Task.STATUS_DONE]
+    open_work = [t for t in counted if t.status != Task.STATUS_DONE]
+    blocked = list(
+        Task.objects.filter(pk__in=[t.pk for t in open_work])
+        .filter(blocked_by__isnull=False)
+        .exclude(blocked_by__status__in=[Task.STATUS_DONE, Task.STATUS_CANCELLED])
+        .select_related("assignee", "project")
+        .distinct()[:10],
+    )
+    lines = [
+        f"Today: {today.isoformat()}",
+        f"Milestone: {milestone.name}; target date {milestone.target_date.isoformat()} "
+        f"({(milestone.target_date - today).days} days from today)",
+        f"Progress: {len(done)} of {len(counted)} done",
+    ]
+    fc = (burndown or {}).get("forecast") or {}
+    if fc.get("state") == "ready":
+        lines.append(
+            f"Forecast from recent pace: {fc.get('chance')}% chance to make the date; "
+            f"median finish {fc['p50'].isoformat() if fc.get('p50') else 'never at this pace'}; "
+            f"closing about {fc.get('per_day')} a day"
+            + (f", new work arriving about {fc['arrive_per_day']} a day" if fc.get("arrive_per_day") else ""),
+        )
+    if milestone.description:
+        lines += ["", "Goal:", _clip(milestone.description, 800)]
+    if risk_rows:
+        lines += ["", "Late for the date:"] + [
+            f"{task.slug} {_clip(task.title, 120)} — {why}" for task, _d, why in risk_rows[:10]
+        ]
+    if blocked:
+        lines += ["", "Blocked:"] + [_task_line(t, today) for t in blocked]
+    if open_work:
+        lines += ["", "Open work:"] + [_task_line(t, today) for t in open_work[:MAX_ROWS]]
+        if len(open_work) > MAX_ROWS:
+            lines.append(f"… and {len(open_work) - MAX_ROWS} more open")
+    slowdown_rule = (
+        "1-2 sentences naming what concretely slows it: blocked or idle tasks, late tasks, unassigned "
+        "work, scope growing faster than it closes"
+        if level in ("risk", "watch")
+        else "empty string"
+    )
+    prompt = MILESTONE_INSTRUCTIONS.format(slowdown_rule=slowdown_rule) + "\n\n" + "\n".join(lines)
+    messages = _messages(prompt)
+
+    def job() -> dict:
+        """Ask for the summary and keep only its two strings."""
+        answer = client.parse_json(client.complete(messages))
+        tldr = str(answer.get("tldr") or "").strip()[:600]
+        if not tldr:
+            raise client.AIUnavailable("milestone summary came back empty")
+        return {"tldr": tldr, "slowdown": str(answer.get("slowdown") or "").strip()[:400]}
+
+    return Prepared(runner.key_for("milestone", messages), job)
+
+
+# ---------------------------------------------------------------- discussion
+
+
+DISCUSSION_INSTRUCTIONS = (
+    "Condense this discussion. Answer in at most 5 short lines, each starting with one of these "
+    "words translated into the answer language: 'Decided:', 'Open:', 'Next:'. Use 'Open:' for "
+    "questions nobody answered. Skip a kind that does not occur. Name who owns a next step when "
+    "the comments say so. Plain text, no markdown."
+)
+
+
+def prepare_discussion(task) -> Prepared | None:
+    """Build the "what was decided" prompt for a task's comments.
+
+    Args:
+        task: The task.
+
+    Returns:
+        The prepared prompt, or ``None`` for a short discussion.
+    """
+    comments = list(task.comments.select_related("author").order_by("created_at"))
+    if len(comments) < DISCUSSION_MIN_COMMENTS:
+        return None
+    if len(comments) > 40:
+        comments = comments[:5] + comments[-35:]
+    lines = [
+        f"Task {task.slug}: {task.title} (status {_status(task.status)})",
+        "",
+        "Comments, oldest first:",
+    ] + _comment_lines(comments)
+    messages = _messages(DISCUSSION_INSTRUCTIONS + "\n\n" + "\n".join(lines))
+    return Prepared(runner.key_for("discussion", messages), _text_job(messages, max_chars=900))
+
+
+# ---------------------------------------------------------------- create dialog
+
+
+CREATE_INSTRUCTIONS = (
+    "Someone is filing a new task. Suggest where it belongs and explain the look-alikes. Answer "
+    "with a JSON object only, no code fence: "
+    '{"project": "PREFIX or null", "priority": 1-4 or null, "labels": ["label name", ...], '
+    '"why": {"SLUG": "one short clause on what the two have in common", ...}}. '
+    "Pick a project only from the list and only when another one fits clearly better than the "
+    "current one or the current one is empty; otherwise null. Priority: 1 urgent, 2 high, "
+    "3 medium, 4 low; null unless the text says how pressing it is. At most 3 labels, only from "
+    "the list. 'why' covers only the similar tasks listed, and says null for one that is not "
+    "really the same work."
+)
+
+
+def prepare_create_suggestions(*, title: str, description: str, project, matches: list) -> Prepared | None:
+    """Build the create-dialog prompt: project, priority, labels, "why similar".
+
+    Args:
+        title: Title being typed.
+        description: Description typed so far.
+        project: The project currently picked.
+        matches: Similar tasks (with ``project`` loaded), closest first.
+
+    Returns:
+        The prepared prompt, or ``None`` when the title is too short.
+    """
+    if len(title.strip()) < 8:
+        return None
+    workspace_id = project.workspace_id
+    projects = list(
+        Project.objects.filter(workspace_id=workspace_id, archived=False).order_by("slug_prefix")[:60],
+    )
+    labels = list(Label.objects.filter(workspace_id=workspace_id).order_by("name").values_list("name", flat=True)[:150])
+    lines = [
+        f"New task title: {_clip(title, 200)}",
+        f"Description: {_clip(description, 800) or '(none yet)'}",
+        f"Current project: {project.slug_prefix}",
+        "",
+        "Projects:",
+    ] + [f"{p.slug_prefix}: {p.name}" + (f" — {_clip(p.description, 160)}" if p.description else "") for p in projects]
+    if labels:
+        lines += ["", "Labels: " + ", ".join(labels)]
+    if matches:
+        lines += ["", "Similar existing tasks:"] + [
+            f"{t.slug} [{_status(t.status)}] {_clip(t.title, 160)} (project {t.project.slug_prefix})" for t in matches
+        ]
+    messages = _messages(CREATE_INSTRUCTIONS + "\n\n" + "\n".join(lines))
+    known_prefixes = {p.slug_prefix for p in projects}
+    known_labels = {name.lower(): name for name in labels}
+    known_slugs = {t.slug for t in matches}
+    current_prefix = project.slug_prefix
+
+    def job() -> dict:
+        """Ask the model and keep only answers that name real things."""
+        answer = client.parse_json(client.complete(messages))
+        prefix = str(answer.get("project") or "").strip().upper()
+        try:
+            priority = int(answer.get("priority") or 0)
+        except (TypeError, ValueError):
+            priority = 0
+        raw_labels = answer.get("labels") if isinstance(answer.get("labels"), list) else []
+        why = answer.get("why") if isinstance(answer.get("why"), dict) else {}
+        return {
+            "project": prefix if prefix in known_prefixes and prefix != current_prefix else "",
+            "priority": priority if 1 <= priority <= 4 else 0,
+            "labels": [
+                known_labels[str(n).strip().lower()] for n in raw_labels if str(n).strip().lower() in known_labels
+            ][:3],
+            "why": {
+                slug: _clip(str(reason), 140)
+                for slug, reason in why.items()
+                if slug in known_slugs and reason and str(reason).strip().lower() != "null"
+            },
+        }
+
+    return Prepared(runner.key_for("create", messages), job)
+
+
+# ---------------------------------------------------------------- search
+
+
+SEARCH_INSTRUCTIONS = (
+    "Turn the request into task-list filters. Answer with a JSON object only, no code fence, with "
+    "any of these keys (omit what the request does not ask for): "
+    '"projects": [PREFIX...], "assignees": [username, "me" or "unassigned"], "labels": [label name...], '
+    '"status": [planned|ready|to-do|in-progress|in-review|done|cancelled], "priority": [1-4], '
+    '"due": [overdue|soon|none], "date_field": created|updated|completed|due, '
+    '"date_after": "YYYY-MM-DD", "date_before": "YYYY-MM-DD", "text": "words to match in titles", '
+    '"explain": "one short sentence restating the filters". '
+    "'Stuck' or 'stalled' work means status in-progress or in-review with date_field updated and "
+    "date_before 7 days ago. 'Open' means every status except done and cancelled. Match people by "
+    "name, nickname or diminutive, in any language. Use 'text' only for subject words that no "
+    "other key covers, and leave it empty when a project or label already says it."
+)
+
+
+def prepare_search(query: str, *, workspace, user) -> Prepared | None:
+    """Build the "search in plain words" prompt for one workspace.
+
+    Args:
+        query: What the person typed.
+        workspace: The active workspace.
+        user: The person asking (for ``me``).
+
+    Returns:
+        The prepared prompt, or ``None`` for an empty query.
+    """
+    query = (query or "").strip()
+    if len(query) < 3:
+        return None
+    today = timezone.localdate()
+    projects = list(
+        Project.objects.filter(workspace=workspace, archived=False)
+        .order_by("slug_prefix")
+        .values_list("id", "slug_prefix", "name")[:80],
+    )
+    members = list(
+        User.objects.filter(workspace_memberships__workspace=workspace)
+        .annotate(n=Count("assigned_tasks", filter=Q(assigned_tasks__project__workspace=workspace)))
+        .order_by("-n")
+        .distinct()[:80],
+    )
+    labels = list(Label.objects.filter(workspace=workspace).order_by("name").values_list("id", "name")[:150])
+    lines = [
+        f"Today: {today.isoformat()} ({today.strftime('%A')})",
+        f"The person asking: {user.username} ({_person(user)})",
+        "",
+        "Projects (PREFIX: name): " + "; ".join(f"{prefix}: {name}" for _id, prefix, name in projects),
+        "People (username: name): " + "; ".join(f"{m.username}: {m.display_name}" for m in members),
+    ]
+    if labels:
+        lines.append("Labels: " + ", ".join(name for _id, name in labels))
+    lines += ["", f"Request: {_clip(query, 300)}"]
+    messages = _messages(SEARCH_INSTRUCTIONS + "\n\n" + "\n".join(lines))
+    by_prefix = {prefix.upper(): pk for pk, prefix, _name in projects}
+    by_username = {m.username.lower(): m.pk for m in members}
+    by_label = {name.lower(): pk for pk, name in labels}
+
+    def job() -> dict:
+        """Ask the model and translate its answer into checked query params."""
+        answer = client.parse_json(client.complete(messages, max_tokens=None))
+        return search_params(answer, by_prefix=by_prefix, by_username=by_username, by_label=by_label)
+
+    return Prepared(runner.key_for("search", [messages, workspace.pk, user.pk]), job)
+
+
+DATE_FIELDS = {
+    "created",
+    "updated",
+    "completed",
+    "due",
+}
+
+
+def search_params(answer: dict, *, by_prefix: dict, by_username: dict, by_label: dict) -> dict:
+    """Validate a model's filter answer into All Tasks query parameters.
+
+    Anything that does not name a real project, person, label or allowed
+    value is dropped, so a confused model can narrow the list wrongly but
+    never break the page or reach outside the workspace.
+
+    Args:
+        answer: The decoded JSON.
+        by_prefix: ``PREFIX -> project id`` of the workspace.
+        by_username: ``lowercase username -> user id`` of its members.
+        by_label: ``lowercase label name -> label id``.
+
+    Returns:
+        ``{"params": [(key, value), ...], "explain": str}``.
+    """
+
+    def as_list(value) -> list:
+        """Return ``value`` as a list of stripped strings."""
+        if value in (None, ""):
+            return []
+        values = value if isinstance(value, list) else [value]
+        return [str(v).strip() for v in values if str(v).strip()]
+
+    params: list[tuple[str, str]] = []
+    for prefix in as_list(answer.get("projects")):
+        if prefix.upper() in by_prefix:
+            params.append(("project", str(by_prefix[prefix.upper()])))
+    for name in as_list(answer.get("assignees")):
+        low = name.lower()
+        if low in ("me", "unassigned"):
+            params.append(("assignee", low))
+        elif low.lstrip("@") in by_username:
+            params.append(("assignee", str(by_username[low.lstrip("@")])))
+    for name in as_list(answer.get("labels")):
+        if name.lower() in by_label:
+            params.append(("label", str(by_label[name.lower()])))
+    statuses = [s for s in as_list(answer.get("status")) if s in Task.STATUS_VALUES]
+    for status in statuses:
+        params.append(("status", status))
+    if any(s in (Task.STATUS_PLANNED, Task.STATUS_READY) for s in statuses):
+        params.append(("show_backlog", "1"))
+    for value in as_list(answer.get("priority")):
+        if value.isdigit() and 1 <= int(value) <= 4:
+            params.append(("priority", value))
+    for value in as_list(answer.get("due")):
+        if value in ("overdue", "soon", "none"):
+            params.append(("due", value))
+    after = _iso_date(answer.get("date_after"))
+    before = _iso_date(answer.get("date_before"))
+    field = str(answer.get("date_field") or "").strip()
+    if (after or before) and field in DATE_FIELDS:
+        params.append(("date_field", field))
+        if after:
+            params.append(("date_after", after))
+        if before:
+            params.append(("date_before", before))
+    text = str(answer.get("text") or "").strip()
+    if text:
+        params.append(("q", text[:120]))
+    return {"params": params, "explain": _clip(str(answer.get("explain") or ""), 200)}
+
+
+def _iso_date(value) -> str:
+    """Return ``value`` if it is a valid ``YYYY-MM-DD`` date, else ``""``."""
+    try:
+        return datetime.date.fromisoformat(str(value or "").strip()).isoformat()
+    except ValueError:
+        return ""

@@ -61,3 +61,18 @@ box at all rather than an empty one.
   {% endif %}
 </div>
 {% endif %}
+
+{% comment %}
+The AI row (ADR 0047): where the task probably belongs, and why the
+look-alikes above look alike. Asked after a pause, so a title still being
+typed never reaches the model — a newer hint replaces this element first
+and HTMX drops a request whose element is gone. Absent whenever AI is off
+or down; the embedding hint above does not depend on it.
+{% endcomment %}
+{% if ai_on %}
+<div hx-get="{% url 'web:ai_create_suggestions' %}?{{ ai_query }}"
+     hx-trigger="load delay:1200ms"
+     hx-include="[name='title'],[name='project'],[name='description']"
+     hx-swap="outerHTML"
+     class="mt-1.5"></div>
+{% endif %}

@@ -32,6 +32,7 @@ below.
 | `ACTA_PUBLIC_BASE_URL=https://actaspace.com` | absolute links in invite emails + task links in Telegram |
 | `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BOT_USERNAME` / `TELEGRAM_WEBHOOK_SECRET` | the Telegram notification bot |
 | `ACTA_EMBEDDING_URL` / `ACTA_EMBEDDING_MODEL` / `ACTA_EMBEDDING_API` / `ACTA_EMBEDDING_API_KEY` *(optional)* | "this already exists" suggestions — an Ollama host or an OpenAI-compatible gateway (URL ending in `/v1`, key sent as `Bearer`) plus a **multilingual** model (default `bge-m3`). Empty = feature off. After setting it, run `manage.py backfill_embeddings`; see ADR 0034 |
+| `ACTA_AI_MODEL` / `ACTA_AI_URL` / `ACTA_AI_API_KEY` / `ACTA_AI_ENABLED` *(optional)* | AI extras in the web UI (TL;DR, discussion summary, create suggestions, search in plain words) through an OpenAI-compatible chat model. Empty model = off; `ACTA_AI_ENABLED=0` is the kill switch; URL and key default to the embedding gateway's. Per-workspace switch in Settings → General; see ADR 0047 |
 | `UVICORN_WORKERS` / `DB_POOL_SIZE` *(optional)* | web worker processes (default **3**) and Postgres connections each one may hold (default **10**); see "Workers and database connections" |
 | `ACTA_AGENT_SESSION_IDLE_MINUTES` *(optional)* | minutes without a call after which an agent's session is closed (default **120**) |
 | `TELEGRAM_DEPLOY_CHAT_ID` *(optional)* | narrows the pre-deploy heads-up to **one** chat; unset = broadcast to every linked account (see "Deploy heads-up") |

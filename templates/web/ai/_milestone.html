@@ -1,0 +1,33 @@
+{% load i18n %}
+{% load lucide %}
+{% comment %}
+Milestone summary (ADR 0047). The badge comes from the forecast's own
+arithmetic (apps.ai.features.milestone_risk); the model only writes the
+two sentences and, when the badge is not green, what slows it down.
+{% endcomment %}
+<section class="bg-card border border-border rounded-lg p-4">
+  <div class="flex items-center gap-2">
+    <span class="text-brand-500 shrink-0">{% lucide "sparkles" "w-3.5 h-3.5" %}</span>
+    <span class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "TL;DR" %}</span>
+    {% if level == "risk" %}
+    <span class="text-[11px] px-1.5 py-0.5 rounded-md bg-rose-500/15 text-rose-400 inline-flex items-center gap-1">
+      <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>{% trans "At risk" %}
+    </span>
+    {% elif level == "watch" %}
+    <span class="text-[11px] px-1.5 py-0.5 rounded-md bg-amber-500/15 text-amber-400 inline-flex items-center gap-1">
+      <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>{% trans "Watch" %}
+    </span>
+    {% elif level == "ok" %}
+    <span class="text-[11px] px-1.5 py-0.5 rounded-md bg-emerald-500/15 text-emerald-300 inline-flex items-center gap-1">
+      <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>{% trans "On track" %}
+    </span>
+    {% endif %}
+  </div>
+  <p class="text-sm text-muted-foreground leading-snug mt-1.5">{{ tldr }}</p>
+  {% if slowdown %}
+  <p class="text-sm text-muted-foreground leading-snug mt-1.5">
+    <span class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "What slows it" %}</span>
+    {{ slowdown }}
+  </p>
+  {% endif %}
+</section>

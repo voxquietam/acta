@@ -27,6 +27,7 @@
 {% block app_main %}
 <div x-data class="h-full flex flex-col">
   {% include "web/_assignee_strip.html" %}
+  <div class="empty:hidden mb-2">{% include "web/ai/_search_shell.html" %}</div>
   <div class="flex-1 min-h-0 flex flex-col lg:flex-row gap-4 lg:items-stretch">
     {% comment %}
     ``data-plan-scope`` marks the subtree the Display toggles act on: the

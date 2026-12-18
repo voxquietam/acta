@@ -1,0 +1,14 @@
+{% load i18n %}
+{% load lucide %}
+{% comment %}
+"What was decided" over a long comment thread (ADR 0047): a few short
+lines, each starting Decided / Open / Next in the reader's language.
+{% endcomment %}
+<div class="rounded-lg border border-border bg-subtle px-3 py-2 mb-3">
+  <div class="flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-placeholder-foreground">
+    <span class="text-brand-500">{% lucide "sparkles" "w-3 h-3" %}</span>{% trans "Discussion so far" %}
+  </div>
+  <ul class="mt-1 space-y-0.5 text-sm text-muted-foreground leading-snug">
+    {% for line in lines %}<li>{{ line }}</li>{% endfor %}
+  </ul>
+</div>

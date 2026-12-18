@@ -39,6 +39,8 @@ end of the xl breakpoint (around 1280px).
       {% include "web/projects/_title_cell.html" %}
     </div>
 
+    {% include "web/ai/_task_tldr_shell.html" %}
+
     <div id="description"
          class="!mt-2"
          data-description-for-task="{{ task.id }}"
@@ -80,6 +82,7 @@ end of the xl breakpoint (around 1280px).
     {# Unified comments + activity timeline #}
     <div id="task-timeline">
       <div class="text-xs uppercase tracking-wider text-placeholder-foreground mb-2">{% trans "Activity" %}</div>
+      {% include "web/ai/_discussion_shell.html" %}
       <div id="task-timeline-wrap"
            data-timeline-for-task="{{ task.id }}"
            hx-get="{% url 'web:task_timeline_fragment' slug_prefix=task.project.slug_prefix number=task.number %}"

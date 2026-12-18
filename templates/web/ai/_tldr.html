@@ -1,0 +1,16 @@
+{% load i18n %}
+{% load lucide %}
+{% comment %}
+TL;DR at the top of a task or an epic, written by the server's chat model
+(ADR 0047). Escaped text only: the model's answer is never trusted as
+markup.
+{% endcomment %}
+<div class="flex items-start gap-2 rounded-lg border border-border bg-subtle px-3 py-2"
+     data-tooltip="{% trans 'Written by AI from the task, its subtasks and comments. It can be wrong.' %}"
+     data-tooltip-pos="below">
+  <span class="text-brand-500 mt-0.5 shrink-0">{% lucide "sparkles" "w-3.5 h-3.5" %}</span>
+  <div class="min-w-0">
+    <div class="text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "TL;DR" %}</div>
+    <p class="text-sm text-muted-foreground leading-snug mt-0.5">{{ text }}</p>
+  </div>
+</div>

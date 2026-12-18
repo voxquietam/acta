@@ -1,0 +1,62 @@
+{% load i18n %}
+{% load lucide %}
+{% comment %}
+AI card (ADR 0047). One switch for the workspace's server-side AI extras:
+TL;DR, discussion summaries, create suggestions, search in plain words.
+Similar-task suggestions come from embeddings and are not affected. The
+status line says which gate is closed when the extras are not showing —
+the server has no model, the workspace turned them off, or the model is
+not answering right now.
+{% endcomment %}
+<div id="workspace-ai" class="bg-card border border-border rounded-lg flex flex-col">
+  <header class="flex items-start gap-3 px-4 pt-3.5 pb-2.5 border-b border-border bg-subtle/40 rounded-t-lg">
+    <span class="w-7 h-7 rounded-md grid place-items-center shrink-0 bg-brand-500/15 text-brand-300">
+      {% lucide "sparkles" "w-3.5 h-3.5" %}
+    </span>
+    <div class="flex-1 min-w-0">
+      <h2 class="text-sm font-semibold text-foreground">{% trans "AI" %}</h2>
+      <p class="text-[11px] text-subtle-foreground mt-0.5 leading-5">
+        {% trans "TL;DR on tasks, epics and milestones, discussion summaries, suggestions while creating a task, and search in plain words. If the model is unreachable these simply disappear; the rest of Acta works the same." %}
+      </p>
+    </div>
+    <span class="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded font-mono inline-flex items-center gap-1 shrink-0
+                 {% if ai_status == 'on' %}bg-emerald-500/15 text-emerald-300{% elif ai_status == 'down' %}bg-amber-500/15 text-amber-300{% else %}bg-muted text-placeholder-foreground{% endif %}">
+      <span class="w-1.5 h-1.5 rounded-full {% if ai_status == 'on' %}bg-emerald-500{% elif ai_status == 'down' %}bg-amber-500{% else %}bg-zinc-500{% endif %}"></span>
+      {% if ai_status == 'on' %}{% trans "on" %}{% elif ai_status == 'down' %}{% trans "not answering" %}{% else %}{% trans "off" %}{% endif %}
+    </span>
+  </header>
+
+  <div class="p-4 space-y-3">
+    {% if viewer_is_admin %}
+    <form method="post" action="{% url 'web:set_workspace_ai' slug=workspace.slug %}"
+          hx-post="{% url 'web:set_workspace_ai' slug=workspace.slug %}"
+          hx-target="#workspace-ai"
+          hx-swap="outerHTML"
+          hx-trigger="change">
+      {% csrf_token %}
+      <div class="flex items-center gap-3">
+        <div class="flex-1 min-w-0">
+          <div class="text-[12.5px] text-foreground font-medium">{% trans "Use AI in this workspace" %}</div>
+          <div class="text-[11px] text-placeholder-foreground mt-0.5 leading-tight">{% trans "Applies at once for everyone. “Already in this workspace” suggestions keep working either way." %}</div>
+        </div>
+        <label class="inline-flex items-center cursor-pointer shrink-0">
+          <input type="checkbox" name="ai_enabled" {% if workspace.ai_enabled %}checked{% endif %} class="peer sr-only">
+          <span class="relative w-7 h-4 rounded-full bg-muted border border-border-strong transition-colors peer-checked:bg-brand-500/25 peer-checked:border-brand-500 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:w-3 after:h-3 after:rounded-full after:bg-muted-foreground after:transition-transform peer-checked:after:translate-x-3 peer-checked:after:bg-brand-500"></span>
+        </label>
+      </div>
+    </form>
+    {% else %}
+    <p class="text-xs text-placeholder-foreground">{% trans "Only workspace admins can change this." %}</p>
+    {% endif %}
+
+    {% if ai_status == 'server_off' %}
+    <p class="text-[11px] text-placeholder-foreground leading-tight flex items-center gap-1.5">
+      {% lucide "info" "w-3 h-3 shrink-0" %}{% trans "No chat model is configured on this server, so nothing is shown whatever this switch says." %}
+    </p>
+    {% elif ai_status == 'down' %}
+    <p class="text-[11px] text-amber-500 leading-tight flex items-center gap-1.5">
+      {% lucide "info" "w-3 h-3 shrink-0" %}{% trans "The model did not answer a moment ago. Acta stops asking for a couple of minutes, then tries again." %}
+    </p>
+    {% endif %}
+  </div>
+</div>

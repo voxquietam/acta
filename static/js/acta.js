@@ -6886,6 +6886,19 @@ window.actaCreateTask = function actaCreateTask() {
       });
     },
 
+    // The AI row suggests a project by prefix (ADR 0047). It goes through
+    // ``chooseProject`` like a pick from the popover, so the dialog
+    // re-renders for that project's members, labels and cycles.
+    // Only the current project's own workspace is searched: prefixes are
+    // unique per workspace, not across them.
+    pickProjectSlug(slug) {
+      const current = this.project ? this.project.slug : "";
+      if (current === slug) return;
+      const group = this.projects.find((g) => (g.items || []).some((p) => p.slug === current));
+      const item = group ? group.items.find((p) => p.slug === slug) : null;
+      if (item) this.chooseProject(item);
+    },
+
     // ---- files ----------------------------------------------------------
 
     addFiles(list) {

@@ -1,0 +1,11 @@
+{% load web_extras %}
+{% comment %}
+Lazy shell for the TL;DR (ADR 0047). Not emitted at all when AI is off
+for the server or the workspace, or the model is down; otherwise it asks
+once after load and is replaced by the panel, a poller, or nothing.
+{% endcomment %}
+{% if task.project.workspace|ai_on %}
+<div hx-get="{% url 'web:task_ai_tldr' slug_prefix=task.project.slug_prefix number=task.number %}"
+     hx-trigger="load"
+     hx-swap="outerHTML"></div>
+{% endif %}

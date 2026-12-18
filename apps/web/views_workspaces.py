@@ -16,6 +16,7 @@ from django.utils.translation import ngettext
 from django.views.decorators.http import require_POST
 from django.views.generic import TemplateView
 
+from apps.ai import switch as ai_switch
 from apps.cycles.models import Cycle
 from apps.cycles.services import current_cycle, ensure_cycles
 from apps.tasks.models import Task
@@ -748,6 +749,7 @@ class WorkspaceSettingsView(LoginRequiredMixin, TemplateView):
         ctx.update(_render_workspace_required(workspace, viewer_is_admin=viewer_is_admin))
         ctx.update(_render_workspace_member_defaults(workspace, viewer_is_admin=viewer_is_admin))
         ctx.update(_render_workspace_cycles(workspace, viewer_is_admin=viewer_is_admin))
+        ctx["ai_status"] = ai_switch.status(workspace)
         # Labels card — open to every member (no admin gate per the
         # 2026-05-28 UX decision); same context builder the CRUD endpoints
         # use so the partial swaps in identically.

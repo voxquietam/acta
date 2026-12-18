@@ -186,6 +186,15 @@ inside each row template.
                 </div>
               </template>
 
+              {# ── Ask AI: search in plain words (ADR 0047) ── #}
+              <template x-if="section.kind === 'ai'">
+                <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span class="shrink-0 text-brand-500" x-html="item.icon_html"></span>
+                  <span class="flex-1 min-w-0 truncate" x-text="item.label"></span>
+                  <span class="shrink-0 text-[10px] uppercase tracking-wider text-placeholder-foreground">{% trans "Go" %}</span>
+                </div>
+              </template>
+
               {# ── Nav ── #}
               <template x-if="section.kind === 'nav'">
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
@@ -417,6 +426,7 @@ inside each row template.
             ]
           : [
               byKind.tasks || empty("tasks", "{% trans 'Tasks' %}"),
+              byKind.ai || empty("ai", "{% trans 'Ask AI' %}"),
               byKind.projects || empty("projects", "{% trans 'Projects' %}"),
               byKind.actions || empty("actions", "{% trans 'Quick actions' %}"),
               taskActions,

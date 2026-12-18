@@ -130,6 +130,9 @@ by default. Expects ``epic_columns`` / ``epic_projects`` / ``epic_done``
       {% endif %}
     </div>
 
+    {# ---- TL;DR from the server's chat model, when it is on (ADR 0047) ---- #}
+    <div class="shrink-0 max-w-4xl empty:hidden">{% include "web/ai/_task_tldr_shell.html" %}</div>
+
     {# ---- the board ---- #}
     {% comment %}
     The app's own kanban, not a second one: ``_build_kanban_columns``

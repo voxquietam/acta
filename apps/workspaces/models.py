@@ -162,6 +162,15 @@ class Workspace(models.Model):
         ),
     )
 
+    ai_enabled = models.BooleanField(
+        default=True,
+        help_text=(
+            "When true (default), the workspace shows the server-side AI extras — TL;DR, discussion "
+            "summaries, create suggestions, search in plain words — provided the server has a chat "
+            "model configured. Turning it off hides them; similar-task suggestions from embeddings stay"
+        ),
+    )
+
     allow_member_announcements = models.BooleanField(
         default=False,
         help_text=(

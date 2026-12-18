@@ -1,0 +1,17 @@
+{% load web_extras %}
+{% comment %}
+All Tasks banner for "search in plain words" (ADR 0047), reached from the
+command palette with ``?ai=<request>``. It polls until the model answers,
+then HTMX navigates to the filtered list. After that navigation
+``ai_note`` carries the model's own restatement, shown so the person can
+see what was understood.
+{% endcomment %}
+{% if request.GET.ai and active_workspace|ai_on %}
+{% if "ai_note" in request.GET %}
+{% include "web/ai/_search_note.html" %}
+{% else %}
+<div hx-get="{% url 'web:ai_search' %}?q={{ request.GET.ai|urlencode }}"
+     hx-trigger="load"
+     hx-swap="outerHTML"></div>
+{% endif %}
+{% endif %}

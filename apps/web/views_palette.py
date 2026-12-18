@@ -1,11 +1,14 @@
 """Command palette search endpoint."""
 
+from urllib.parse import urlencode
+
 from django.contrib.auth.decorators import login_required
 from django.db.models import Q
 from django.http import JsonResponse
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
 
+from apps.ai import switch as ai_switch
 from apps.projects.models import Project
 from apps.tasks.models import Task
 from apps.web.nav import resolve_active_workspace
@@ -155,14 +158,30 @@ def palette_search(request):
         )
     filtered_actions = [a for a in action_items if not needle or needle in a["label"].lower()]
 
+    # Search in plain words (ADR 0047): offered once the query reads like a
+    # request rather than a title fragment, and only while AI is on — the
+    # item hands the words to All Tasks, which turns them into filters.
+    ai_items = []
+    if workspace and len(q.split()) >= 2 and ai_switch.enabled_for(workspace):
+        ai_items.append(
+            {
+                "icon_html": _lucide("sparkles", "w-4 h-4"),
+                "label": str(_("Find with AI: “%(q)s”")) % {"q": q[:120]},
+                "url": f"{section_path('all_tasks', workspace)}?{urlencode({'ai': q[:300]})}",
+            },
+        )
+
+    sections = [
+        {"kind": "tasks", "label": str(_("Tasks")), "items": task_items},
+        {"kind": "actions", "label": str(_("Quick actions")), "items": filtered_actions},
+        {"kind": "projects", "label": str(_("Projects")), "items": project_items},
+        {"kind": "nav", "label": str(_("Navigation")), "items": nav_items},
+    ]
+    if ai_items:
+        sections.append({"kind": "ai", "label": str(_("Ask AI")), "items": ai_items})
     return JsonResponse(
         {
             "q": q,
-            "sections": [
-                {"kind": "tasks", "label": str(_("Tasks")), "items": task_items},
-                {"kind": "actions", "label": str(_("Quick actions")), "items": filtered_actions},
-                {"kind": "projects", "label": str(_("Projects")), "items": project_items},
-                {"kind": "nav", "label": str(_("Navigation")), "items": nav_items},
-            ],
+            "sections": sections,
         },
     )

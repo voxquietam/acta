@@ -1,5 +1,7 @@
 """Task links (blocks / blocked by / related), link search and mentions."""
 
+from urllib.parse import urlencode
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
@@ -9,6 +11,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from apps.ai import switch as ai_switch
 from apps.labels.models import Label
 from apps.projects.models import Project
 from apps.tasks import similarity
@@ -130,6 +133,7 @@ def similar_tasks_hint(request):
         pk__in=[label_id for label_id, _ in similarity.labels_of(found)],
         workspace_id=project.workspace_id,
     )
+    ai_on = ai_switch.enabled_for(project.workspace)
     return render(
         request,
         "web/_similar_tasks_hint.html",
@@ -137,6 +141,8 @@ def similar_tasks_hint(request):
             "matches": matches,
             "suggested_assignees": list(people),
             "suggested_labels": list(labels),
+            "ai_on": ai_on,
+            "ai_query": urlencode([("m", match["task"].slug) for match in matches]) if ai_on else "",
         },
     )
 

@@ -1,0 +1,42 @@
+{% load i18n %}
+{% load lucide %}
+{% comment %}
+The create dialog's AI row (ADR 0047), under the embedding hint: where
+the task probably belongs and why the look-alikes look alike. Chips go
+through the rail's own pickValue() / pickProjectSlug(), like the
+embedding chips above, so one writer stays one writer.
+{% endcomment %}
+<div class="rounded-lg border border-border bg-subtle p-2 space-y-1">
+  {% if suggested_project or suggested_priority or suggested_labels %}
+  <div class="flex items-center gap-1.5 flex-wrap">
+    <span class="text-[10px] uppercase tracking-wider text-placeholder-foreground inline-flex items-center gap-1">
+      <span class="text-brand-500">{% lucide "sparkles" "w-3 h-3" %}</span>{% trans "AI suggests" %}
+    </span>
+    {% if suggested_project %}
+    <button type="button" class="acta-ctm-sugg" @click="pickProjectSlug('{{ suggested_project.slug_prefix|escapejs }}')">
+      {% lucide "folder" "w-3 h-3" %}{{ suggested_project.name }}
+    </button>
+    {% endif %}
+    {% if suggested_priority %}
+    <button type="button"
+            @click="pickValue('priority', '{{ suggested_priority }}')"
+            :class="isPicked('priority', '{{ suggested_priority }}') ? 'acta-ctm-sugg is-on' : 'acta-ctm-sugg'">
+      {% lucide "signal" "w-3 h-3" %}{% trans suggested_priority_label %}
+    </button>
+    {% endif %}
+    {% for label in suggested_labels %}
+    <button type="button"
+            @click="pickValue('labels', '{{ label.id }}')"
+            :class="isPicked('labels', '{{ label.id }}') ? 'acta-ctm-sugg is-on' : 'acta-ctm-sugg'">
+      <span class="acta-label-pill-dot" style="background-color: {{ label.color }};"></span>
+      {{ label.name }}
+    </button>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% for slug, reason in why %}
+  <p class="text-[11px] text-placeholder-foreground leading-snug {% if forloop.first and suggested_project or forloop.first and suggested_priority or forloop.first and suggested_labels %}pt-1 border-t border-border{% endif %}">
+    <span class="font-mono text-subtle-foreground">{{ slug }}</span> · {{ reason }}
+  </p>
+  {% endfor %}
+</div>

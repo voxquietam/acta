@@ -958,3 +958,39 @@ def task_board_config(context):
     from apps.web.task_rows import board_config, config_script
 
     return config_script(board_config(context))
+
+
+@register.filter
+def ai_on(workspace) -> bool:
+    """Return whether the AI extras may render for ``workspace`` right now.
+
+    Templates gate every AI shell on this, so with the model off, killed
+    or down the shell is never emitted and the page is the page it was
+    before AI existed. See ``apps.ai.switch`` and ADR 0047.
+
+    Args:
+        workspace: A ``Workspace`` or ``None``.
+
+    Returns:
+        True when the server, the workspace and the circuit breaker all
+        allow it.
+    """
+    from apps.ai import switch
+
+    return switch.enabled_for(workspace)
+
+
+@register.filter
+def ai_discussion_size(task) -> int:
+    """Return the comment count when a task's thread is worth summarising.
+
+    Args:
+        task: The task.
+
+    Returns:
+        The number of comments, or 0 below the threshold.
+    """
+    from apps.ai.features import DISCUSSION_MIN_COMMENTS
+
+    count = task.comments.count()
+    return count if count >= DISCUSSION_MIN_COMMENTS else 0

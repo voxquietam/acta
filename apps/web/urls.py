@@ -2,6 +2,14 @@ from django.urls import path
 
 from .views_activity import MyActivityView
 from .views_agents import agent_session_detail, agent_session_revert, agents_overview, task_agent_work_fragment
+from .views_ai import (
+    ai_search,
+    create_suggestions_fragment,
+    milestone_ai_fragment,
+    set_workspace_ai,
+    task_discussion_fragment,
+    task_tldr_fragment,
+)
 from .views_attachments import (
     delete_attachment,
     serve_attachment,
@@ -237,6 +245,9 @@ urlpatterns = [
     path("milestones/<int:pk>/close/", milestone_close, name="milestone_close"),
     path("milestones/<int:pk>/reopen/", milestone_reopen, name="milestone_reopen"),
     path("milestones/<int:pk>/delete/", milestone_delete, name="milestone_delete"),
+    path("milestones/<int:pk>/ai/", milestone_ai_fragment, name="milestone_ai_fragment"),
+    path("ai/search/", ai_search, name="ai_search"),
+    path("ai/create-suggestions/", create_suggestions_fragment, name="ai_create_suggestions"),
     path("tasks/new/", create_task, name="create_task"),
     path("tasks/new/search/", create_task_search, name="create_task_search"),
     path("tasks/bulk-menu/", bulk_context_menu, name="bulk_context_menu"),
@@ -281,6 +292,11 @@ urlpatterns = [
         "workspaces/<slug:slug>/general/",
         set_workspace_general,
         name="set_workspace_general",
+    ),
+    path(
+        "workspaces/<slug:slug>/ai/",
+        set_workspace_ai,
+        name="set_workspace_ai",
     ),
     path(
         "workspaces/<slug:slug>/wip/",
@@ -594,6 +610,16 @@ urlpatterns = [
         "projects/<str:slug_prefix>/<int:number>/meetings/",
         task_meetings_fragment,
         name="task_meetings_fragment",
+    ),
+    path(
+        "projects/<str:slug_prefix>/<int:number>/ai/tldr/",
+        task_tldr_fragment,
+        name="task_ai_tldr",
+    ),
+    path(
+        "projects/<str:slug_prefix>/<int:number>/ai/discussion/",
+        task_discussion_fragment,
+        name="task_ai_discussion",
     ),
     path(
         "projects/<str:slug_prefix>/<int:number>/agent-work/",

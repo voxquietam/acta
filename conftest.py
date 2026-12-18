@@ -59,3 +59,5 @@ def embeddings_off(settings):
     that exercise the feature turn it back on with ``override_settings``.
     """
     settings.ACTA_EMBEDDING_URL = ""
+    settings.ACTA_AI_MODEL = ""
+    settings.ACTA_AI_URL = ""

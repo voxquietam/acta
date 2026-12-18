@@ -100,6 +100,17 @@ services:
       ACTA_EMBEDDING_MODEL: ${ACTA_EMBEDDING_MODEL:-bge-m3}
       ACTA_EMBEDDING_API: ${ACTA_EMBEDDING_API:-}
       ACTA_EMBEDDING_API_KEY: ${ACTA_EMBEDDING_API_KEY:-}
+      # Server-side AI extras in the web UI (ADR 0047). Off while the model
+      # is empty; ACTA_AI_ENABLED=0 is the kill switch. URL and key fall
+      # back to the embedding gateway's.
+      ACTA_AI_ENABLED: ${ACTA_AI_ENABLED:-1}
+      ACTA_AI_MODEL: ${ACTA_AI_MODEL:-}
+      ACTA_AI_URL: ${ACTA_AI_URL:-}
+      ACTA_AI_API_KEY: ${ACTA_AI_API_KEY:-}
+      ACTA_AI_TIMEOUT: ${ACTA_AI_TIMEOUT:-60}
+      ACTA_AI_MAX_TOKENS: ${ACTA_AI_MAX_TOKENS:-4096}
+      ACTA_AI_CONCURRENCY: ${ACTA_AI_CONCURRENCY:-2}
+      ACTA_AI_EXTRA_BODY: ${ACTA_AI_EXTRA_BODY:-}
       DJANGO_MEDIA_ROOT: ${DJANGO_MEDIA_ROOT:-/app/media}
       DJANGO_SENDFILE_BACKEND: ${DJANGO_SENDFILE_BACKEND:-simple}
       # Uvicorn worker processes (web only; qcluster ignores it). Each worker

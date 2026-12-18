@@ -152,6 +152,7 @@ LOCAL_APPS = [
     "apps.mcp",
     "apps.sync",
     "apps.agents",
+    "apps.ai",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
@@ -450,6 +451,31 @@ ACTA_EMBEDDING_API_KEY = os.environ.get("ACTA_EMBEDDING_API_KEY") or ""
 # the backfill command and may wait.
 ACTA_EMBEDDING_TIMEOUT = float(os.environ.get("ACTA_EMBEDDING_TIMEOUT") or 5)
 ACTA_EMBEDDING_BATCH_TIMEOUT = float(os.environ.get("ACTA_EMBEDDING_BATCH_TIMEOUT") or 120)
+
+# Server-side chat model for the web UI's AI extras: TL;DR on tasks, epics
+# and milestones, discussion summaries, create-dialog suggestions, search in
+# plain words (apps/ai, docs/decisions/0047-server-ai.md). Optional in every
+# sense: with ACTA_AI_MODEL empty, or ACTA_AI_ENABLED=0, every AI element is
+# simply absent and nothing else changes. The URL and key fall back to the
+# embedding gateway's, since one LiteLLM endpoint usually serves both. The
+# embedding features above do not depend on any of this.
+ACTA_AI_ENABLED = (os.environ.get("ACTA_AI_ENABLED") or "1").strip().lower() not in {"0", "false", "no", "off"}
+ACTA_AI_URL = os.environ.get("ACTA_AI_URL") or ""
+ACTA_AI_MODEL = os.environ.get("ACTA_AI_MODEL") or ""
+ACTA_AI_API_KEY = os.environ.get("ACTA_AI_API_KEY") or ""
+# Seconds per model call. Calls run on a background thread, never inside a
+# request, so this bounds how long a panel can stay "thinking", not how
+# long a page takes.
+ACTA_AI_TIMEOUT = float(os.environ.get("ACTA_AI_TIMEOUT") or 60)
+# Thinking models spend part of the budget on reasoning before the answer.
+ACTA_AI_MAX_TOKENS = int(os.environ.get("ACTA_AI_MAX_TOKENS") or 4096)
+# Parallel model calls per web process; extra requests wait in a short queue.
+ACTA_AI_CONCURRENCY = int(os.environ.get("ACTA_AI_CONCURRENCY") or 2)
+# Optional JSON merged into every request body, for gateway-specific knobs
+# such as '{"chat_template_kwargs": {"enable_thinking": false}}'.
+ACTA_AI_EXTRA_BODY = os.environ.get("ACTA_AI_EXTRA_BODY") or ""
+# Tests run jobs inline instead of on the background pool.
+ACTA_AI_INLINE = False
 
 # AI agent sessions (ADR 0045). A session nobody writes to for this long
 # counts as finished: the next change opens a new one, and the scheduled
