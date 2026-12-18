@@ -434,10 +434,6 @@ def log_entry(session: AgentSession, *, kind: str, text: str, url: str = "", ok=
             session.plan = normalise_plan(plan)
             fields.append("plan")
         session.save(update_fields=fields)
-        if url and kind in (AgentSessionEntry.KIND_PR, AgentSessionEntry.KIND_COMMIT) and session.task_id:
-            from apps.github.services import link_url
-
-            link_url(session.task, url, title=text, actor=session.user)
     return entry
 
 
@@ -613,6 +609,30 @@ def withdraw_decision(decision: AgentDecision, *, user) -> AgentDecision:
         decision.answered_at = timezone.now()
         decision.save(update_fields=["status", "answered_by", "answered_at"])
     return decision
+
+
+def code_entries_for(task, limit: int = 10):
+    """Return the commits and pull requests agents logged while working on a task.
+
+    The link between code and task lives only here, in Acta: commit
+    messages and branch names never carry task keys (ADR 0045).
+
+    Args:
+        task: The task.
+        limit: How many to return.
+
+    Returns:
+        A list of :class:`AgentSessionEntry`, newest first.
+    """
+    return list(
+        AgentSessionEntry.objects.filter(
+            session__task=task,
+            kind__in=[
+                AgentSessionEntry.KIND_COMMIT,
+                AgentSessionEntry.KIND_PR,
+            ],
+        ).order_by("-created_at")[:limit],
+    )
 
 
 def open_questions_for(user):

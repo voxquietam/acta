@@ -13,7 +13,6 @@ from apps.accounts.models import ApiToken
 from apps.accounts.tests.factories import UserFactory
 from apps.agents.models import AgentDecision, AgentSession
 from apps.agents.services import finalize_scope
-from apps.github.models import CodeLink
 from apps.mcp.context import mcp_request_scope
 from apps.mcp.tools import CALLABLES
 from apps.projects.tests.factories import ProjectFactory
@@ -127,15 +126,7 @@ def test_task_panel_is_empty_without_agent_work_and_lists_it_with(client, setup)
     )
     assert client.get(fragment).content == b""
     agent(user, token, "acta_session", action="start", task=task.slug, title="Fixing the login redirect")
-    CodeLink.objects.create(
-        task=task,
-        kind="commit",
-        repo="acme/app",
-        ref="abc1234def",
-        url="https://github.com/acme/app/commit/abc1234def",
-        title="fix: redirect",
-        state="landed",
-    )
+    agent(user, token, "acta_session", action="log", kind="commit", text="abc1234 fix: redirect")
     body = client.get(fragment).content.decode()
     assert "Fixing the login redirect" in body
     assert "abc1234" in body

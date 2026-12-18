@@ -32,12 +32,6 @@ MCP_CLIENT: contextvars.ContextVar[str] = contextvars.ContextVar(
     default="",
 )
 
-#: Surface for writes that are neither web nor MCP (the GitHub webhook).
-SOURCE: contextvars.ContextVar[tuple[str, str] | None] = contextvars.ContextVar(
-    "acta_write_source",
-    default=None,
-)
-
 #: The agent behind the current MCP call, for :mod:`apps.agents.services`.
 AGENT_SCOPE: contextvars.ContextVar[object | None] = contextvars.ContextVar(
     "acta_agent_scope",
@@ -82,45 +76,19 @@ def mcp_request_scope(client: str = "", *, user=None, token=None, connection: st
         IS_MCP_REQUEST.reset(mcp_token)
 
 
-@contextlib.contextmanager
-def source_scope(via: str, client: str = ""):
-    """Mark writes in the block as coming from an integration, not a person.
-
-    Used by the GitHub webhook so the commits and pull requests it turns
-    into status changes are logged ``via="github"``.
-
-    Args:
-        via: One of ``ActivityLog.VIA_*``.
-        client: Free-form origin, such as the repository's full name.
-    """
-    token = SOURCE.set((via, (client or "")[:80]))
-    try:
-        yield
-    finally:
-        SOURCE.reset(token)
-
-
 def current_via() -> str:
     """Return the surface the current write is coming through.
 
     Returns:
-        ``"mcp"`` inside :func:`mcp_request_scope`, the integration's name
-        inside :func:`source_scope`, ``"web"`` otherwise.
+        ``"mcp"`` inside :func:`mcp_request_scope`, ``"web"`` otherwise.
     """
-    if IS_MCP_REQUEST.get():
-        return "mcp"
-    source = SOURCE.get()
-    return source[0] if source else "web"
+    return "mcp" if IS_MCP_REQUEST.get() else "web"
 
 
 def current_client() -> str:
     """Return the MCP client name for the current write, if any.
 
     Returns:
-        The client name inside :func:`mcp_request_scope` or
-        :func:`source_scope`, else ``""``.
+        The client name inside :func:`mcp_request_scope`, else ``""``.
     """
-    if IS_MCP_REQUEST.get():
-        return MCP_CLIENT.get()
-    source = SOURCE.get()
-    return source[1] if source else ""
+    return MCP_CLIENT.get() if IS_MCP_REQUEST.get() else ""

@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 
 from apps.activity.models import ActivityLog
 from apps.agents.models import AgentDecision, AgentSession
-from apps.agents.services import sessions_for_workspace
+from apps.agents.services import code_entries_for, sessions_for_workspace
 from apps.agents.undo import build_plan, can_revert, revert_session
 from apps.tasks.models import Task
 from apps.web.nav import resolve_active_workspace
@@ -213,7 +213,7 @@ def task_agent_work_fragment(request, slug_prefix, number):
             "-started_at",
         )[:5],
     )
-    code_links = list(task.code_links.all()[:10])
+    code_links = code_entries_for(task)
     questions = list(
         AgentDecision.objects.filter(
             task=task,

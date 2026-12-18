@@ -61,7 +61,6 @@ urlpatterns = [
         name="oauth_authorization_server",
     ),
     path("telegram/", include("apps.telegram.urls", namespace="telegram")),
-    path("integrations/github/", include("apps.github.urls", namespace="github")),
     # Real-time SSE — ONE stream per tab (ADR 0015). The client collects
     # every channel the page needs and asks for them together via repeated
     # ``?channel=`` params; ``WorkspaceChannelManager.can_read_channel``

@@ -52,9 +52,7 @@ _FIELD_EVENTS = {
 }
 
 #: Events that change nothing a revert has to put back.
-_INERT_EVENTS = {
-    "task.code_linked",
-}
+_INERT_EVENTS: set[str] = set()
 
 _SKIP_REASONS = {
     "task.deleted": gettext_noop("The task was deleted; deleted tasks cannot be brought back."),

@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Acta 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-18 10:13+0000\n"
+"POT-Creation-Date: 2026-12-18 10:27+0000\n"
 "PO-Revision-Date: 2026-05-16 15:30+0000\n"
 "Last-Translator: Acta team\n"
 "Language-Team: Ukrainian\n"
@@ -15,37 +15,40 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=4; plural=(n % 1 == 0 && n % 10 == 1 && n % 100 != 11 ? 0 : n % 1 == 0 && n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 1 : n % 1 == 0 && (n % 10 ==0 || (n % 10 >=5 && n % 10 <=9) || (n % 100 >=11 && n % 100 <=14 )) ? 2: 3);\n"
+"Plural-Forms: nplurals=4; plural=(n % 1 == 0 && n % 10 == 1 && n % 100 != "
+"11 ? 0 : n % 1 == 0 && n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % "
+"100 > 14) ? 1 : n % 1 == 0 && (n % 10 ==0 || (n % 10 >=5 && n % 10 <=9) || "
+"(n % 100 >=11 && n % 100 <=14 )) ? 2: 3);\n"
 
-#: acta/settings/base.py:553
+#: acta/settings/base.py:544
 msgid "English"
 msgstr "Англійська"
 
-#: acta/settings/base.py:554
+#: acta/settings/base.py:545
 msgid "Ukrainian"
 msgstr "Українська"
 
-#: acta/settings/base.py:714 apps/workspaces/models.py:322
+#: acta/settings/base.py:705 apps/workspaces/models.py:322
 #: templates/web/_create_project_modal.html:71
 #: templates/web/projects/_assignee_cell.html:131
 msgid "Workspace"
 msgstr "Робочий простір"
 
-#: acta/settings/base.py:718 apps/workspaces/models.py:323
+#: acta/settings/base.py:709 apps/workspaces/models.py:323
 #: templates/base_app.html:265
 msgid "Workspaces"
 msgstr "Робочі простори"
 
-#: acta/settings/base.py:723 templates/web/projects/_overview_panel.html:403
+#: acta/settings/base.py:714 templates/web/projects/_overview_panel.html:403
 #: templates/web/workspaces/settings.html:91
 msgid "Members"
 msgstr "Учасники"
 
-#: acta/settings/base.py:728
+#: acta/settings/base.py:719
 msgid "Invites"
 msgstr "Запрошення"
 
-#: acta/settings/base.py:735 acta/settings/base.py:739
+#: acta/settings/base.py:726 acta/settings/base.py:730
 #: apps/projects/models.py:114 apps/web/views_palette.py:116
 #: apps/web/views_palette.py:164 templates/base_app.html:171
 #: templates/base_app.html:172 templates/web/_command_palette.html:416
@@ -55,18 +58,18 @@ msgstr "Запрошення"
 msgid "Projects"
 msgstr "Проєкти"
 
-#: acta/settings/base.py:744 apps/projects/models.py:263
+#: acta/settings/base.py:735 apps/projects/models.py:263
 msgid "Project updates"
 msgstr "Оновлення проєктів"
 
-#: acta/settings/base.py:751 acta/settings/base.py:755
+#: acta/settings/base.py:742 acta/settings/base.py:746
 #: apps/web/views_palette.py:162 templates/web/_command_palette.html:418
 #: templates/web/_command_palette.html:421
 #: templates/web/cycles/overview.html:183
 msgid "Tasks"
 msgstr "Задачі"
 
-#: acta/settings/base.py:760 apps/comments/models.py:71
+#: acta/settings/base.py:751 apps/comments/models.py:71
 #: apps/web/activity_header.py:74 apps/web/views_activity.py:73
 #: templates/web/_inbox_list.html:44 templates/web/_my_activity_inner.html:86
 #: templates/web/meetings/_comments.html:14
@@ -74,7 +77,7 @@ msgstr "Задачі"
 msgid "Comments"
 msgstr "Коментарі"
 
-#: acta/settings/base.py:765 apps/labels/models.py:110
+#: acta/settings/base.py:756 apps/labels/models.py:110
 #: apps/web/create_dialog.py:456 apps/web/views_activity.py:71
 #: templates/web/projects/_bulk_context_menu.html:325
 #: templates/web/projects/_table.html:80
@@ -85,46 +88,46 @@ msgstr "Коментарі"
 msgid "Labels"
 msgstr "Мітки"
 
-#: acta/settings/base.py:770 apps/labels/models.py:49
+#: acta/settings/base.py:761 apps/labels/models.py:49
 msgid "Label groups"
 msgstr "Групи міток"
 
-#: acta/settings/base.py:777 templates/web/_my_activity_inner.html:81
+#: acta/settings/base.py:768 templates/web/_my_activity_inner.html:81
 #: templates/web/projects/_task_detail_body.html:83
 #: templates/web/projects/_task_detail_body.html:124
 #: templates/web/projects/_task_detail_modal_body.html:82
 msgid "Activity"
 msgstr "Активність"
 
-#: acta/settings/base.py:781 apps/activity/models.py:167
+#: acta/settings/base.py:772 apps/activity/models.py:161
 msgid "Activity log"
 msgstr "Журнал активності"
 
-#: acta/settings/base.py:788 apps/notifications/models.py:33
+#: acta/settings/base.py:779 apps/notifications/models.py:33
 msgid "System"
 msgstr "Система"
 
-#: acta/settings/base.py:793 apps/accounts/models.py:90
+#: acta/settings/base.py:784 apps/accounts/models.py:90
 msgid "Users"
 msgstr "Користувачі"
 
-#: acta/settings/base.py:798
+#: acta/settings/base.py:789
 msgid "Groups"
 msgstr "Групи"
 
-#: acta/settings/base.py:804
+#: acta/settings/base.py:795
 msgid "Sites"
 msgstr "Сайти"
 
-#: acta/settings/base.py:810
+#: acta/settings/base.py:801
 msgid "Email addresses"
 msgstr "Електронні адреси"
 
-#: acta/settings/base.py:816
+#: acta/settings/base.py:807
 msgid "Social apps"
 msgstr "Соціальні застосунки"
 
-#: acta/settings/base.py:822
+#: acta/settings/base.py:813
 msgid "Social accounts"
 msgstr "Соціальні акаунти"
 
@@ -218,9 +221,9 @@ msgstr "Це посилання-запрошення вже використан
 #: apps/accounts/views.py:444
 msgid "That invite link has expired — ask the admin to resend it."
 msgstr ""
-"Термін дії запрошення минув — попросіть адміністратора надіслати його ще "
-"раз.Термін дії посилання-запрошення минув — попросіть адміністратора "
-"надіслати його ще раз."
+"Термін дії запрошення минув — попросіть адміністратора надіслати його ще раз."
+"Термін дії посилання-запрошення минув — попросіть адміністратора надіслати "
+"його ще раз."
 
 #: apps/accounts/views.py:461
 #, python-format
@@ -243,19 +246,15 @@ msgstr "Аватар оновлено."
 msgid "Avatar removed."
 msgstr "Аватар видалено."
 
-#: apps/activity/models.py:73
+#: apps/activity/models.py:72
 msgid "Web"
 msgstr "Веб"
 
-#: apps/activity/models.py:74
+#: apps/activity/models.py:73
 msgid "MCP"
 msgstr "MCP"
 
-#: apps/activity/models.py:75
-msgid "GitHub"
-msgstr "GitHub"
-
-#: apps/activity/models.py:166
+#: apps/activity/models.py:160
 msgid "Activity log entry"
 msgstr "Запис журналу активності"
 
@@ -299,11 +298,11 @@ msgstr "Крок"
 msgid "Note"
 msgstr "Нотатка"
 
-#: apps/agents/models.py:198 apps/github/models.py:14
+#: apps/agents/models.py:198
 msgid "Pull request"
 msgstr "Pull request"
 
-#: apps/agents/models.py:199 apps/github/models.py:13
+#: apps/agents/models.py:199
 msgid "Commit"
 msgstr "Коміт"
 
@@ -355,117 +354,117 @@ msgstr "Питання агента"
 msgid "Agent questions"
 msgstr "Питання агентів"
 
-#: apps/agents/undo.py:60
+#: apps/agents/undo.py:58
 msgid "The task was deleted; deleted tasks cannot be brought back."
 msgstr "Задачу видалено; видалені задачі повернути не можна."
 
-#: apps/agents/undo.py:61
+#: apps/agents/undo.py:59
 msgid "Turning a task into an epic is not undone automatically."
 msgstr "Перетворення задачі на епік не скасовується автоматично."
 
-#: apps/agents/undo.py:62
+#: apps/agents/undo.py:60
 msgid "Turning an epic into a task is not undone automatically."
 msgstr "Перетворення епіка на задачу не скасовується автоматично."
 
-#: apps/agents/undo.py:63
+#: apps/agents/undo.py:61
 msgid "Moving a task to another project is not undone automatically."
 msgstr "Перенесення задачі в інший проєкт не скасовується автоматично."
 
-#: apps/agents/undo.py:180
+#: apps/agents/undo.py:178
 #, python-format
 msgid "Archive the task the agent created: %(title)s"
 msgstr "Архівувати задачу, яку створив агент: %(title)s"
 
-#: apps/agents/undo.py:193
+#: apps/agents/undo.py:191
 msgid "The task no longer exists."
 msgstr "Задачі вже не існує."
 
-#: apps/agents/undo.py:206
+#: apps/agents/undo.py:204
 #, python-format
 msgid "Changes to %(kind)s are not undone automatically."
 msgstr "Зміни в %(kind)s не скасовуються автоматично."
 
-#: apps/agents/undo.py:273
+#: apps/agents/undo.py:271
 msgid "The earlier text was not recorded."
 msgstr "Попередній текст не збережено."
 
-#: apps/agents/undo.py:313
+#: apps/agents/undo.py:311
 msgid "This kind of change is not undone automatically."
 msgstr "Така зміна не скасовується автоматично."
 
-#: apps/agents/undo.py:344
+#: apps/agents/undo.py:342
 msgid "Changed again after the agent; the later value stays."
 msgstr "Після агента змінено ще раз; залишиться пізніше значення."
 
-#: apps/agents/undo.py:351
+#: apps/agents/undo.py:349
 msgid "The earlier value no longer exists."
 msgstr "Попереднього значення вже не існує."
 
-#: apps/agents/undo.py:360
+#: apps/agents/undo.py:358
 msgid "restore from archive"
 msgstr "повернути з архіву"
 
-#: apps/agents/undo.py:363
+#: apps/agents/undo.py:361
 msgid "archive again"
 msgstr "знову архівувати"
 
-#: apps/agents/undo.py:373
+#: apps/agents/undo.py:371
 msgid "labels"
 msgstr "мітки"
 
-#: apps/agents/undo.py:379
+#: apps/agents/undo.py:377
 #, python-format
 msgid "Put back: %(fields)s"
 msgstr "Повернути: %(fields)s"
 
-#: apps/agents/undo.py:412
+#: apps/agents/undo.py:410
 msgid "The other task is gone or was not recorded."
 msgstr "Іншої задачі вже немає або її не збережено."
 
-#: apps/agents/undo.py:416
+#: apps/agents/undo.py:414
 #, python-format
 msgid "Remove the %(kind)s link the agent added"
 msgstr "Прибрати зв’язок «%(kind)s», який додав агент"
 
-#: apps/agents/undo.py:418
+#: apps/agents/undo.py:416
 #, python-format
 msgid "Restore the %(kind)s link the agent removed"
 msgstr "Повернути зв’язок «%(kind)s», який прибрав агент"
 
-#: apps/agents/undo.py:447 apps/agents/undo.py:459 apps/agents/undo.py:466
-#: apps/agents/undo.py:479 apps/agents/undo.py:486
+#: apps/agents/undo.py:445 apps/agents/undo.py:457 apps/agents/undo.py:464
+#: apps/agents/undo.py:477 apps/agents/undo.py:484
 #, python-format
 msgid "Comment #%(id)s"
 msgstr "Коментар #%(id)s"
 
-#: apps/agents/undo.py:448
+#: apps/agents/undo.py:446
 msgid "Delete the comment the agent posted"
 msgstr "Видалити коментар, який написав агент"
 
-#: apps/agents/undo.py:460
+#: apps/agents/undo.py:458
 msgid "Edited again after the agent; the later text stays."
 msgstr "Після агента відредаговано ще раз; залишиться пізніший текст."
 
-#: apps/agents/undo.py:467
+#: apps/agents/undo.py:465
 msgid "Put back the text from before the agent's edit"
 msgstr "Повернути текст, який був до правки агента"
 
-#: apps/agents/undo.py:480
+#: apps/agents/undo.py:478
 msgid "The deleted text was not recorded."
 msgstr "Видалений текст не збережено."
 
-#: apps/agents/undo.py:487
+#: apps/agents/undo.py:485
 msgid "Post the deleted comment again"
 msgstr "Знову опублікувати видалений коментар"
 
-#: apps/agents/undo.py:603
+#: apps/agents/undo.py:601
 msgid ""
 "Only the person the agent worked for, or an admin, can undo this session."
 msgstr ""
 "Скасувати цю сесію може лише людина, для якої працював агент, або "
 "адміністратор."
 
-#: apps/agents/undo.py:605 apps/agents/undo.py:609
+#: apps/agents/undo.py:603 apps/agents/undo.py:607
 msgid "This session was already undone."
 msgstr "Цю сесію вже скасовано."
 
@@ -548,9 +547,8 @@ msgstr "Відповіді не можуть мати власних відпо�
 #: apps/comments/models.py:117
 msgid "A reply must belong to the same target as its parent."
 msgstr ""
-"Відповідь має належати тому самому об'єкту, що й батьківський "
-"коментар.Відповідь має належати до того самого об'єкта, що й батьківський "
-"коментар."
+"Відповідь має належати тому самому об'єкту, що й батьківський коментар."
+"Відповідь має належати до того самого об'єкта, що й батьківський коментар."
 
 #: apps/comments/serializers.py:77
 msgid "You are not a member of this task's workspace."
@@ -632,40 +630,6 @@ msgstr[3] "%(n)s задач ще відкрито"
 #: apps/cycles/services.py:573
 msgid "Everything's done — nice."
 msgstr "Усе зроблено — чудово."
-
-#: apps/github/models.py:24
-msgid "Pushed"
-msgstr "Запушено"
-
-#: apps/github/models.py:25
-msgid "Landed"
-msgstr "У гілці інтеграції"
-
-#: apps/github/models.py:26
-msgid "Draft"
-msgstr "Чернетка"
-
-#: apps/github/models.py:27 apps/web/focus.py:279
-#: templates/web/_epic_panel.html:21 templates/web/_inbox_preview.html:18
-#: templates/web/_inbox_preview.html:38
-msgid "Open"
-msgstr "Відкрити"
-
-#: apps/github/models.py:28
-msgid "Merged"
-msgstr "Злито"
-
-#: apps/github/models.py:29 apps/web/activity_header.py:54
-msgid "Closed"
-msgstr "Закрито"
-
-#: apps/github/models.py:86
-msgid "Code link"
-msgstr "Посилання на код"
-
-#: apps/github/models.py:87
-msgid "Code links"
-msgstr "Посилання на код"
 
 #: apps/labels/models.py:7
 msgid ""
@@ -810,7 +774,7 @@ msgstr "Майлстоуни"
 #: templates/web/_dashboard_inner.html:19
 #: templates/web/_dashboard_inner.html:89
 #: templates/web/_dashboard_inner.html:228
-#: templates/web/projects/_activity_event.html:101
+#: templates/web/projects/_activity_event.html:99
 msgid "open"
 msgstr "відкрити"
 
@@ -1606,6 +1570,10 @@ msgstr "Тихі години оновлено."
 msgid "Quiet hours turned off."
 msgstr "Тихі години вимкнено."
 
+#: apps/web/activity_header.py:54
+msgid "Closed"
+msgstr "Закрито"
+
 #: apps/web/activity_header.py:64 apps/web/views_activity.py:67
 #: templates/web/projects/_task_meta.html:124
 msgid "Created"
@@ -1906,6 +1874,11 @@ msgstr "%(count)d дн. після %(milestone)s"
 #, python-format
 msgid "%(status)s for %(count)d days"
 msgstr "%(status)s уже %(count)d дн."
+
+#: apps/web/focus.py:279 templates/web/_epic_panel.html:21
+#: templates/web/_inbox_preview.html:18 templates/web/_inbox_preview.html:38
+msgid "Open"
+msgstr "Відкрити"
 
 #: apps/web/focus.py:281
 msgid "Review"
@@ -2387,37 +2360,37 @@ msgid "created the task"
 msgstr "створено задачу"
 
 #: apps/web/templatetags/web_extras.py:533
-#: templates/web/projects/_activity_event.html:25
+#: templates/web/projects/_activity_event.html:23
 msgid "changed status"
 msgstr "змінено статус"
 
 #: apps/web/templatetags/web_extras.py:534
-#: templates/web/projects/_activity_event.html:52
+#: templates/web/projects/_activity_event.html:50
 msgid "changed assignee"
 msgstr "змінено виконавця"
 
 #: apps/web/templatetags/web_extras.py:535
-#: templates/web/projects/_activity_event.html:42
+#: templates/web/projects/_activity_event.html:40
 msgid "changed start date"
 msgstr "змінено дату початку"
 
 #: apps/web/templatetags/web_extras.py:536
-#: templates/web/projects/_activity_event.html:37
+#: templates/web/projects/_activity_event.html:35
 msgid "changed due date"
 msgstr "змінено дедлайн"
 
 #: apps/web/templatetags/web_extras.py:537
-#: templates/web/projects/_activity_event.html:47
+#: templates/web/projects/_activity_event.html:45
 msgid "changed end date"
 msgstr "змінено дату завершення"
 
 #: apps/web/templatetags/web_extras.py:538
-#: templates/web/projects/_activity_event.html:32
+#: templates/web/projects/_activity_event.html:30
 msgid "changed priority"
 msgstr "змінено пріоритет"
 
 #: apps/web/templatetags/web_extras.py:539
-#: templates/web/projects/_activity_event.html:78
+#: templates/web/projects/_activity_event.html:76
 msgid "changed labels"
 msgstr "змінено мітки"
 
@@ -2454,47 +2427,43 @@ msgid "added a link"
 msgstr "додав(ла) зв'язок"
 
 #: apps/web/templatetags/web_extras.py:548
-msgid "linked code"
-msgstr "пов’язав код"
-
-#: apps/web/templatetags/web_extras.py:549
 msgid "removed a link"
 msgstr "прибрав(ла) зв'язок"
 
-#: apps/web/templatetags/web_extras.py:550
+#: apps/web/templatetags/web_extras.py:549
 msgid "deleted the task"
 msgstr "видалено задачу"
 
-#: apps/web/templatetags/web_extras.py:551
-#: templates/web/projects/_activity_event.html:93
+#: apps/web/templatetags/web_extras.py:550
+#: templates/web/projects/_activity_event.html:91
 msgid "added a comment"
 msgstr "додано коментар"
 
-#: apps/web/templatetags/web_extras.py:552
+#: apps/web/templatetags/web_extras.py:551
 msgid "edited a comment"
 msgstr "відредаговано коментар"
 
-#: apps/web/templatetags/web_extras.py:553
+#: apps/web/templatetags/web_extras.py:552
 msgid "deleted a comment"
 msgstr "видалено коментар"
 
-#: apps/web/templatetags/web_extras.py:554
+#: apps/web/templatetags/web_extras.py:553
 msgid "attached a file"
 msgstr "прикріпив файл"
 
-#: apps/web/templatetags/web_extras.py:555
+#: apps/web/templatetags/web_extras.py:554
 msgid "removed an attachment"
 msgstr "видалив вкладення"
 
-#: apps/web/templatetags/web_extras.py:556
+#: apps/web/templatetags/web_extras.py:555
 msgid "added a member"
 msgstr "додано учасника"
 
-#: apps/web/templatetags/web_extras.py:557
+#: apps/web/templatetags/web_extras.py:556
 msgid "removed a member"
 msgstr "учасника виключено з простору"
 
-#: apps/web/templatetags/web_extras.py:558
+#: apps/web/templatetags/web_extras.py:557
 msgid "changed a member role"
 msgstr "змінено роль учасника"
 
@@ -2794,8 +2763,8 @@ msgstr "Це не епік."
 #: apps/web/views_task_edits.py:408
 #, python-format
 msgid ""
-"It collects work from %(projects)s — a subtask lives in its parent's project,"
-" so that work would be orphaned."
+"It collects work from %(projects)s — a subtask lives in its parent's "
+"project, so that work would be orphaned."
 msgstr ""
 
 #: apps/web/views_task_edits.py:416
@@ -2873,9 +2842,8 @@ msgstr "Запрошення надіслано на %(email)s."
 #: apps/web/views_workspaces.py:513
 msgid "Invite created but email failed — copy the link from the list."
 msgstr ""
-"Запрошення створено, але лист не надіслався — скопіюйте посилання зі "
-"списку.Запрошення створено, але лист не надіслався — скопіюйте посилання зі "
-"списку."
+"Запрошення створено, але лист не надіслався — скопіюйте посилання зі списку."
+"Запрошення створено, але лист не надіслався — скопіюйте посилання зі списку."
 
 #: apps/web/views_workspaces.py:536
 msgid "Invite not found"
@@ -3041,11 +3009,13 @@ msgstr "Створіть свій акаунт"
 #, python-format
 msgid ""
 "\n"
-"    You're joining <span class=\"text-foreground\">%(workspace)s</span> as <span class=\"text-foreground\">%(role)s</span>.\n"
+"    You're joining <span class=\"text-foreground\">%(workspace)s</span> as "
+"<span class=\"text-foreground\">%(role)s</span>.\n"
 "    "
 msgstr ""
 "\n"
-"    Ви приєднуєтесь до <span class=\"text-foreground\">%(workspace)s</span> як <span class=\"text-foreground\">%(role)s</span>.\n"
+"    Ви приєднуєтесь до <span class=\"text-foreground\">%(workspace)s</span> "
+"як <span class=\"text-foreground\">%(role)s</span>.\n"
 "    "
 
 #: templates/account/signup.html:28
@@ -3355,19 +3325,17 @@ msgstr "Як підключити токен у Claude Desktop / Cursor"
 msgid ""
 "Acta speaks <strong>HTTP MCP</strong>. One endpoint, one token, no SSH or "
 "wrapper scripts. Paste the snippet below into your MCP client's config — for "
-"Claude Desktop on macOS that's <code class=\"text-"
-"foreground\">~/Library/Application "
-"Support/Claude/claude_desktop_config.json</code>. The token is filled in "
-"right after you create one (otherwise replace the placeholder); then fully "
-"quit and reopen the client."
+"Claude Desktop on macOS that's <code class=\"text-foreground\">~/Library/"
+"Application Support/Claude/claude_desktop_config.json</code>. The token is "
+"filled in right after you create one (otherwise replace the placeholder); "
+"then fully quit and reopen the client."
 msgstr ""
 "Acta розуміє <strong>HTTP MCP</strong>. Один endpoint, один токен, без SSH і "
 "скриптів-обгорток. Вставте фрагмент нижче в конфіг вашого MCP-клієнта — для "
-"Claude Desktop на macOS це <code class=\"text-"
-"foreground\">~/Library/Application "
-"Support/Claude/claude_desktop_config.json</code>. Токен підставляється одразу"
-" після створення (інакше замініть заглушку); потім повністю закрийте клієнта "
-"і відкрийте знову."
+"Claude Desktop на macOS це <code class=\"text-foreground\">~/Library/"
+"Application Support/Claude/claude_desktop_config.json</code>. Токен "
+"підставляється одразу після створення (інакше замініть заглушку); потім "
+"повністю закрийте клієнта і відкрийте знову."
 
 #: templates/accounts/settings.html:328 templates/accounts/settings.html:329
 msgid "Copy snippet"
@@ -3376,8 +3344,8 @@ msgstr "Скопіювати фрагмент"
 #: templates/accounts/settings.html:335
 msgid ""
 "For Cursor / Cline use the same URL and header in their MCP settings panel. "
-"Rate limit is 60 requests per minute per token. Revoke any token above to cut"
-" access immediately."
+"Rate limit is 60 requests per minute per token. Revoke any token above to "
+"cut access immediately."
 msgstr ""
 "Для Cursor / Cline використовуйте той самий URL і заголовок у їхній панелі "
 "налаштувань MCP. Обмеження — 60 запитів на хвилину на токен. Відкличте будь-"
@@ -3501,12 +3469,11 @@ msgstr "Підключення застосунку до Acta"
 #: templates/mcp/oauth_consent.html:32
 #, python-format
 msgid ""
-"An application that says it is <strong class=\"text-"
-"foreground\">%(name)s</strong> wants to connect to your Acta account."
+"An application that says it is <strong class=\"text-foreground\">%(name)s</"
+"strong> wants to connect to your Acta account."
 msgstr ""
-"Застосунок, який називає себе <strong class=\"text-"
-"foreground\">%(name)s</strong>, хоче підключитися до вашого облікового запису"
-" Acta."
+"Застосунок, який називає себе <strong class=\"text-foreground\">%(name)s</"
+"strong>, хоче підключитися до вашого облікового запису Acta."
 
 #: templates/mcp/oauth_consent.html:57
 msgid "Not you?"
@@ -3600,8 +3567,8 @@ msgstr "Зберегти"
 
 #: templates/telegram/_settings.html:116
 msgid ""
-"Notifications fired inside this window are bundled into one digest sent right"
-" after it ends."
+"Notifications fired inside this window are bundled into one digest sent "
+"right after it ends."
 msgstr ""
 "Сповіщення, що приходять у цей проміжок, збираються в один дайджест і "
 "надсилаються одразу після його завершення."
@@ -3677,8 +3644,8 @@ msgid ""
 "Selected tasks will be moved out of My Work and the kanban. They stay in the "
 "database and can be restored from the admin."
 msgstr ""
-"Виділені задачі будуть прибрані з My Work та канбану. Вони залишаються в БД і"
-" можуть бути відновлені з адмінки."
+"Виділені задачі будуть прибрані з My Work та канбану. Вони залишаються в БД "
+"і можуть бути відновлені з адмінки."
 
 #: templates/web/_bulk_archive_confirm.html:92
 #: templates/web/_dashboard_inner.html:319
@@ -4590,8 +4557,8 @@ msgid ""
 "Flow in %(name)s over the last %(counter)s week — replayed from the activity "
 "log."
 msgid_plural ""
-"Flow in %(name)s over the last %(counter)s weeks — replayed from the activity"
-" log."
+"Flow in %(name)s over the last %(counter)s weeks — replayed from the "
+"activity log."
 msgstr[0] ""
 "Потік у %(name)s за останній %(counter)s тиждень — відтворено з журналу "
 "активності."
@@ -4720,8 +4687,8 @@ msgid ""
 "The longest queue is %(stage)s, at ≈%(days)s days — %(ratio)s× the time "
 "anyone spends working on it."
 msgstr ""
-"Найдовша черга — %(stage)s, ≈%(days)s днів: у %(ratio)s× більше часу, ніж над"
-" нею працюють."
+"Найдовша черга — %(stage)s, ≈%(days)s днів: у %(ratio)s× більше часу, ніж "
+"над нею працюють."
 
 #: templates/web/_insights_wait_work.html:55
 #, python-format
@@ -4997,7 +4964,7 @@ msgid "commented on"
 msgstr "прокоментував(ла)"
 
 #: templates/web/_notification_row.html:52
-#: templates/web/projects/_activity_event.html:57
+#: templates/web/projects/_activity_event.html:55
 msgid "moved"
 msgstr "перемістив(ла)"
 
@@ -5201,8 +5168,8 @@ msgstr "Залишиться як є"
 
 #: templates/web/agents/session_detail.html:119
 msgid ""
-"Undo everything this agent session changed? The undo itself is logged and can"
-" be redone by hand."
+"Undo everything this agent session changed? The undo itself is logged and "
+"can be redone by hand."
 msgstr ""
 "Скасувати все, що змінила ця сесія агента? Скасування теж записується в "
 "журнал, і його можна повторити вручну."
@@ -5292,8 +5259,8 @@ msgstr "Епіки вимкнені для цього воркспейсу."
 
 #: templates/web/epics.html:71
 msgid ""
-"Turn them on in workspace settings to group tasks from several projects under"
-" one effort."
+"Turn them on in workspace settings to group tasks from several projects "
+"under one effort."
 msgstr ""
 
 #: templates/web/epics.html:82
@@ -5302,8 +5269,8 @@ msgstr "Епіків ще немає."
 
 #: templates/web/epics.html:84
 msgid ""
-"An epic collects tasks from across the workspace — a migration, a release, an"
-" audit. Its progress and dates come from the tasks inside it."
+"An epic collects tasks from across the workspace — a migration, a release, "
+"an audit. Its progress and dates come from the tasks inside it."
 msgstr ""
 
 #: templates/web/epics.html:100
@@ -5535,14 +5502,14 @@ msgid ""
 "link. With “Can view when I'm busy” Acta sees no titles or guests."
 msgstr ""
 "<strong>Outlook / Microsoft 365:</strong> Параметри → Календар → Спільні "
-"календарі → Опублікувати календар, оберіть «Може переглядати всі відомості» і"
-" скопіюйте посилання ICS. З рівнем «Може бачити, коли я зайнятий» Acta не "
+"календарі → Опублікувати календар, оберіть «Може переглядати всі відомості» "
+"і скопіюйте посилання ICS. З рівнем «Може бачити, коли я зайнятий» Acta не "
 "бачить ні назв, ні гостей."
 
 #: templates/web/meetings/_calendar_sync_body.html:145
 msgid ""
-"<strong>Apple iCloud:</strong> Calendar → share icon → Public Calendar → copy"
-" the webcal:// link."
+"<strong>Apple iCloud:</strong> Calendar → share icon → Public Calendar → "
+"copy the webcal:// link."
 msgstr ""
 "<strong>Apple iCloud:</strong> Календар → значок спільного доступу → "
 "Публічний календар → скопіюйте посилання webcal://."
@@ -6266,8 +6233,8 @@ msgstr "задач закрито за день"
 
 #: templates/web/milestones/detail.html:330
 msgid ""
-"Read off the activity log, never from due dates — a burndown drawn from plans"
-" cannot be wrong."
+"Read off the activity log, never from due dates — a burndown drawn from "
+"plans cannot be wrong."
 msgstr ""
 
 #: templates/web/milestones/detail.html:332
@@ -6432,10 +6399,10 @@ msgstr "Ви ще не належите до жодного робочого п�
 #: templates/web/no_workspaces.html:17
 msgid "Ask an admin to add you. Share this email so they can find you:"
 msgstr ""
-"Попросіть адміністратора додати вас. Надішліть цю пошту, щоб вас "
-"знайшли:Попроси адміністратора додати тебе. Поділись цим email, щоб тебе "
-"знайшли:Попросіть адміністратора додати вас. Поділіться цією електронною "
-"адресою, щоб вас знайшли:"
+"Попросіть адміністратора додати вас. Надішліть цю пошту, щоб вас знайшли:"
+"Попроси адміністратора додати тебе. Поділись цим email, щоб тебе знайшли:"
+"Попросіть адміністратора додати вас. Поділіться цією електронною адресою, "
+"щоб вас знайшли:"
 
 #: templates/web/no_workspaces.html:23
 msgid ""
@@ -6448,83 +6415,71 @@ msgstr ""
 msgid "Done by an AI agent through the MCP server, on this person’s behalf"
 msgstr "Зроблено ШІ-агентом через MCP-сервер від імені цієї людини"
 
-#: templates/web/projects/_activity_event.html:22
-msgid "Done by the GitHub integration from a commit or pull request"
-msgstr "Зроблено інтеграцією з GitHub за комітом або pull request"
-
-#: templates/web/projects/_activity_event.html:39
-#: templates/web/projects/_activity_event.html:44
-#: templates/web/projects/_activity_event.html:49
-#: templates/web/projects/_activity_event.html:107
+#: templates/web/projects/_activity_event.html:37
+#: templates/web/projects/_activity_event.html:42
+#: templates/web/projects/_activity_event.html:47
+#: templates/web/projects/_activity_event.html:105
 msgid "cleared"
 msgstr "очищено"
 
-#: templates/web/projects/_activity_event.html:54
+#: templates/web/projects/_activity_event.html:52
 msgid "unassigned"
 msgstr "знято виконавця"
 
-#: templates/web/projects/_activity_event.html:65
+#: templates/web/projects/_activity_event.html:63
 msgid "committed to"
 msgstr "закріплено за"
 
-#: templates/web/projects/_activity_event.html:68
+#: templates/web/projects/_activity_event.html:66
 msgid "taken out of its milestone"
 msgstr "вилучено з майлстоуна"
 
-#: templates/web/projects/_activity_event.html:72
+#: templates/web/projects/_activity_event.html:70
 msgid "moved to cycle"
 msgstr "перенесено в цикл"
 
-#: templates/web/projects/_activity_event.html:73
+#: templates/web/projects/_activity_event.html:71
 #, python-format
 msgid "Cycle %(n)s"
 msgstr "Цикл %(n)s"
 
-#: templates/web/projects/_activity_event.html:75
+#: templates/web/projects/_activity_event.html:73
 msgid "removed from cycle"
 msgstr "прибрано з циклу"
 
-#: templates/web/projects/_activity_event.html:85
+#: templates/web/projects/_activity_event.html:83
 msgid "now blocks"
 msgstr "тепер блокує"
 
-#: templates/web/projects/_activity_event.html:85
+#: templates/web/projects/_activity_event.html:83
 msgid "now blocked by"
 msgstr "тепер заблоковано"
 
-#: templates/web/projects/_activity_event.html:85
+#: templates/web/projects/_activity_event.html:83
 msgid "linked"
 msgstr "пов’язано"
 
-#: templates/web/projects/_activity_event.html:89
+#: templates/web/projects/_activity_event.html:87
 msgid "unlinked"
 msgstr "відв'язано"
 
-#: templates/web/projects/_activity_event.html:105
+#: templates/web/projects/_activity_event.html:103
 msgid "changed size"
 msgstr "змінено розмір"
 
-#: templates/web/projects/_activity_event.html:110
+#: templates/web/projects/_activity_event.html:108
 msgid "renamed"
 msgstr "перейменував(ла)"
 
-#: templates/web/projects/_activity_event.html:112
+#: templates/web/projects/_activity_event.html:110
 msgid "edited description"
 msgstr "відредагував(ла) опис"
 
-#: templates/web/projects/_activity_event.html:117
-msgid "linked pull request"
-msgstr "пов’язав pull request"
-
-#: templates/web/projects/_activity_event.html:117
-msgid "linked commit"
-msgstr "пов’язав коміт"
-
-#: templates/web/projects/_activity_event.html:121
+#: templates/web/projects/_activity_event.html:115
 msgid "attached"
 msgstr "прикріпив"
 
-#: templates/web/projects/_activity_event.html:124
+#: templates/web/projects/_activity_event.html:118
 msgid "removed attachment"
 msgstr "видалив вкладення"
 
@@ -6785,8 +6740,9 @@ msgstr "Напишіть опис…"
 #: templates/web/projects/_update_edit_form.html:45
 msgid "Paste or drop an image to embed it · double-click an image to preview"
 msgstr ""
-"Вставте або перетягніть зображення · подвійний клік відкриває переглядВставте"
-" або перетягніть зображення, щоб вбудувати · подвійний клік для перегляду"
+"Вставте або перетягніть зображення · подвійний клік відкриває "
+"переглядВставте або перетягніть зображення, щоб вбудувати · подвійний клік "
+"для перегляду"
 
 #: templates/web/projects/_disambiguate.html:28
 #, python-format
@@ -6795,8 +6751,8 @@ msgstr "На %(slug)s відгукується більше ніж один за
 
 #: templates/web/projects/_disambiguate.html:31
 msgid ""
-"Project keys are unique inside a workspace, not across them. Pick the one you"
-" meant."
+"Project keys are unique inside a workspace, not across them. Pick the one "
+"you meant."
 msgstr ""
 "Ключі проєктів унікальні в межах воркспейсу, а не між ними. Оберіть "
 "потрібний."
@@ -8071,8 +8027,8 @@ msgid ""
 "Set up a rule and Acta will create the task for you on its cadence — every "
 "week, every two weeks, on specific days."
 msgstr ""
-"Налаштуйте правило, і Acta створюватиме задачу за розкладом — щотижня, що два"
-" тижні, у певні дні."
+"Налаштуйте правило, і Acta створюватиме задачу за розкладом — щотижня, що "
+"два тижні, у певні дні."
 
 #: templates/web/recurring/_recurring_inner.html:43
 msgid "All assignees"
@@ -8218,9 +8174,9 @@ msgstr[3] "%(counter)s тижд."
 #: templates/web/workspaces/_settings_cycles.html:70
 msgid "Anchor for cycle 1; later cycles roll from here. Defaults to today."
 msgstr ""
-"Точка відліку для циклу 1; наступні цикли рахуються від неї. За замовчуванням"
-" — сьогодні.Якір циклу 1; наступні цикли котяться звідси. За замовчуванням "
-"сьогодні."
+"Точка відліку для циклу 1; наступні цикли рахуються від неї. За "
+"замовчуванням — сьогодні.Якір циклу 1; наступні цикли котяться звідси. За "
+"замовчуванням сьогодні."
 
 #: templates/web/workspaces/_settings_cycles.html:75
 msgid "Auto roll over unfinished tasks"
@@ -8228,8 +8184,8 @@ msgstr "Авто-перенос незавершених задач"
 
 #: templates/web/workspaces/_settings_cycles.html:76
 msgid ""
-"When a cycle ends, its unfinished tasks move into the next active cycle. Done"
-" and cancelled stay."
+"When a cycle ends, its unfinished tasks move into the next active cycle. "
+"Done and cancelled stay."
 msgstr ""
 "Коли цикл завершується, його незавершені задачі переходять у наступний "
 "активний цикл. Завершені та скасовані залишаються."
@@ -8375,8 +8331,8 @@ msgstr "Дозволити учасникам розсилати оголоше�
 msgid ""
 "When off, only owners and admins can post a workspace-wide announcement."
 msgstr ""
-"Коли вимкнено, оголошення на весь простір можуть публікувати лише власники та"
-" адміни."
+"Коли вимкнено, оголошення на весь простір можуть публікувати лише власники "
+"та адміни."
 
 #: templates/web/workspaces/_settings_general.html:108
 msgid "Auto-archive runs nightly; archived tasks stay searchable."
@@ -8493,8 +8449,8 @@ msgstr "Створити групу"
 
 #: templates/web/workspaces/_settings_labels.html:222
 msgid ""
-"Drag labels to reorder; drop one in another group to move it. Every workspace"
-" member can edit."
+"Drag labels to reorder; drop one in another group to move it. Every "
+"workspace member can edit."
 msgstr ""
 "Перетягуйте мітки, щоб змінити порядок; киньте мітку в іншу групу, щоб "
 "перемістити. Редагувати може будь-який учасник воркспейсу."
@@ -8554,8 +8510,8 @@ msgid ""
 "Block status changes until specific fields are set. Stops 'forgot the "
 "assignee' moves before they happen."
 msgstr ""
-"Блокує зміну статусу, поки не заповнені вказані поля. Зупиняє переходи «забув"
-" виконавця»."
+"Блокує зміну статусу, поки не заповнені вказані поля. Зупиняє переходи "
+"«забув виконавця»."
 
 #: templates/web/workspaces/_settings_required.html:45
 msgid "Leaving To do"
@@ -8656,8 +8612,8 @@ msgid ""
 "People who can view, create, or administer this workspace. Roles cascade to "
 "all projects."
 msgstr ""
-"Люди, які можуть переглядати, створювати або адмініструвати цей простір. Ролі"
-" поширюються на всі проєкти."
+"Люди, які можуть переглядати, створювати або адмініструвати цей простір. "
+"Ролі поширюються на всі проєкти."
 
 #: templates/web/workspaces/settings.html:97
 msgid "synced"
@@ -8706,6 +8662,39 @@ msgstr[3] "%(counter)s в очікуванні"
 #: templates/web/workspaces/settings.html:217
 msgid "Danger zone"
 msgstr "Небезпечна зона"
+
+#~ msgid "GitHub"
+#~ msgstr "GitHub"
+
+#~ msgid "Pushed"
+#~ msgstr "Запушено"
+
+#~ msgid "Landed"
+#~ msgstr "У гілці інтеграції"
+
+#~ msgid "Draft"
+#~ msgstr "Чернетка"
+
+#~ msgid "Merged"
+#~ msgstr "Злито"
+
+#~ msgid "Code link"
+#~ msgstr "Посилання на код"
+
+#~ msgid "Code links"
+#~ msgstr "Посилання на код"
+
+#~ msgid "linked code"
+#~ msgstr "пов’язав код"
+
+#~ msgid "Done by the GitHub integration from a commit or pull request"
+#~ msgstr "Зроблено інтеграцією з GitHub за комітом або pull request"
+
+#~ msgid "linked pull request"
+#~ msgstr "пов’язав pull request"
+
+#~ msgid "linked commit"
+#~ msgstr "пов’язав коміт"
 
 #~ msgid "Needs your decision"
 #~ msgstr "Потрібне ваше рішення"

@@ -302,7 +302,7 @@ def _task_agent_context(user: User, slug: str) -> dict[str, Any]:
     """Return what agents and code did on a task, for ``acta_get``.
 
     An agent picking a task up reads what earlier sessions tried and which
-    commits already name it, instead of starting from zero.
+    commits they logged, instead of starting from zero.
 
     Args:
         user: The caller.
@@ -329,16 +329,17 @@ def _task_agent_context(user: User, slug: str) -> dict[str, Any]:
     ]
     if sessions:
         extra["agent_sessions"] = sessions
+    from apps.agents.services import code_entries_for
+
     code = [
         {
-            "kind": link.kind,
-            "ref": link.short_ref,
-            "state": link.state,
-            "title": link.title,
-            "url": link.url,
-            **({"branch": link.branch} if link.branch else {}),
+            "kind": entry.kind,
+            "text": entry.text,
+            **({"url": entry.url} if entry.url else {}),
+            "session": entry.session_id,
+            "at": entry.created_at.isoformat(),
         }
-        for link in task.code_links.all()[:10]
+        for entry in code_entries_for(task)
     ]
     if code:
         extra["code"] = code

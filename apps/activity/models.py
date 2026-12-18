@@ -68,11 +68,9 @@ class ActivityLog(models.Model):
 
     VIA_WEB = "web"
     VIA_MCP = "mcp"
-    VIA_GITHUB = "github"
     VIA_CHOICES = [
         (VIA_WEB, _("Web")),
         (VIA_MCP, _("MCP")),
-        (VIA_GITHUB, _("GitHub")),
     ]
 
     workspace = models.ForeignKey(
@@ -134,18 +132,14 @@ class ActivityLog(models.Model):
         default=default_via,
         help_text=(
             "Surface the change came through: web for the app and its REST API, mcp for an AI agent "
-            "calling the MCP server, github for a commit or pull request. The actor is the same person "
-            "for web and mcp"
+            "calling the MCP server. The actor is the same person either way"
         ),
     )
     client = models.CharField(
         max_length=80,
         blank=True,
         default=default_client,
-        help_text=(
-            "Name of the MCP client that made the change (the API token's name), or the repository for "
-            "github; empty for web changes"
-        ),
+        help_text="Name of the MCP client that made the change (the API token's name), empty for web changes",
     )
     agent_session = models.ForeignKey(
         "agents.AgentSession",
@@ -154,7 +148,7 @@ class ActivityLog(models.Model):
         blank=True,
         default=default_agent_session,
         related_name="activity",
-        help_text="Agent session that made the change; empty for changes made by people or integrations",
+        help_text="Agent session that made the change; empty for changes made by people",
     )
     created_at = models.DateTimeField(
         auto_now_add=True,

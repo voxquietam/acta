@@ -166,7 +166,7 @@ class TestWorkLog:
         with pytest.raises(ValueError, match="does not take"):
             call(user, token, "acta_session", action="finish", text="x")
 
-    def test_a_pr_entry_links_the_pull_request_to_the_task(self, setup):
+    def test_logged_commits_show_on_the_task_for_the_next_agent(self, setup):
         user, _colleague, _ws, project, token, _secret = setup
         task = TaskFactory(project=project)
         call(user, token, "acta_session", action="start", task=task.slug)
@@ -175,12 +175,15 @@ class TestWorkLog:
             token,
             "acta_session",
             action="log",
-            kind="pr",
-            text="Opened the PR",
-            url="https://github.com/acme/app/pull/7",
+            kind="commit",
+            text="abc1234 add login redirect",
+            url="https://github.com/acme/app/commit/abc1234",
         )
-        link = task.code_links.get()
-        assert (link.kind, link.repo, link.ref) == ("pr", "acme/app", "7")
+        call(user, token, "acta_session", action="log", kind="step", text="Read the code")
+        code = call(user, token, "acta_get", ref=task.slug)["code"]
+        assert [(c["kind"], c["text"], c["url"]) for c in code] == [
+            ("commit", "abc1234 add login redirect", "https://github.com/acme/app/commit/abc1234"),
+        ]
 
     def test_another_persons_session_is_out_of_reach(self, setup):
         user, colleague, _ws, project, token, _secret = setup
