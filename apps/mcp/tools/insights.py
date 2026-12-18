@@ -372,3 +372,171 @@ def activity_digest(user: User, arguments: dict[str, Any]) -> Any:
         "moved": status_moves[:DIGEST_LIST_LIMIT],
         "discussed": discussed[:DIGEST_LIST_LIMIT],
     }
+
+
+#: Days without a change after which started work counts as stuck.
+STUCK_AFTER_DAYS = {
+    "day": 2,
+    "week": 5,
+}
+
+#: Rows each pulse list keeps.
+PULSE_LIST_LIMIT = 15
+
+
+def pulse(user: User, arguments: dict[str, Any]) -> Any:
+    """Build the pulse: what moved, what is stuck, what is at risk, what agents did.
+
+    The daily or weekly digest of ADR 0046, built from the log, the
+    tasks, the milestone forecasts and the agent sessions, with no model.
+    The user's own assistant turns it into prose through the ``pulse``
+    prompt; nothing is pushed anywhere.
+
+    Args:
+        user: The authenticated caller.
+        arguments: ``project`` (prefix) or ``workspace`` (slug), and
+            ``period`` (``day`` or ``week``, default ``week``).
+
+    Returns:
+        ``{scope, period, since, moved, stuck, milestones, agents, waiting}``.
+
+    Raises:
+        ValueError: When neither scope is given or it is not visible.
+    """
+    from django.db.models import Count, Q
+
+    from apps.activity.models import ActivityLog
+    from apps.agents.models import AgentDecision, AgentProposal, AgentSession
+    from apps.milestones.models import Milestone
+    from apps.milestones.services import forecast_warning
+
+    args = arguments or {}
+    period = args.get("period") or "week"
+    if period not in STUCK_AFTER_DAYS:
+        raise ValueError("'period' is day or week.")
+    project = resolve_project(user, args["project"]) if args.get("project") else None
+    if project is not None:
+        workspace = project.workspace
+    elif args.get("workspace"):
+        workspace = resolve_workspace(user, args["workspace"])
+    else:
+        raise ValueError("Pass 'project' (slug prefix) or 'workspace' (slug).")
+
+    now = timezone.now()
+    today = timezone.localdate()
+    days = 1 if period == "day" else 7
+    if period == "day" and today.weekday() == 0:
+        days = 3
+    since = now - datetime.timedelta(days=days)
+    digest_args = {"since": since.isoformat(), "workspace": workspace.slug}
+    if project is not None:
+        digest_args["project"] = project.slug_prefix
+    digest = activity_digest(user, digest_args)
+
+    scope = {"project": project} if project is not None else {"project__workspace": workspace}
+    open_work = (
+        Task.objects.work()
+        .filter(archived_at__isnull=True, **scope)
+        .exclude(status__in=[Task.STATUS_DONE, Task.STATUS_CANCELLED])
+        .select_related("project__workspace", "assignee")
+    )
+    quiet_since = now - datetime.timedelta(days=STUCK_AFTER_DAYS[period])
+    stalled = open_work.filter(
+        status__in=[Task.STATUS_IN_PROGRESS, Task.STATUS_IN_REVIEW],
+        updated_at__lt=quiet_since,
+    ).order_by("updated_at")
+    blocked = (
+        open_work.filter(status__in=[Task.STATUS_IN_PROGRESS, Task.STATUS_TODO])
+        .annotate(
+            open_blockers=Count(
+                "blocked_by",
+                filter=~Q(blocked_by__status__in=[Task.STATUS_DONE, Task.STATUS_CANCELLED]),
+            ),
+        )
+        .filter(open_blockers__gt=0)
+        .order_by("priority", "id")
+    )
+    overdue = open_work.filter(due_date__lt=today).order_by("due_date")
+
+    def rows(queryset, extra=None):
+        """Return task rows for the first few tasks of ``queryset``."""
+        return [
+            {
+                **_task_row(task),
+                "assignee": task.assignee.username if task.assignee_id else None,
+                **(extra(task) if extra else {}),
+            }
+            for task in queryset[:PULSE_LIST_LIMIT]
+        ]
+
+    milestones = Milestone.objects.filter(closed_at__isnull=True)
+    milestones = milestones.filter(projects=project) if project is not None else milestones.filter(workspace=workspace)
+    warnings = [
+        warning
+        for warning in (forecast_warning(milestone, today=today) for milestone in milestones.distinct())
+        if warning is not None
+    ]
+
+    sessions = AgentSession.objects.filter(workspace=workspace, last_activity_at__gte=since)
+    if project is not None:
+        sessions = sessions.filter(Q(task__project=project) | Q(activity__project_id=project.id)).distinct()
+    sessions = list(sessions.select_related("user", "task__project__workspace").order_by("-started_at")[:40])
+    change_counts = dict(
+        ActivityLog.objects.filter(agent_session_id__in=[session.id for session in sessions])
+        .values_list("agent_session_id")
+        .annotate(n=Count("id"))
+        .order_by(),
+    )
+    proposals = AgentProposal.objects.filter(workspace=workspace, status=AgentProposal.STATUS_OPEN)
+    questions = AgentDecision.objects.filter(workspace=workspace, status=AgentDecision.STATUS_OPEN)
+    if project is not None:
+        proposals = proposals.filter(Q(task__project=project) | Q(task__isnull=True))
+        questions = questions.filter(Q(task__project=project) | Q(task__isnull=True))
+
+    return {
+        "scope": project.slug_prefix if project is not None else workspace.slug,
+        "period": period,
+        "since": since.isoformat(),
+        "until": now.isoformat(),
+        "moved": {
+            "events": digest["events"],
+            "by_actor": digest["by_actor"],
+            "by_via": digest["by_via"],
+            "created": digest["created"][:PULSE_LIST_LIMIT],
+            "completed": digest["completed"][:PULSE_LIST_LIMIT],
+            "moved": digest["moved"][:PULSE_LIST_LIMIT],
+            "discussed": digest["discussed"][:PULSE_LIST_LIMIT],
+        },
+        "stuck": {
+            "quiet_days": STUCK_AFTER_DAYS[period],
+            "stalled": rows(stalled, lambda task: {"quiet_since": task.updated_at.date().isoformat()}),
+            "blocked": rows(blocked),
+            "overdue": rows(overdue),
+            "open_total": open_work.count(),
+        },
+        "milestones": warnings,
+        "agents": {
+            "sessions": len(sessions),
+            "by_person": dict(Counter(session.user.username for session in sessions)),
+            "undone": sum(1 for session in sessions if session.reverted_at),
+            "work": [
+                {
+                    "title": session.display_title,
+                    "by": session.user.username,
+                    "client": session.client or None,
+                    "status": session.status,
+                    "task": session.task.slug if session.task_id else None,
+                    "summary": (session.summary or "").strip()[:300] or None,
+                    "changes": change_counts.get(session.id, 0),
+                }
+                for session in sessions[:PULSE_LIST_LIMIT]
+            ],
+        },
+        "waiting": {
+            "questions": questions.count(),
+            "proposals": [
+                {"id": row.id, "title": row.title, "to": row.addressed_to.username if row.addressed_to_id else None}
+                for row in proposals.select_related("addressed_to")[:PULSE_LIST_LIMIT]
+            ],
+        },
+    }

@@ -301,6 +301,9 @@ def get(user: User, arguments: dict[str, Any]) -> Any:
     """
     args = arguments or {}
     kind, key = parse_ref(args.get("ref") or "")
+    view = args.get("view")
+    if view:
+        return _get_view(user, kind, key, view, args)
     if kind == "task":
         _only("acta_get (task)", args, {"ref", "activity_limit"})
         payload = read.task_get(user, {"slug": key})
@@ -323,6 +326,47 @@ def get(user: User, arguments: dict[str, Any]) -> Any:
         if milestone["state"] not in ("closed", "complete")
     ]
     return {"type": "project", **payload}
+
+
+#: ``acta_get view=`` → the kind of object it reads and the brief it returns.
+_GET_VIEWS = {
+    "brief": "milestone",
+    "release_notes": "milestone",
+    "review": "task",
+}
+
+
+def _get_view(user: User, kind: str, key, view: str, args: dict[str, Any]) -> dict[str, Any]:
+    """Return one of the briefs in :mod:`apps.mcp.tools.briefs` for ``acta_get``.
+
+    Args:
+        user: The caller.
+        kind: What the reference named.
+        key: The parsed reference.
+        view: ``brief`` or ``release_notes`` (milestone), ``review`` (epic).
+        args: All arguments, to refuse stray ones.
+
+    Returns:
+        The brief, with ``type`` and ``view``.
+
+    Raises:
+        ValueError: On an unknown view or one the object does not have.
+    """
+    from apps.mcp.tools import briefs
+
+    _only("acta_get (view)", args, {"ref", "view"})
+    wanted = _GET_VIEWS.get(view)
+    if wanted is None:
+        raise ValueError(f"'view' is one of {', '.join(_GET_VIEWS)}.")
+    if wanted != kind:
+        raise ValueError(f"view={view} is for a {'milestone' if wanted == 'milestone' else 'epic'}.")
+    if view == "brief":
+        payload = briefs.milestone_brief(user, key)
+    elif view == "release_notes":
+        payload = briefs.release_notes(user, key)
+    else:
+        payload = briefs.epic_review(user, key)
+    return {"type": kind, "view": view, **payload}
 
 
 def _task_agent_context(user: User, slug: str) -> dict[str, Any]:
@@ -462,16 +506,21 @@ def search(user: User, arguments: dict[str, Any]) -> Any:
 
 
 def activity(user: User, arguments: dict[str, Any]) -> Any:
-    """Read the activity log, as events or as a digest.
+    """Read the activity log, as events, as a digest, or as the pulse.
 
     Args:
         user: The authenticated caller.
-        arguments: Filters, plus ``summary`` for the digest.
+        arguments: Filters, plus ``summary`` for the digest or ``pulse``
+            (with ``period``) for the team digest.
 
     Returns:
-        The event list, or the digest from :func:`insights.activity_digest`.
+        The event list, the digest from :func:`insights.activity_digest`,
+        or the pulse from :func:`insights.pulse`.
     """
     args = dict(arguments or {})
+    if args.pop("pulse", False):
+        _only("acta_activity (pulse)", args, {"workspace", "project", "period"})
+        return insights.pulse(user, args)
     if args.pop("summary", False):
         _only(
             "acta_activity (summary)",
@@ -1109,10 +1158,18 @@ TOOLS: list[Tool] = [
             "Full record of one object. ref: task key (ACTA-128), project prefix (ACTA), milestone:12, or any "
             "Acta URL. A task comes with description, spec (plan, done_criteria, readiness for an agent), "
             "subtasks, links, comments, its epic's context, agent sessions and the last activity_limit events "
-            "(default 20). A project comes with members, counts, latest updates and open "
-            "milestones; a milestone with its breakdown and at-risk tasks."
+            "(default 20). A project comes with members, counts, latest updates and open milestones; a "
+            "milestone with its breakdown and at-risk tasks. view: brief or release_notes (milestone), review "
+            "(epic: progress against its goal, gap signals)."
         ),
-        inputSchema=_obj({"ref": _STR, "activity_limit": _INT}, ["ref"]),
+        inputSchema=_obj(
+            {
+                "ref": _STR,
+                "activity_limit": _INT,
+                "view": {"type": "string", "enum": list(_GET_VIEWS)},
+            },
+            ["ref"],
+        ),
         annotations=_READ,
     ),
     Tool(
@@ -1157,11 +1214,14 @@ TOOLS: list[Tool] = [
         description=(
             "The audit log, newest first. summary=true returns a digest instead: counts by type, person and "
             "via, and the tasks created, completed, moved and discussed (since defaults to 7 days ago). "
-            "via=mcp narrows to changes made by AI agents. Times are ISO 8601."
+            "pulse=true (project or workspace, period day|week): what moved, what is stuck, milestones at risk, "
+            "what agents did, what waits on people. via=mcp narrows to AI agents. Times are ISO 8601."
         ),
         inputSchema=_obj(
             {
                 "summary": _BOOL,
+                "pulse": _BOOL,
+                "period": {"type": "string", "enum": ["day", "week"]},
                 "workspace": _STR,
                 "project": _STR,
                 "task": _STR,

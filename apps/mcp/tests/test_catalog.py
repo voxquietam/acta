@@ -579,7 +579,18 @@ class TestOverHttp:
     def test_prompts_are_listed(self, client, token):
         body = self._post(client, token, "prompts/list")
         names = {prompt["name"] for prompt in body["result"]["prompts"]}
-        assert {"standup", "start-task", "finish-task", "plan-from-spec", "triage", "weekly-update"} == names
+        assert {
+            "standup",
+            "start-task",
+            "finish-task",
+            "plan-from-spec",
+            "triage",
+            "pulse",
+            "milestone",
+            "release-notes",
+            "epic-review",
+            "weekly-update",
+        } == names
 
     def test_start_task_embeds_the_task(self, client, token, setup):
         task = TaskFactory(project=setup[3], title="Wire the prompts")

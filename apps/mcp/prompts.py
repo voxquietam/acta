@@ -22,6 +22,7 @@ from typing import Any
 from mcp.types import GetPromptResult, Prompt, PromptArgument, PromptMessage, TextContent
 
 from apps.accounts.models import User
+from apps.mcp.tools import briefs, insights
 
 SERVER_INSTRUCTIONS = """\
 Acta is the team's task tracker and the shared record of who did what, people and AI agents alike. \
@@ -106,7 +107,7 @@ PROMPTS: list[Prompt] = [
     Prompt(
         name="plan-from-spec",
         title="Plan from a spec",
-        description="Break a spec, brief or meeting notes into an epic and sized, owned tasks.",
+        description="Break a spec or brief into an epic and sized tasks with done criteria, approved as one batch.",
         arguments=[
             _arg("project", "Project prefix the work belongs to", required=True),
             _arg("spec", "The text to plan from (or say where it is)"),
@@ -118,6 +119,39 @@ PROMPTS: list[Prompt] = [
         description="Go through unowned, unsized or unprioritised work in a project and propose the missing fields.",
         arguments=[
             _arg("project", "Project prefix", required=True),
+        ],
+    ),
+    Prompt(
+        name="pulse",
+        title="Pulse",
+        description="The team digest: what moved, what is stuck, milestones at risk, what agents did, what waits.",
+        arguments=[
+            _arg("scope", "Project prefix or workspace slug", required=True),
+            _arg("period", "day or week (default week)"),
+        ],
+    ),
+    Prompt(
+        name="milestone",
+        title="Milestone briefing",
+        description="What is left, what blocks it, the forecast date and the risk; scope trade-offs if it slips.",
+        arguments=[
+            _arg("milestone", "Milestone id, milestone:12, its URL or its name", required=True),
+        ],
+    ),
+    Prompt(
+        name="release-notes",
+        title="Release notes",
+        description="Draft release notes from a milestone's finished tasks and the agents' summaries.",
+        arguments=[
+            _arg("milestone", "Milestone id, milestone:12, its URL or its name", required=True),
+        ],
+    ),
+    Prompt(
+        name="epic-review",
+        title="Epic review",
+        description="How far an epic really is against its goal, and what is missing (tests, migrations, docs).",
+        arguments=[
+            _arg("epic", "Epic key, e.g. ACTA-40", required=True),
         ],
     ),
     Prompt(
@@ -168,6 +202,83 @@ def _task_context(user: User, ref: str) -> str:
     return json.dumps(payload, ensure_ascii=False, indent=1, default=str)
 
 
+def _json(payload: Any) -> str:
+    """Return a payload as a fenced JSON block for a prompt.
+
+    Args:
+        payload: What a tool would have returned.
+
+    Returns:
+        The block, compact enough not to waste the model's context.
+    """
+    return "```json\n" + json.dumps(payload, ensure_ascii=False, indent=1, default=str) + "\n```"
+
+
+def _milestone_id(user: User, ref: str) -> int:
+    """Resolve what a person types for a milestone to its id.
+
+    Takes ``12``, ``milestone:12``, a milestone URL, or a name (matched
+    case-insensitively among the caller's open milestones).
+
+    Args:
+        user: The caller.
+        ref: What they typed.
+
+    Returns:
+        The milestone's id.
+
+    Raises:
+        ValueError: When nothing or more than one milestone matches.
+    """
+    from apps.mcp.tools._shared import user_workspace_ids
+    from apps.mcp.tools.catalog import parse_ref
+    from apps.milestones.models import Milestone
+
+    text = ref.strip()
+    if text.isdigit():
+        return int(text)
+    try:
+        kind, key = parse_ref(text)
+    except ValueError:
+        kind, key = None, None
+    if kind == "milestone":
+        return key
+    matches = list(
+        Milestone.objects.filter(
+            workspace_id__in=user_workspace_ids(user),
+            closed_at__isnull=True,
+            name__icontains=text,
+        ).values_list("id", "name")[:5],
+    )
+    exact = [row for row in matches if row[1].lower() == text.lower()]
+    if len(exact) == 1 or len(matches) == 1:
+        return (exact or matches)[0][0]
+    if not matches:
+        raise ValueError(f"No open milestone matches {ref!r}.")
+    raise ValueError(f"{ref!r} matches several milestones: " + ", ".join(f"{name} ({pk})" for pk, name in matches))
+
+
+def _scope_args(user: User, scope: str) -> dict[str, str]:
+    """Tell a project prefix from a workspace slug.
+
+    Args:
+        user: The caller.
+        scope: What the person typed.
+
+    Returns:
+        ``{"project": ...}`` when it names a project the caller can see,
+        ``{"workspace": ...}`` otherwise.
+    """
+    from apps.mcp.tools._shared import resolve_project
+
+    text = scope.strip()
+    try:
+        resolve_project(user, text.upper() if "/" not in text else text)
+    except ValueError:
+        return {"workspace": text}
+    return {"project": text.upper() if "/" not in text else text}
+
+
 def _body(user: User, name: str, arguments: dict[str, str]) -> str:
     """Return the instruction text a prompt expands into.
 
@@ -195,25 +306,31 @@ def _body(user: User, name: str, arguments: dict[str, str]) -> str:
         task = _text(arguments, "task")
         return (
             f"I am starting work on {task}. Its current record:\n\n```json\n{_task_context(user, task)}\n```\n\n"
-            "1. Read the description, comments and links; if it is blocked by unfinished work, tell me before "
-            "anything else.\n"
+            "1. Read the description, the spec (plan, done_criteria, the project's definition_of_done), "
+            "epic_context (the epic's goal, decisions already made, what the finished sibling tasks did) and the "
+            "comments. If it is blocked by unfinished work, or spec.readiness says it is not ready, tell me what "
+            "is missing before anything else.\n"
             "2. If it is not assigned to me or not in progress, set assignee=me and status=in-progress with "
             "acta_task_save, and say so.\n"
             "3. If we are in a code repository, find the code this touches.\n"
-            "4. Propose a short plan (steps and how we will know it is done). After I agree, open your work log "
-            f"with acta_session action=start task={task} plan=[...the steps...], and log progress there as you go "
-            "(steps, test runs, commits) rather than in comments."
+            "4. If the task has a plan, follow it; otherwise propose a short plan and done criteria. After I agree, "
+            "save them on the task (acta_task_save plan=[...] done_criteria=[...]) so the next agent can follow "
+            f"them, open your work log with acta_session action=start task={task} plan=[...the steps...], and "
+            "log progress there as you go (steps, test runs, commits) rather than in comments. Tick plan steps "
+            "on the task as they are done."
         )
     if name == "finish-task":
         task = _text(arguments, "task")
         return (
             f"I have finished working on {task}. Its current record:\n\n```json\n{_task_context(user, task)}\n```\n\n"
-            "1. Summarise what was done in this session: changes, decisions, tests run, links (PR, commits).\n"
-            "2. Show me the summary and the status you would set (in-review if someone should check it, done "
-            "otherwise).\n"
-            "3. After I agree, make one acta_task_save call with the status and the summary as comment, then "
-            "close your work log with acta_session action=finish summary=<the same summary>. If work is left "
-            "over, offer to file it as a linked task."
+            "1. Check every done criterion and the project's definition_of_done against what was actually done; "
+            "say which are met, with the evidence (tests, commits), and which are not.\n"
+            "2. Summarise what was done in this session: changes, decisions, tests run, links (PR, commits).\n"
+            "3. Show me the summary and the status you would set: done only when every criterion is met, "
+            "in-review if someone should check it, otherwise leave it in progress and say what is left.\n"
+            "4. After I agree, make one acta_task_save call with the status, the ticked plan and done_criteria, "
+            "and the summary as comment, then close your work log with acta_session action=finish "
+            "summary=<the same summary>. If work is left over, offer to file it as a linked task."
         )
     if name == "plan-from-spec":
         project = _text(arguments, "project")
@@ -221,15 +338,18 @@ def _body(user: User, name: str, arguments: dict[str, str]) -> str:
         source = f"The spec:\n\n{spec}\n\n" if spec else "Ask me for the spec if it is not already in our chat.\n\n"
         return (
             f"Plan work in Acta project {project} from a spec. {source}"
-            f"1. Call acta_context workspace=<{project}'s workspace> for people, labels and milestones.\n"
-            "2. Break the spec into tasks a person or an agent can finish in one sitting, each with a title, a "
-            "short description with acceptance criteria, size and priority. Group them under one epic if there "
-            "are more than three.\n"
-            "3. Run acta_search similar_to for each title and mark what already exists.\n"
-            "4. Show me the plan as a table (title, size, priority, owner, existing match). Ask who owns what "
-            "if I have not said.\n"
-            "5. After I approve, create it with one acta_tasks_bulk action=create call (the epic first with "
-            "acta_task_save kind=epic if needed) and give me the keys."
+            f"1. Call acta_context workspace=<{project}'s workspace> for people, labels and milestones, and "
+            f'acta_get ref="{project}" for its definition_of_done.\n'
+            "2. Break the spec into one epic (its description is the goal, its done_criteria the outcomes the "
+            "spec asks for) and tasks a person or an agent can finish in one sitting. Each task gets a title, a "
+            "short description, done_criteria (checkable statements), a plan when the steps are clear, size and "
+            "priority. Do not forget tests, migrations, docs and rollout when the spec implies them.\n"
+            "3. Run acta_search similar_to for each title and leave out or link what already exists.\n"
+            "4. File it as one proposal: acta_proposal action=create, the epic as item 0 (kind=epic) and every "
+            'task with epic="$0". Ask who owns what if I have not said; leave assignee out rather than guess.\n'
+            "5. Show me the proposal as a table (title, size, priority, owner, criteria count, existing match). "
+            "Apply it with acta_proposal action=apply only after I approve, or only the items I pick, then give "
+            "me the keys."
         )
     if name == "triage":
         project = _text(arguments, "project")
@@ -237,11 +357,64 @@ def _body(user: User, name: str, arguments: dict[str, str]) -> str:
             f"Triage open work in Acta project {project}.\n"
             f'1. Call acta_project_health project="{project}" and acta_search project="{project}" '
             "status=[planned, ready, to-do] limit=100.\n"
-            "2. List the tasks missing an assignee, size or priority, and anything that looks like a duplicate "
-            "or is stale.\n"
-            "3. Propose the missing values in one table. Do not guess owners: leave a question where you cannot "
-            "tell.\n"
-            "4. After I confirm, apply it with one acta_tasks_bulk action=update call."
+            "2. List the tasks missing an assignee, size, priority or done criteria, and anything that looks "
+            "like a duplicate or is stale.\n"
+            "3. File the missing values as one acta_proposal action=create (one item per task). Do not guess "
+            "owners: leave a question where you cannot tell.\n"
+            "4. Show me the proposal as a table; apply it, or the items I pick, only after I confirm."
+        )
+    if name == "pulse":
+        scope = _text(arguments, "scope")
+        period = _text(arguments, "period") or "week"
+        data = insights.pulse(user, {**_scope_args(user, scope), "period": period})
+        return (
+            f"Here is Acta's pulse for {scope} over the last {period}:\n\n{_json(data)}\n\n"
+            "Write the digest for me, in the language I write to you in, under 250 words:\n"
+            "- one line on how it went overall;\n"
+            "- what moved (finished and started work, by whom; keys);\n"
+            "- what is stuck (stalled, blocked, overdue) and who can unstick it;\n"
+            "- milestones at risk, with the forecast date against the target;\n"
+            "- what agents did, separately from people, and anything undone;\n"
+            "- what waits on people: open questions and proposals to review.\n"
+            "Skip empty sections. Do not change anything in Acta. Offer to open a milestone briefing or a "
+            "proposal if one needs attention."
+        )
+    if name == "milestone":
+        milestone_id = _milestone_id(user, _text(arguments, "milestone"))
+        data = briefs.milestone_brief(user, milestone_id)
+        return (
+            f"Brief me on this Acta milestone:\n\n{_json(data)}\n\n"
+            "1. In a few lines: what is left (count and points), what blocks it, the forecast (p50 and p85 "
+            "against the target date, from the real pace) and how risky it is. Name the warning if there is one.\n"
+            "2. If it is likely to slip, propose a scope trade-off: which open tasks to move out (low priority, "
+            "big, unstarted, not blocking others) so the rest can make the date, and what that buys. File it as "
+            "one acta_proposal action=create (milestone=null, or the next milestone's id, per task) and show me "
+            "the table. Apply nothing without my approval.\n"
+            "3. Otherwise say what to watch, and stop."
+        )
+    if name == "release-notes":
+        milestone_id = _milestone_id(user, _text(arguments, "milestone"))
+        data = briefs.release_notes(user, milestone_id)
+        return (
+            f"Draft release notes for this Acta milestone:\n\n{_json(data)}\n\n"
+            "Write them in Keep a Changelog style (Added, Changed, Fixed), one bullet per user-visible change, "
+            "grouping tasks of one epic into one bullet where that reads better. Use the agents' summaries and "
+            "descriptions for what changed, in plain words for the people who use the product; leave internal "
+            "chores out. Do not put task keys in the notes. Mention still_open_important if it is not zero. Show "
+            "me the draft; do not post it anywhere."
+        )
+    if name == "epic-review":
+        epic = _text(arguments, "epic")
+        data = briefs.epic_review(user, epic)
+        return (
+            f"Review this Acta epic against its goal:\n\n{_json(data)}\n\n"
+            "1. Progress by meaning, not by count: for each goal or done criterion of the epic, say whether it "
+            "already works (from finished tasks, their done criteria and the agents' summaries), is under way, "
+            "or has no task at all.\n"
+            "2. Gaps: what the goal needs that no task covers. Read gap_signals (tests, migration, docs, deploy) "
+            "and without_done_criteria, and think about what else this kind of work usually needs.\n"
+            "3. Propose the missing tasks (with done criteria) and the criteria the listed tasks lack as one "
+            f"acta_proposal action=create task={epic}, show me the table, and apply only what I approve."
         )
     if name == "weekly-update":
         project = _text(arguments, "project")
