@@ -192,3 +192,56 @@ class TestSettings:
         html = client.get("/accounts/settings/update-digest/preview/").content.decode()
         assert "HR Worker" in html
         assert not mail.outbox
+
+
+class TestTaskLinks:
+    def test_known_keys_become_mentions_and_the_rest_stays(self, team):
+        from apps.projects.linking import link_task_keys
+
+        workspace, hrw, *_ = team
+        task = TaskFactory(project=hrw)
+        foreign = TaskFactory(project=ProjectFactory(slug_prefix="ZZ"))
+        text = f"Done {task.slug}; `{task.slug}` stays; [{task.slug}](task:{task.id}) stays; {foreign.slug}; HRW-999"
+        linked = link_task_keys(text, workspace)
+        assert linked.startswith(f"Done [{task.slug}](task:{task.id});")
+        assert f"`{task.slug}`" in linked
+        assert linked.count(f"(task:{task.id})") == 2
+        assert f"{foreign.slug};" in linked and "HRW-999" in linked
+
+    def test_the_email_links_tasks_to_their_full_address(self, slot_passed, team):
+        from apps.projects.linking import link_task_keys
+
+        workspace, hrw, *_ = team
+        task = finish(hrw)
+        ProjectUpdate.objects.create(
+            project=hrw,
+            health=ProjectUpdate.ON_TRACK,
+            body=link_task_keys(f"- shipped {task.slug}", workspace),
+        )
+        digest.run()
+        html = by_recipient()["reader@example.com"].alternatives[0][0]
+        assert f'href="https://actaspace.com/ksu/projects/HRW/{task.number}/"' in html
+
+
+class TestCommand:
+    def test_sends_to_one_person_any_time(self, settings, team):
+        from django.core.management import call_command
+
+        settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+        workspace, hrw, *_, quiet = team
+        finish(hrw, "Hire flow")
+        call_command("send_update_digest", workspace="ksu", to=["quiet"])
+        call_command("send_update_digest", workspace="ksu", to=["quiet"])
+        assert [message.to for message in mail.outbox] == [["quiet@example.com"], ["quiet@example.com"]]
+        assert "HR Worker" in mail.outbox[0].alternatives[0][0]
+        assert not UpdateDigest.objects.exists()
+
+    def test_dry_run_prints_and_sends_nothing(self, settings, team, capsys):
+        from django.core.management import call_command
+
+        settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+        workspace, hrw, *_ = team
+        finish(hrw, "Hire flow")
+        call_command("send_update_digest", workspace="ksu", to=["reader"], dry_run=True)
+        assert "Subject:" in capsys.readouterr().out
+        assert not mail.outbox

@@ -416,6 +416,17 @@ hours past the slot without AI. Needs working SMTP (`EMAIL_HOST_USER`,
 `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`) and `ACTA_PUBLIC_BASE_URL` for
 the links.
 
+By hand (on the VM: `docker compose exec web python manage.py ...`):
+
+```bash
+# print what one person would get this week, send nothing
+python manage.py send_update_digest --workspace ksu24 --to vox --dry-run
+# send this week's email to one person (or an address) right now, any day
+python manage.py send_update_digest --workspace ksu24 --to vox
+# the real weekly send to everyone who opted in (once per week)
+python manage.py send_update_digest --workspace ksu24 --all
+```
+
 ### Future hooks
 
 When these subsystems land they will need their own scheduled jobs —

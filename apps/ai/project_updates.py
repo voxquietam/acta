@@ -649,6 +649,9 @@ def publish(project, *, kind: str, body: str, health: str, facts: dict, since=No
     from apps.notifications.services import notify_project_update_created
     from apps.projects.stats import compute_update_stats, resolve_stats_window_start
 
+    from apps.projects.linking import link_task_keys
+
+    body = link_task_keys(body, project.workspace)
     stats = compute_update_stats(project, since=since or resolve_stats_window_start(project))
     with transaction.atomic():
         update = ProjectUpdate.objects.create(
@@ -793,7 +796,9 @@ def write_roundup(workspace, local: datetime.datetime) -> WorkspaceUpdate | None
         ),
     )
     text = _write(_messages(roundup_prompt(workspace, chosen), workspace.owner), ROUNDUP_CHARS)
-    lines = [line for line in text.splitlines() if line.strip()][:ROUNDUP_LINES]
+    from apps.projects.linking import link_task_keys
+
+    lines = [line for line in link_task_keys(text, workspace).splitlines() if line.strip()][:ROUNDUP_LINES]
     with transaction.atomic():
         roundup, created = WorkspaceUpdate.objects.get_or_create(
             workspace=workspace,

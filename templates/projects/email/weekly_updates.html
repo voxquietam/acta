@@ -33,10 +33,21 @@ block only tightens the Markdown bodies where it survives.
                   <td align="right" style="font-size:12px;color:#71717a;white-space:nowrap;">{{ week_start|date:"j E" }} – {{ week_end|date:"j E" }}</td>
                 </tr>
               </table>
-              <div style="margin-top:4px;font-size:13px;color:#a1a1aa;">
+              <div style="margin-top:3px;font-size:13px;">
                 {% if attention %}<span style="color:#fda4af;">{% blocktrans count counter=attention %}{{ counter }} project needs attention.{% plural %}{{ counter }} projects need attention.{% endblocktrans %}</span>{% else %}<span style="color:#6ee7b7;">{% trans "Everything is on track." %}</span>{% endif %}
-                {% for value, label, colour in totals_tiles %} <span style="color:#3f3f46;">·</span> <b style="color:{{ colour }};">{{ value }}</b> {{ label|lower }}{% endfor %}
               </div>
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:8px;">
+                <tr>
+                  {% for value, label, colour in totals_tiles %}
+                  <td width="25%" style="padding:{% if forloop.first %}0 3px 0 0{% elif forloop.last %}0 0 0 3px{% else %}0 3px{% endif %};">
+                    <div style="background:#18181b;border:1px solid #27272a;border-radius:8px;padding:7px 10px;">
+                      <span style="font-size:22px;font-weight:700;color:{{ colour }};line-height:1;">{{ value }}</span>
+                      <span style="font-size:11px;color:#71717a;margin-left:4px;">{{ label|lower }}</span>
+                    </div>
+                  </td>
+                  {% endfor %}
+                </tr>
+              </table>
             </td>
           </tr>
 
@@ -68,8 +79,8 @@ block only tightens the Markdown bodies where it survives.
                         </td>
                       </tr>
                     </table>
-                    <div style="margin-top:3px;font-size:12px;color:#71717a;">
-                      {% if p.stats.created %}<b style="color:#93c5fd;">+{{ p.stats.created }}</b> {% trans "created" %} {% endif %}{% if p.stats.closed %}<span style="color:#3f3f46;">·</span> <b style="color:#6ee7b7;">{{ p.stats.closed }}</b> {% trans "closed" %} {% endif %}{% if p.stats.in_progress %}<span style="color:#3f3f46;">·</span> <b style="color:#c4b5fd;">{{ p.stats.in_progress }}</b> {% trans "in progress" context "digest" %} {% endif %}{% if p.stats.in_review %}<span style="color:#3f3f46;">·</span> <b style="color:#fcd34d;">{{ p.stats.in_review }}</b> {% trans "in review" context "digest" %} {% endif %}{% if p.stats.overdue %}<span style="color:#3f3f46;">·</span> <b style="color:#fda4af;">{{ p.stats.overdue }}</b> {% trans "overdue" %}{% endif %}
+                    <div style="margin-top:4px;font-size:12px;color:#71717a;line-height:1.6;">
+                      {% if p.stats.created %}<b style="font-size:16px;color:#93c5fd;">+{{ p.stats.created }}</b> {% trans "created" %} {% endif %}{% if p.stats.closed %}<span style="color:#3f3f46;">·</span> <b style="font-size:16px;color:#6ee7b7;">{{ p.stats.closed }}</b> {% trans "closed" %} {% endif %}{% if p.stats.in_progress %}<span style="color:#3f3f46;">·</span> <b style="font-size:16px;color:#c4b5fd;">{{ p.stats.in_progress }}</b> {% trans "in progress" context "digest" %} {% endif %}{% if p.stats.in_review %}<span style="color:#3f3f46;">·</span> <b style="font-size:16px;color:#fcd34d;">{{ p.stats.in_review }}</b> {% trans "in review" context "digest" %} {% endif %}{% if p.stats.overdue %}<span style="color:#3f3f46;">·</span> <b style="font-size:16px;color:#fda4af;">{{ p.stats.overdue }}</b> {% trans "overdue" %}{% endif %}
                     </div>
                     {% for u in p.updates %}
                     <div style="margin-top:7px;">

@@ -770,12 +770,14 @@ def project_post_update(user: User, arguments: dict[str, Any]) -> Any:
         raise ValueError(f"'health' must be one of: {sorted(valid_health)}.")
     if not body:
         raise ValueError("Argument 'body' (non-empty Markdown) is required.")
+    from apps.projects.linking import link_task_keys
+
     project = resolve_project(user, project_prefix)
     update = ProjectUpdate.objects.create(
         project=project,
         author=user,
         health=health,
-        body=body,
+        body=link_task_keys(body, project.workspace),
     )
     notify_project_update_created(update=update, actor=user)
     return {

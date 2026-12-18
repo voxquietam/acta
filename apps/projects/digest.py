@@ -57,6 +57,27 @@ def base_url() -> str:
     return (getattr(settings, "ACTA_PUBLIC_BASE_URL", "") or "https://actaspace.com").rstrip("/")
 
 
+def absolute_links(html: str, base: str, workspace) -> str:
+    """Point the task chips of rendered Markdown at the full, workspace-scoped address.
+
+    On a page, a mention links to ``/projects/HRW/12/`` and the site
+    redirects; a mail client needs the origin, and the workspace avoids the
+    redirect guessing between projects that share a prefix.
+
+    Args:
+        html: Rendered Markdown.
+        base: The public origin.
+        workspace: The workspace the tasks belong to.
+
+    Returns:
+        The HTML with absolute task links, styled inline for mail clients.
+    """
+    return html.replace(
+        'class="acta-task-mention"',
+        'class="acta-task-mention" style="color:#94a3ff;text-decoration:none;font-weight:500;white-space:nowrap;"',
+    ).replace('href="/projects/', f'href="{base}/{workspace.slug}/projects/')
+
+
 def week_stats(projects: list, since: datetime.datetime, until: datetime.datetime, today: datetime.date) -> dict:
     """Count the week's work per project in one query.
 
@@ -236,7 +257,7 @@ def render(user, workspace, rows: list[dict], roundup, week_start: datetime.date
                             "kind": update.get_kind_display(),
                             "milestone": update.milestone.name if update.milestone_id else "",
                             "pill": _pill(update.health),
-                            "html": render_markdown(update.body),
+                            "html": absolute_links(render_markdown(update.body), base, workspace),
                             "text": update.body,
                             "date": timezone.localtime(update.created_at),
                         }
@@ -260,7 +281,7 @@ def render(user, workspace, rows: list[dict], roundup, week_start: datetime.date
             "totals_tiles": totals_tiles,
             "attention": attention,
             "projects": projects,
-            "roundup_html": render_markdown(roundup.body) if roundup else "",
+            "roundup_html": absolute_links(render_markdown(roundup.body), base, workspace) if roundup else "",
             "roundup_text": roundup.body if roundup else "",
             "inbox_url": f"{base}{reverse('web_ws:inbox', kwargs={'workspace': workspace.slug})}?tab=updates",
             "settings_url": f"{base}{reverse('accounts:settings')}#update-digest",

@@ -90,10 +90,18 @@ class TestWeekly:
         update = ProjectUpdate.objects.get(project=project, kind=ProjectUpdate.KIND_WEEKLY)
         assert update.author is None
         assert update.by_ai
-        assert update.body == project_updates.tidy_markdown(BODY)
+        assert update.body.startswith("**Done**\n\n- [HRW-1](task:")
         assert update.health == ProjectUpdate.ON_TRACK
         assert update.stats["closed"] == 1
         assert "Hire flow" in prompt_of(urlopen)
+
+    def test_task_keys_in_the_answer_become_links(self, ai_on, team):
+        _, project, *_ = team
+        task = finish(project)
+        with answer(f"- **Done:** {task.slug}"):
+            project_updates.run()
+        update = ProjectUpdate.objects.get(kind=ProjectUpdate.KIND_WEEKLY)
+        assert f"[{task.slug}](task:{task.id})" in update.body
 
     def test_tells_only_the_projects_own_people(self, ai_on, team):
         workspace, project, lead, member, outsider = team
