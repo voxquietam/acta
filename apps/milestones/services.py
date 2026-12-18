@@ -1794,3 +1794,93 @@ def list_facets(rows: list[dict], today=None) -> dict:
         "owners": sorted(owners.values(), key=lambda cell: cell["owner"].display_name),
         "at_risk": sum(1 for row in rows if row["risk"]),
     }
+
+
+def forecast_warning(milestone, today=None) -> dict | None:
+    """Say whether a milestone's forecast has slipped past its target date.
+
+    The early warning of ADR 0046: read off the same burn-down forecast
+    the milestone page draws, with no model involved. It surfaces in
+    ``acta_context`` and in the pulse digest, never as a push.
+
+    Args:
+        milestone: The milestone.
+        today: Reference date.
+
+    Returns:
+        ``None`` when the milestone is closed, has nothing counted, or is
+        on course. Otherwise ``{id, name, target_date, reason, chance,
+        p50, p85, open}`` where ``reason`` is ``overdue`` (the date has
+        passed with work open), ``never`` (the remainder is not
+        shrinking), ``past_target`` (the median finish is after the
+        target) or ``low_chance`` (under a third of the replays make it).
+    """
+    if milestone.closed_at is not None:
+        return None
+    today = today or timezone.localdate()
+    chart = burndown(milestone, today=today)
+    if chart is None:
+        return None
+    outlook = chart["forecast"]
+    if outlook.get("state") == "done":
+        return None
+    p50 = outlook.get("p50")
+    reason = None
+    if milestone.target_date < today and chart.get("open"):
+        reason = "overdue"
+    elif outlook.get("state") != "ready":
+        return None
+    elif outlook.get("diverges"):
+        reason = "never"
+    elif p50 is not None and p50 > milestone.target_date:
+        reason = "past_target"
+    elif outlook.get("chance") is not None and outlook["chance"] <= forecast.UNLIKELY_AT:
+        reason = "low_chance"
+    if reason is None:
+        return None
+    p85 = outlook.get("p85")
+    return {
+        "id": milestone.id,
+        "name": milestone.name,
+        "target_date": milestone.target_date.isoformat(),
+        "reason": reason,
+        "chance": outlook.get("chance"),
+        "p50": p50.isoformat() if p50 else None,
+        "p85": p85.isoformat() if p85 else None,
+        "open": chart.get("open"),
+    }
+
+
+def milestone_warnings(workspace_ids, today=None) -> list[dict]:
+    """Return the early warning of every open milestone that has one.
+
+    Args:
+        workspace_ids: Workspaces to look in.
+        today: Reference date.
+
+    Returns:
+        :func:`forecast_warning` rows, soonest target first, each with
+        its workspace slug.
+    """
+    from django.core.cache import cache
+
+    today = today or timezone.localdate()
+    ids = sorted(set(workspace_ids))
+    # Every chat's first call reads this, and each forecast replays the
+    # milestone's history; ten minutes of staleness is fine for a warning.
+    key = f"milestone-warnings:{today.isoformat()}:{','.join(map(str, ids))}"
+    cached = cache.get(key)
+    if cached is not None:
+        return cached
+    rows = []
+    milestones = (
+        Milestone.objects.filter(workspace_id__in=ids, closed_at__isnull=True)
+        .select_related("workspace")
+        .order_by("target_date", "id")
+    )
+    for milestone in milestones:
+        warning = forecast_warning(milestone, today=today)
+        if warning is not None:
+            rows.append({**warning, "workspace": milestone.workspace.slug})
+    cache.set(key, rows, 600)
+    return rows
