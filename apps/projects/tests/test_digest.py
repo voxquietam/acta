@@ -245,3 +245,83 @@ class TestCommand:
         call_command("send_update_digest", workspace="ksu", to=["reader"], dry_run=True)
         assert "Subject:" in capsys.readouterr().out
         assert not mail.outbox
+
+
+@pytest.fixture
+def ai_on(settings):
+    """Configure a chat model, with the weekly slot on Friday at 16:00 in Kyiv."""
+    settings.ACTA_AI_ENABLED = True
+    settings.ACTA_AI_MODEL = "test-model"
+    settings.ACTA_AI_URL = "http://model.invalid/v1"
+    settings.ACTA_AI_UPDATES_ENABLED = True
+    settings.ACTA_AI_UPDATES_TIME_ZONE = "Europe/Kyiv"
+    settings.ACTA_AI_UPDATES_WEEKDAY = 4
+    settings.ACTA_AI_UPDATES_HOUR = 16
+    return settings
+
+
+def kyiv(day: int, hour: int) -> datetime.datetime:
+    """Return 2026-12-<day> at ``hour`` in Kyiv (the 14th is a Monday)."""
+    return datetime.datetime(2026, 12, day, hour, tzinfo=project_updates.team_zone())
+
+
+class TestPreviewNote:
+    def test_before_the_slot_it_says_when_the_ai_writes(self, ai_on, team):
+        workspace = team[0]
+        workspace.ai_enabled = True
+        note = digest.preview_note(workspace, kyiv(18, 15), None)
+        assert "Friday" in note
+        assert "16:00" in note
+
+    def test_after_the_slot_it_says_the_ai_is_writing(self, ai_on, team):
+        workspace = team[0]
+        workspace.ai_enabled = True
+        assert "writing" in digest.preview_note(workspace, kyiv(18, 17), None)
+
+    def test_with_ai_off_it_says_there_is_no_summary(self, ai_on, team):
+        workspace = team[0]
+        workspace.ai_enabled = False
+        assert "off" in digest.preview_note(workspace, kyiv(18, 17), None)
+
+    def test_nothing_once_the_summary_is_there(self, ai_on, team):
+        workspace = team[0]
+        workspace.ai_enabled = True
+        roundup = WorkspaceUpdate(workspace=workspace, week_start=datetime.date(2026, 12, 14), body="- ok")
+        assert digest.preview_note(workspace, kyiv(18, 17), roundup) == ""
+
+    def test_the_preview_shows_it_and_a_manual_send_does_not(self, settings, team, capsys):
+        from django.core.management import call_command
+
+        settings.EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
+        settings.ACTA_AI_MODEL = ""
+        workspace, hrw, *_ = team
+        finish(hrw, "Hire flow")
+        note = digest.preview_note(workspace, timezone.now(), None)
+        _subject, text, html = digest.preview(team[-2], workspace)
+        assert note in text
+        call_command("send_update_digest", workspace="ksu", to=["reader"])
+        assert note not in mail.outbox[0].body
+        assert note in capsys.readouterr().err
+
+
+class TestStatLine:
+    def test_zeros_are_left_out(self, team):
+        workspace, hrw, *_ = team
+        finish(hrw, "Hire flow")
+        rows = digest.week_rows(
+            workspace,
+            timezone.now() - datetime.timedelta(days=1),
+            timezone.now(),
+            timezone.localdate(),
+        )
+        _subject, text, _html = digest.render(
+            team[-2],
+            workspace,
+            rows,
+            None,
+            timezone.localdate(),
+            timezone.now(),
+        )
+        line = next(row for row in text.splitlines() if "closed" in row and "====" not in row)
+        assert "+0" not in line
+        assert not line.startswith(",")

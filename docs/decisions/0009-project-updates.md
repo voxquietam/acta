@@ -149,4 +149,8 @@ members. The *send weekly update emails* schedule (every 15 minutes)
 sends once the round-up exists, or two hours after the slot when AI is off
 or failing, so the email does not depend on the model. An `UpdateDigest`
 row per workspace and week, written before sending, keeps it to one send.
-Uses the existing SMTP settings (`EMAIL_HOST_USER` etc.).
+Uses the existing SMTP settings (`EMAIL_HOST_USER` etc.). The email is
+light by default (Gmail and Outlook recolour on their own) and switches to
+a dark palette through `prefers-color-scheme` where the client honours it.
+Its preview says on top why the AI summary is not there yet (before the
+slot, being written, or AI off); real sends never carry that line.

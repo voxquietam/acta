@@ -9337,3 +9337,27 @@ msgstr "Тижневий лист апдейтів"
 
 msgid "Weekly updates emails"
 msgstr "Тижневі листи апдейтів"
+
+msgid ""
+"Acta AI is off here, so the email carries the numbers and the updates people "
+"wrote, with no summary."
+msgstr ""
+"ШІ Acta тут вимкнено, тому в листі лише цифри та апдейти, які написали люди, "
+"без підсумку."
+
+#, python-format
+msgid ""
+"This is a preview. Acta AI writes this week's project updates and the summary "
+"on %(day)s after %(hour)s:00 (%(zone)s), and the email goes out once they are "
+"ready."
+msgstr ""
+"Це попередній перегляд. ШІ Acta пише апдейти проєктів за тиждень і підсумок: "
+"%(day)s, після %(hour)s:00 (%(zone)s). Лист іде, щойно вони готові."
+
+#, python-format
+msgid ""
+"Acta AI is writing this week's project updates and the summary now. They "
+"appear here when ready; the email waits for them up to %(hours)s hours."
+msgstr ""
+"ШІ Acta зараз пише апдейти проєктів за тиждень і підсумок. Вони з'являться тут, "
+"щойно будуть готові; лист чекає на них до %(hours)s годин."

@@ -23,6 +23,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
+from django.utils.translation import pgettext
 
 from apps.common.markdown import render_markdown
 from apps.projects.models import Project, ProjectUpdate, UpdateDigest, WorkspaceUpdate
@@ -43,12 +44,14 @@ HEALTH_ORDER = [
     "",
 ]
 
-#: Colours of the health pill, matched to the web palette (rose / amber / emerald / blue).
+#: Colours of the health pill on the light email, matched to the web palette
+#: (rose / amber / emerald / blue): background, text. The dark variants live
+#: in the template's ``prefers-color-scheme`` block, keyed by the pill's tone.
 HEALTH_COLOURS = {
-    ProjectUpdate.OFF_TRACK: ("#4c0519", "#fda4af", "#f43f5e"),
-    ProjectUpdate.AT_RISK: ("#451a03", "#fcd34d", "#f59e0b"),
-    ProjectUpdate.ON_TRACK: ("#022c22", "#6ee7b7", "#10b981"),
-    ProjectUpdate.COMPLETED: ("#172554", "#93c5fd", "#3b82f6"),
+    ProjectUpdate.OFF_TRACK: ("#ffe4e6", "#be123c"),
+    ProjectUpdate.AT_RISK: ("#fef3c7", "#b45309"),
+    ProjectUpdate.ON_TRACK: ("#d1fae5", "#047857"),
+    ProjectUpdate.COMPLETED: ("#dbeafe", "#1d4ed8"),
 }
 
 
@@ -74,7 +77,8 @@ def absolute_links(html: str, base: str, workspace) -> str:
     """
     return html.replace(
         'class="acta-task-mention"',
-        'class="acta-task-mention" style="color:#94a3ff;text-decoration:none;font-weight:500;white-space:nowrap;"',
+        'class="acta-task-mention e-link" '
+        'style="color:#4f46e5;text-decoration:none;font-weight:500;white-space:nowrap;"',
     ).replace('href="/projects/', f'href="{base}/{workspace.slug}/projects/')
 
 
@@ -201,18 +205,103 @@ def rows_for(user, rows: list[dict]) -> list[dict]:
 
 
 def _pill(health: str) -> dict:
-    """Return the label and inline colours of a health pill."""
+    """Return the label, tone and inline colours of a health pill."""
     labels = dict(ProjectUpdate.HEALTH_CHOICES)
-    background, text, dot = HEALTH_COLOURS.get(health, ("#27272a", "#a1a1aa", "#71717a"))
+    background, text = HEALTH_COLOURS.get(health, ("#f4f4f5", "#71717a"))
     return {
         "label": str(labels.get(health, _("No status yet"))),
+        "tone": health.replace("_", "-") if health in HEALTH_COLOURS else "none",
         "background": background,
         "text": text,
-        "dot": dot,
     }
 
 
-def render(user, workspace, rows: list[dict], roundup, week_start: datetime.date, until: datetime.datetime) -> tuple:
+def _stat_items(stats: dict) -> list[dict]:
+    """Return a project's non-zero numbers for the email, in display order.
+
+    Args:
+        stats: The project's counts from :func:`week_stats`.
+
+    Returns:
+        ``{value, label, colour}`` per number that is not zero, so the line
+        never starts with a separator or lists zeros.
+    """
+    items = [
+        ("created", f"+{stats['created']}", _("created"), "created"),
+        ("closed", stats["closed"], _("closed"), "closed"),
+        ("in_progress", stats["in_progress"], pgettext("digest", "in progress"), "progress"),
+        ("in_review", stats["in_review"], pgettext("digest", "in review"), "review"),
+        ("overdue", stats["overdue"], _("overdue"), "overdue"),
+    ]
+    return [
+        {
+            "value": value,
+            "label": label,
+            "tone": tone,
+        }
+        for key, value, label, tone in items
+        if stats[key]
+    ]
+
+
+def _weekday_name(weekday: int) -> str:
+    """Return a weekday's name for the middle of a sentence in the active language.
+
+    Args:
+        weekday: 0 for Monday.
+
+    Returns:
+        The name, lower-cased where the language does not capitalise weekdays.
+    """
+    from django.utils.dates import WEEKDAYS
+
+    name = str(WEEKDAYS[weekday])
+    return name if (translation.get_language() or "en").startswith("en") else name.lower()
+
+
+def preview_note(workspace, now: datetime.datetime, roundup) -> str:
+    """Explain, in a preview, why the AI summary is not in the email yet.
+
+    Args:
+        workspace: The workspace.
+        now: Current time.
+        roundup: This week's :class:`WorkspaceUpdate`, or ``None``.
+
+    Returns:
+        One sentence for the top of the preview, or ``""`` once the
+        summary is there.
+    """
+    from apps.ai import project_updates, switch
+
+    if roundup is not None:
+        return ""
+    if not project_updates.enabled() or not switch.allowed_for(workspace):
+        return _("Acta AI is off here, so the email carries the numbers and the updates people wrote, with no summary.")
+    local = now.astimezone(project_updates.team_zone())
+    if not project_updates.weekly_due(local):
+        return _(
+            "This is a preview. Acta AI writes this week's project updates and the summary on %(day)s after "
+            "%(hour)s:00 (%(zone)s), and the email goes out once they are ready."
+        ) % {
+            "day": _weekday_name(int(getattr(settings, "ACTA_AI_UPDATES_WEEKDAY", 4))),
+            "hour": int(getattr(settings, "ACTA_AI_UPDATES_HOUR", 16)),
+            "zone": project_updates.team_zone().key,
+        }
+    return _(
+        "Acta AI is writing this week's project updates and the summary now. They appear here when ready; "
+        "the email waits for them up to %(hours)s hours."
+    ) % {"hours": ROUNDUP_GRACE_HOURS}
+
+
+def render(
+    user,
+    workspace,
+    rows: list[dict],
+    roundup,
+    week_start: datetime.date,
+    until: datetime.datetime,
+    note: str = "",
+) -> tuple:
     """Render the email for one person, in their language.
 
     Args:
@@ -222,6 +311,7 @@ def render(user, workspace, rows: list[dict], roundup, week_start: datetime.date
         roundup: This week's :class:`WorkspaceUpdate`, or ``None``.
         week_start: Monday of the week.
         until: Now.
+        note: A line shown above everything, for previews only.
 
     Returns:
         ``(subject, text, html)``.
@@ -250,6 +340,7 @@ def render(user, workspace, rows: list[dict], roundup, week_start: datetime.date
                     "url": f"{base}{project_path(project)}",
                     "pill": _pill(row["health"]),
                     "stats": row["stats"],
+                    "stat_items": _stat_items(row["stats"]),
                     "updates": [
                         {
                             "by_ai": update.by_ai,
@@ -266,10 +357,10 @@ def render(user, workspace, rows: list[dict], roundup, week_start: datetime.date
                 },
             )
         totals_tiles = [
-            (totals["created"], _("Created"), "#93c5fd"),
-            (totals["closed"], _("Closed"), "#6ee7b7"),
-            (totals["in_progress"], _("In progress"), "#c4b5fd"),
-            (totals["overdue"], _("Overdue"), "#fda4af" if totals["overdue"] else "#52525b"),
+            (totals["created"], _("Created"), "created"),
+            (totals["closed"], _("Closed"), "closed"),
+            (totals["in_progress"], _("In progress"), "progress"),
+            (totals["overdue"], _("Overdue"), "overdue" if totals["overdue"] else "zero"),
         ]
         attention = sum(1 for row in rows if row["health"] in (ProjectUpdate.OFF_TRACK, ProjectUpdate.AT_RISK))
         context = {
@@ -285,6 +376,7 @@ def render(user, workspace, rows: list[dict], roundup, week_start: datetime.date
             "roundup_text": roundup.body if roundup else "",
             "inbox_url": f"{base}{reverse('web_ws:inbox', kwargs={'workspace': workspace.slug})}?tab=updates",
             "settings_url": f"{base}{reverse('accounts:settings')}#update-digest",
+            "note": note,
         }
         if attention:
             subject = _("%(workspace)s this week: %(count)s project(s) need attention") % {
@@ -411,13 +503,22 @@ def run(now: datetime.datetime | None = None) -> int:
     return sent
 
 
-def preview(user, workspace, now: datetime.datetime | None = None) -> tuple:
+def this_week_roundup(workspace, now: datetime.datetime | None = None) -> WorkspaceUpdate | None:
+    """Return the workspace's AI round-up of the current week, if it is written."""
+    from apps.ai import project_updates
+
+    local = (now or timezone.now()).astimezone(project_updates.team_zone())
+    return WorkspaceUpdate.objects.filter(workspace=workspace, week_start=project_updates.week_start(local)).first()
+
+
+def preview(user, workspace, now: datetime.datetime | None = None, with_note: bool = True) -> tuple:
     """Render this week's email for ``user`` as it would look now, without sending it.
 
     Args:
         user: The reader.
         workspace: The workspace.
         now: Current time.
+        with_note: Put :func:`preview_note` on top, explaining a missing summary.
 
     Returns:
         ``(subject, text, html)``.
@@ -430,5 +531,9 @@ def preview(user, workspace, now: datetime.datetime | None = None) -> tuple:
     rows = week_rows(workspace, project_updates.week_start_at(local), now, local.date())
     if user.update_digest:
         rows = rows_for(user, rows)
-    roundup = WorkspaceUpdate.objects.filter(workspace=workspace, week_start=monday).first()
-    return render(user, workspace, rows, roundup, monday, now)
+    roundup = this_week_roundup(workspace, now)
+    note = ""
+    if with_note:
+        with translation.override(getattr(user, "language", "") or settings.LANGUAGE_CODE):
+            note = preview_note(workspace, now, roundup)
+    return render(user, workspace, rows, roundup, monday, now, note=note)

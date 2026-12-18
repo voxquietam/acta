@@ -14,6 +14,7 @@ from django.conf import settings
 from django.core.mail import EmailMultiAlternatives
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Q
+from django.utils import timezone
 
 from apps.accounts.models import User
 from apps.projects import digest
@@ -73,7 +74,7 @@ class Command(BaseCommand):
             reader = person or workspace.owner
             if "@" not in address:
                 raise CommandError(f"{target!r} has no email address.")
-            subject, text, html = digest.preview(reader, workspace)
+            subject, text, html = digest.preview(reader, workspace, with_note=options["dry_run"])
             if options["dry_run"]:
                 self.stdout.write(f"To: {address}\nSubject: {subject}\n\n{text}")
                 continue
@@ -86,3 +87,6 @@ class Command(BaseCommand):
             message.attach_alternative(html, "text/html")
             message.send()
             self.stdout.write(f"sent to {address}")
+        note = digest.preview_note(workspace, timezone.now(), digest.this_week_roundup(workspace))
+        if note and not options["dry_run"]:
+            self.stderr.write(f"note: {note}")

@@ -3,46 +3,79 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
   <title>{{ workspace.name }}</title>
   <style>
     .acta-body p { margin: 0 0 3px; }
     .acta-body ul, .acta-body ol { margin: 0 0 4px; padding-left: 16px; }
     .acta-body li { margin: 0 0 1px; }
-    .acta-body strong { color: #f4f4f5; }
-    .acta-body a { color: #94a3ff; }
+    .acta-body strong { color: #18181b; }
+    .acta-body a { color: #4f46e5; }
+    @media (prefers-color-scheme: dark) {
+      .e-page { background: #0a0a0a !important; }
+      .e-card { background: #18181b !important; border-color: #27272a !important; }
+      .e-row { border-color: #27272a !important; }
+      .e-title, .e-title a, .acta-body strong { color: #fafafa !important; }
+      .e-text { color: #d4d4d8 !important; }
+      .e-muted { color: #a1a1aa !important; }
+      .e-faint { color: #71717a !important; }
+      .e-link, .acta-body a { color: #94a3ff !important; }
+      .e-summary { background: #151a3a !important; border-color: #2e3a8c !important; }
+      .e-note { background: #2a2208 !important; border-color: #5c4710 !important; color: #fcd34d !important; }
+      .n-created { color: #93c5fd !important; }
+      .n-closed { color: #6ee7b7 !important; }
+      .n-progress { color: #c4b5fd !important; }
+      .n-review { color: #fcd34d !important; }
+      .n-overdue { color: #fda4af !important; }
+      .n-zero { color: #52525b !important; }
+      .p-off-track { background: #4c0519 !important; color: #fda4af !important; }
+      .p-at-risk { background: #451a03 !important; color: #fcd34d !important; }
+      .p-on-track { background: #022c22 !important; color: #6ee7b7 !important; }
+      .p-completed { background: #172554 !important; color: #93c5fd !important; }
+      .p-none { background: #27272a !important; color: #a1a1aa !important; }
+    }
   </style>
 </head>
 {% comment %}
 Weekly email of project updates (apps/projects/digest.py). Dense on
-purpose: one card, a row per project, numbers on one line, no empty
-cells. Inline styles only: mail clients drop stylesheets, the <style>
-block only tightens the Markdown bodies where it survives.
+purpose: one card, a row per project, numbers on one line, no zeros.
+Light by default with inline styles, since mail clients drop stylesheets
+and Gmail recolours on its own; the e-*/n-*/p-* classes switch to the dark
+palette where a client honours prefers-color-scheme (Apple Mail, iOS).
 {% endcomment %}
-<body style="margin:0;padding:0;background:#0a0a0a;color:#e4e4e7;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#0a0a0a;padding:20px 10px;">
+<body class="e-page" style="margin:0;padding:0;background:#f4f4f5;color:#27272a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
+  <table role="presentation" class="e-page" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#f4f4f5;padding:20px 10px;">
     <tr>
       <td align="center">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width:640px;">
+
+          {% if note %}
+          <tr>
+            <td style="padding:0 0 10px;">
+              <div class="e-note" style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:8px 12px;font-size:12px;line-height:1.45;color:#92400e;">{{ note }}</div>
+            </td>
+          </tr>
+          {% endif %}
 
           <tr>
             <td style="padding:0 2px 10px;">
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                 <tr>
-                  <td style="font-size:16px;font-weight:600;color:#fafafa;">{% trans "The week in projects" %} <span style="font-weight:400;color:#71717a;">· {{ workspace.name }}</span></td>
-                  <td align="right" style="font-size:12px;color:#71717a;white-space:nowrap;">{{ week_start|date:"j E" }} – {{ week_end|date:"j E" }}</td>
+                  <td class="e-title" style="font-size:16px;font-weight:600;color:#18181b;">{% trans "The week in projects" %} <span class="e-faint" style="font-weight:400;color:#71717a;">· {{ workspace.name }}</span></td>
+                  <td align="right" class="e-faint" style="font-size:12px;color:#71717a;white-space:nowrap;">{{ week_start|date:"j E" }} – {{ week_end|date:"j E" }}</td>
                 </tr>
               </table>
               <div style="margin-top:3px;font-size:13px;">
-                {% if attention %}<span style="color:#fda4af;">{% blocktrans count counter=attention %}{{ counter }} project needs attention.{% plural %}{{ counter }} projects need attention.{% endblocktrans %}</span>{% else %}<span style="color:#6ee7b7;">{% trans "Everything is on track." %}</span>{% endif %}
+                {% if attention %}<span class="n-overdue" style="color:#be123c;">{% blocktrans count counter=attention %}{{ counter }} project needs attention.{% plural %}{{ counter }} projects need attention.{% endblocktrans %}</span>{% else %}<span class="n-closed" style="color:#047857;">{% trans "Everything is on track." %}</span>{% endif %}
               </div>
               <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin-top:8px;">
                 <tr>
-                  {% for value, label, colour in totals_tiles %}
+                  {% for value, label, tone in totals_tiles %}
                   <td width="25%" style="padding:{% if forloop.first %}0 3px 0 0{% elif forloop.last %}0 0 0 3px{% else %}0 3px{% endif %};">
-                    <div style="background:#18181b;border:1px solid #27272a;border-radius:8px;padding:7px 10px;">
-                      <span style="font-size:22px;font-weight:700;color:{{ colour }};line-height:1;">{{ value }}</span>
-                      <span style="font-size:11px;color:#71717a;margin-left:4px;">{{ label|lower }}</span>
+                    <div class="e-card" style="background:#ffffff;border:1px solid #e4e4e7;border-radius:8px;padding:7px 10px;">
+                      <span class="n-{{ tone }}" style="font-size:22px;font-weight:700;line-height:1;color:{% if tone == 'created' %}#2563eb{% elif tone == 'closed' %}#059669{% elif tone == 'progress' %}#7c3aed{% elif tone == 'overdue' %}#e11d48{% else %}#a1a1aa{% endif %};">{{ value }}</span>
+                      <span class="e-faint" style="font-size:11px;color:#71717a;margin-left:4px;">{{ label|lower }}</span>
                     </div>
                   </td>
                   {% endfor %}
@@ -54,9 +87,9 @@ block only tightens the Markdown bodies where it survives.
           {% if roundup_html %}
           <tr>
             <td style="padding:0 0 10px;">
-              <div style="background:#151a3a;border:1px solid #2e3a8c;border-radius:10px;padding:10px 14px;">
-                <div style="font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#94a3ff;margin-bottom:4px;">✦ {% trans "Summary of the week" %} · {% trans "Acta AI" %}</div>
-                <div class="acta-body" style="font-size:13px;line-height:1.45;color:#d4d4d8;">{{ roundup_html|safe }}</div>
+              <div class="e-summary" style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:10px;padding:10px 14px;">
+                <div class="e-link" style="font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:#4f46e5;margin-bottom:4px;">✦ {% trans "Summary of the week" %} · {% trans "Acta AI" %}</div>
+                <div class="acta-body e-text" style="font-size:13px;line-height:1.45;color:#3f3f46;">{{ roundup_html|safe }}</div>
               </div>
             </td>
           </tr>
@@ -64,47 +97,49 @@ block only tightens the Markdown bodies where it survives.
 
           <tr>
             <td>
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#18181b;border:1px solid #27272a;border-radius:10px;">
+              <table role="presentation" class="e-card" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:#ffffff;border:1px solid #e4e4e7;border-radius:10px;">
                 {% for p in projects %}
                 <tr>
-                  <td style="padding:12px 14px;{% if not forloop.last %}border-bottom:1px solid #27272a;{% endif %}">
+                  <td class="e-row" style="padding:12px 14px;{% if not forloop.last %}border-bottom:1px solid #e4e4e7;{% endif %}">
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
                       <tr>
-                        <td style="font-size:14px;">
-                          <a href="{{ p.url }}" style="color:#fafafa;text-decoration:none;font-weight:600;">{{ p.name }}</a>
-                          <span style="font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#71717a;">{{ p.prefix }}</span>
+                        <td class="e-title" style="font-size:14px;">
+                          <a href="{{ p.url }}" style="color:#18181b;text-decoration:none;font-weight:600;">{{ p.name }}</a>
+                          <span class="e-faint" style="font-family:ui-monospace,Menlo,monospace;font-size:11px;color:#a1a1aa;">{{ p.prefix }}</span>
                         </td>
                         <td align="right" style="white-space:nowrap;">
-                          <span style="font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 7px;background:{{ p.pill.background }};color:{{ p.pill.text }};">● {{ p.pill.label }}</span>
+                          <span class="p-{{ p.pill.tone }}" style="font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;border-radius:999px;padding:2px 7px;background:{{ p.pill.background }};color:{{ p.pill.text }};">● {{ p.pill.label }}</span>
                         </td>
                       </tr>
                     </table>
-                    <div style="margin-top:4px;font-size:12px;color:#71717a;line-height:1.6;">
-                      {% if p.stats.created %}<b style="font-size:16px;color:#93c5fd;">+{{ p.stats.created }}</b> {% trans "created" %} {% endif %}{% if p.stats.closed %}<span style="color:#3f3f46;">·</span> <b style="font-size:16px;color:#6ee7b7;">{{ p.stats.closed }}</b> {% trans "closed" %} {% endif %}{% if p.stats.in_progress %}<span style="color:#3f3f46;">·</span> <b style="font-size:16px;color:#c4b5fd;">{{ p.stats.in_progress }}</b> {% trans "in progress" context "digest" %} {% endif %}{% if p.stats.in_review %}<span style="color:#3f3f46;">·</span> <b style="font-size:16px;color:#fcd34d;">{{ p.stats.in_review }}</b> {% trans "in review" context "digest" %} {% endif %}{% if p.stats.overdue %}<span style="color:#3f3f46;">·</span> <b style="font-size:16px;color:#fda4af;">{{ p.stats.overdue }}</b> {% trans "overdue" %}{% endif %}
+                    {% if p.stat_items %}
+                    <div class="e-faint" style="margin-top:4px;font-size:12px;color:#71717a;line-height:1.6;">
+                      {% for item in p.stat_items %}{% if not forloop.first %}<span class="e-faint" style="color:#a1a1aa;"> · </span>{% endif %}<b class="n-{{ item.tone }}" style="font-size:16px;color:{% if item.tone == 'created' %}#2563eb{% elif item.tone == 'closed' %}#059669{% elif item.tone == 'progress' %}#7c3aed{% elif item.tone == 'review' %}#d97706{% else %}#e11d48{% endif %};">{{ item.value }}</b> {{ item.label }}{% endfor %}
                     </div>
+                    {% endif %}
                     {% for u in p.updates %}
                     <div style="margin-top:7px;">
-                      <div style="font-size:11px;color:#71717a;margin-bottom:2px;">{% if u.by_ai %}<span style="color:#94a3ff;">✦</span> {% trans "Acta AI" %} · {{ u.kind|lower }}{% if u.milestone %} «{{ u.milestone }}»{% endif %}{% else %}{{ u.author|default:_("Someone") }}{% endif %} · {{ u.date|date:"D, j E" }}{% if p.updates|length > 1 %} · <span style="color:{{ u.pill.text }};">{{ u.pill.label }}</span>{% endif %}</div>
-                      <div class="acta-body" style="font-size:13px;line-height:1.45;color:#d4d4d8;">{{ u.html|safe }}</div>
+                      <div class="e-faint" style="font-size:11px;color:#71717a;margin-bottom:2px;">{% if u.by_ai %}<span class="e-link" style="color:#4f46e5;">✦</span> {% trans "Acta AI" %} · {{ u.kind|lower }}{% if u.milestone %} «{{ u.milestone }}»{% endif %}{% else %}{{ u.author|default:_("Someone") }}{% endif %} · {{ u.date|date:"D, j E" }}{% if p.updates|length > 1 %} · <span style="color:{{ u.pill.text }};">{{ u.pill.label }}</span>{% endif %}</div>
+                      <div class="acta-body e-text" style="font-size:13px;line-height:1.45;color:#3f3f46;">{{ u.html|safe }}</div>
                     </div>
                     {% empty %}
-                    <div style="margin-top:3px;font-size:12px;color:#52525b;font-style:italic;">{% trans "No update this week." %}</div>
+                    <div class="e-faint" style="margin-top:3px;font-size:12px;color:#a1a1aa;font-style:italic;">{% trans "No update this week." %}</div>
                     {% endfor %}
                   </td>
                 </tr>
                 {% empty %}
-                <tr><td style="padding:12px 14px;font-size:13px;color:#a1a1aa;">{% trans "Nothing happened in your projects this week." %}</td></tr>
+                <tr><td class="e-muted" style="padding:12px 14px;font-size:13px;color:#52525b;">{% trans "Nothing happened in your projects this week." %}</td></tr>
                 {% endfor %}
               </table>
             </td>
           </tr>
 
           <tr>
-            <td style="padding:12px 2px 0;font-size:11px;line-height:1.5;color:#52525b;">
-              <a href="{{ inbox_url }}" style="color:#94a3ff;text-decoration:none;font-size:12px;">{% trans "All updates in Acta" %} →</a><br>
+            <td class="e-faint" style="padding:12px 2px 0;font-size:11px;line-height:1.5;color:#71717a;">
+              <a href="{{ inbox_url }}" class="e-link" style="color:#4f46e5;text-decoration:none;font-size:12px;">{% trans "All updates in Acta" %} →</a><br>
               {% trans "Numbers are counted by Acta from the tasks, Monday to now. Statuses come from the milestone forecasts." %}
               {% trans "You get this email because you turned it on in your settings." %}
-              <a href="{{ settings_url }}" style="color:#71717a;">{% trans "Change or turn off" %}</a>
+              <a href="{{ settings_url }}" class="e-faint" style="color:#71717a;">{% trans "Change or turn off" %}</a>
             </td>
           </tr>
 
