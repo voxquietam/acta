@@ -35,6 +35,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import time
 from typing import Iterable, Sequence
 import urllib.error
 import urllib.request
@@ -102,12 +103,21 @@ def digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
-def embed(texts: Sequence[str], *, timeout: float | None = None) -> list[list[float]]:
+#: Attempts per HTTP call when the host says "slow down" (429 / 503).
+#: Only the batch path retries; a user's request must fail fast instead.
+RETRIES = 6
+
+#: Longest single wait between retries, in seconds, whatever the host asks.
+MAX_BACKOFF = 60.0
+
+
+def embed(texts: Sequence[str], *, timeout: float | None = None, retries: int = 0) -> list[list[float]]:
     """Embed every text through the configured host, normalised.
 
     Args:
         texts: Raw strings to embed.
         timeout: Seconds to wait; defaults to the read timeout.
+        retries: Extra attempts per call after a 429 or 503 answer.
 
     Returns:
         One unit-length vector per input, in the same order.
@@ -143,11 +153,7 @@ def embed(texts: Sequence[str], *, timeout: float | None = None) -> list[list[fl
             data=payload,
             headers=headers,
         )
-        try:
-            with urllib.request.urlopen(request, timeout=wait) as response:
-                body = json.loads(response.read())
-        except (urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
-            raise EmbeddingUnavailable(f"{host}: {exc}") from exc
+        body = _post(request, wait=wait, retries=retries, host=host)
         raw = _vectors_from(body, openai=openai)
         if not raw or len(raw) != len(texts[start:end]):
             raise EmbeddingUnavailable(f"{host}: answered {len(raw or [])} vectors for {end - start} texts")
@@ -155,6 +161,54 @@ def embed(texts: Sequence[str], *, timeout: float | None = None) -> list[list[fl
         matrix /= np.clip(np.linalg.norm(matrix, axis=1, keepdims=True), 1e-9, None)
         vectors.extend(matrix.tolist())
     return vectors
+
+
+def _post(request, *, wait: float, retries: int, host: str):
+    """Send one embedding request, backing off while the host is throttling.
+
+    Args:
+        request: The prepared ``urllib`` request.
+        wait: Socket timeout per attempt, in seconds.
+        retries: Extra attempts allowed after a 429 or 503.
+        host: Base URL, for error messages.
+
+    Returns:
+        The decoded JSON body.
+
+    Raises:
+        EmbeddingUnavailable: Any other failure, or still throttled after
+            the last attempt.
+    """
+    for attempt in range(retries + 1):
+        try:
+            with urllib.request.urlopen(request, timeout=wait) as response:
+                return json.loads(response.read())
+        except urllib.error.HTTPError as exc:
+            if exc.code not in {429, 503} or attempt == retries:
+                raise EmbeddingUnavailable(f"{host}: {exc}") from exc
+            delay = _retry_after(exc.headers.get("Retry-After") if exc.headers else None, attempt)
+            logger.info("embedding host throttled (%s), retrying in %.1fs", exc.code, delay)
+            time.sleep(delay)
+        except (urllib.error.URLError, OSError, json.JSONDecodeError) as exc:
+            raise EmbeddingUnavailable(f"{host}: {exc}") from exc
+    raise EmbeddingUnavailable(f"{host}: no attempts made")
+
+
+def _retry_after(header: str | None, attempt: int) -> float:
+    """Return how long to wait before the next attempt.
+
+    Args:
+        header: The ``Retry-After`` value in seconds, if the host sent one.
+        attempt: Zero-based number of the attempt that just failed.
+
+    Returns:
+        Seconds to sleep, capped at :data:`MAX_BACKOFF`.
+    """
+    try:
+        asked = float(header) if header else 0.0
+    except ValueError:
+        asked = 0.0
+    return min(max(asked, 2.0 * 2**attempt), MAX_BACKOFF)
 
 
 def api_flavour() -> str:
@@ -236,7 +290,11 @@ def store(tasks: Iterable, *, force: bool = False) -> int:
     if not pending:
         return 0
 
-    vectors = embed([text for _, text in pending], timeout=settings.ACTA_EMBEDDING_BATCH_TIMEOUT)
+    vectors = embed(
+        [text for _, text in pending],
+        timeout=settings.ACTA_EMBEDDING_BATCH_TIMEOUT,
+        retries=RETRIES,
+    )
     written = 0
     touched = set()
     for (task, text), vector in zip(pending, vectors):

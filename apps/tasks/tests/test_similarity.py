@@ -27,7 +27,7 @@ ENABLED = override_settings(
 def fake_embed(vectors_by_text):
     """Return a stub for :func:`similarity.embed` driven by a lookup table."""
 
-    def _embed(texts, timeout=None):
+    def _embed(texts, timeout=None, retries=0):
         return [vectors_by_text[text.split("\n")[0]] for text in texts]
 
     return _embed
@@ -553,5 +553,50 @@ class TestWireProtocol:
                 },
             },
         )
+        with pytest.raises(similarity.EmbeddingUnavailable):
+            similarity.embed(["a"])
+
+
+class TestThrottling:
+
+    @override_settings(
+        ACTA_EMBEDDING_URL="http://gw.test:4000/v1",
+        ACTA_EMBEDDING_API="",
+    )
+    def test_a_429_is_waited_out_when_retries_are_allowed(self, monkeypatch):
+        import urllib.error
+
+        calls = []
+        slept = []
+
+        def _urlopen(request, timeout=None):
+            calls.append(request)
+            if len(calls) == 1:
+                raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", {"Retry-After": "3"}, None)
+            return FakeResponse(
+                {
+                    "data": [
+                        {"index": 0, "embedding": [1.0, 0.0]},
+                    ],
+                },
+            )
+
+        monkeypatch.setattr(similarity.urllib.request, "urlopen", _urlopen)
+        monkeypatch.setattr(similarity.time, "sleep", slept.append)
+        assert similarity.embed(["a"], retries=2) == [[1.0, 0.0]]
+        assert slept == [3.0]
+
+    @override_settings(
+        ACTA_EMBEDDING_URL="http://gw.test:4000/v1",
+        ACTA_EMBEDDING_API="",
+    )
+    def test_the_interactive_path_does_not_wait(self, monkeypatch):
+        import urllib.error
+
+        def _urlopen(request, timeout=None):
+            raise urllib.error.HTTPError(request.full_url, 429, "Too Many Requests", {}, None)
+
+        monkeypatch.setattr(similarity.urllib.request, "urlopen", _urlopen)
+        monkeypatch.setattr(similarity.time, "sleep", lambda s: pytest.fail("slept"))
         with pytest.raises(similarity.EmbeddingUnavailable):
             similarity.embed(["a"])

@@ -810,7 +810,7 @@ class TestFindSimilar:
         monkeypatch.setattr(
             similarity,
             "embed",
-            lambda texts, timeout=None: [mapping[text.split("\n")[0]] for text in texts],
+            lambda texts, timeout=None, retries=0: [mapping[text.split("\n")[0]] for text in texts],
         )
 
     def test_the_nearest_task_comes_back_with_its_score(self, project_setup, monkeypatch):

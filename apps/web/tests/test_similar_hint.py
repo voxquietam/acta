@@ -45,7 +45,7 @@ def stub(monkeypatch, mapping):
     monkeypatch.setattr(
         similarity,
         "embed",
-        lambda texts, timeout=None: [mapping[text.split("\n")[0]] for text in texts],
+        lambda texts, timeout=None, retries=0: [mapping[text.split("\n")[0]] for text in texts],
     )
 
 
