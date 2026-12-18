@@ -344,7 +344,7 @@ chat for every Acta server connected. Read tools carry
 | `acta_project` | `action` = `create` / `update` / `post_update` (a status post with health). |
 | `acta_label` | `action` = `create` / `update` / `delete` / `create_group`. |
 | **agent work** | |
-| `acta_session` | The agent's work log: `start` (task, title, plan), `log` (steps, tests, commits, errors), `finish` (status, summary), `ask` a person a question that lands in their inbox, `check` for answers, `answer` to record one given in chat. See "Agent sessions" below. |
+| `acta_session` | The agent's work log: `start` (task, title, plan), `log` (steps, tests, commits, errors), `finish` (status, summary), `ask` a person a question they see in their own AI client, `check` for answers, `answer` / `withdraw` a question from `questions_for_you`. See "Agent sessions" below. |
 
 A multi-action tool refuses a field the chosen action does not read
 (`acta_comment action=delete body=...`) instead of ignoring it, for the
@@ -454,11 +454,18 @@ session changed unless someone changed it since, archives tasks the
 session created, and reverses its links, labels and comments; what it
 cannot reverse is listed before you confirm.
 
-`acta_session ask` puts a question with options to a person: it lands in
-their inbox, on the task and in Telegram, and they answer with a button
-or in their own words. The agent reads the answer with `check`. The
-server instructions tell the agent to ask instead of guessing, and the
-`start-task` / `finish-task` prompts open and close the log.
+People work in their AI client, not in Acta, so questions travel there
+too. An agent asks the person it is talking to in the chat. When someone
+else must decide (a colleague, or the owner while the agent runs
+unattended), `acta_session ask` records a question with options for
+that person (`to`). Nothing is sent to the inbox or Telegram: the next
+time the person's own assistant calls `acta_context`, the answer carries
+`questions_for_you`, the assistant shows them, and records the answer
+with `acta_session answer` (or `withdraw`). The asking agent reads it
+with `check`. The question and its answer stay on the session page and
+the task, read-only. The server instructions tell agents to ask instead
+of guessing, and the `start-task` / `finish-task` prompts open and close
+the log.
 
 ### Commits on tasks
 

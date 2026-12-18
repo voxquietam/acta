@@ -6,7 +6,7 @@ Connects Claude Code to Acta and teaches it the team's task loop.
 |---|---|
 | MCP server `acta` | The Acta tools (`acta_context`, `acta_search`, `acta_get`, `acta_task_save`, `acta_session`, ...) over HTTP with your API token |
 | Skill `task-flow` | Find or create the task, read it, keep a work log, ask a person instead of guessing, test, close with `fixes KEY` |
-| SessionStart hook | When the git branch names a task (`feature/acta-128-login`) that Acta knows, tells Claude which task the session is about |
+| SessionStart hook | Tells Claude when agents are waiting on your answer, and which task the session is about when the git branch names one (`feature/acta-128-login`) |
 
 ## Install
 

@@ -19,6 +19,12 @@ migration, config or infra. Skip it, and do not mention Acta, for explaining cod
 questions, throwaway snippets, reviewing a diff or plain conversation. When in doubt: would a
 colleague open a ticket for it?
 
+## Questions waiting for you
+
+If `acta_context` returns `questions_for_you`, other agents are waiting on the user. Show each one
+(who asks, the task, the options) and record the user's answer with `acta_session`
+`action: "answer"`, `decision`, `answer` (or `action: "withdraw"` if it no longer matters).
+
 ## 2. Find the task before creating one
 
 Duplicates are the main failure mode. Search first, always.
@@ -64,10 +70,10 @@ While working:
 - `action: "log"` with `kind` `step`, `test` (with `ok`), `commit` or `pr` (with `url`), `error` or
   `note`. Send the whole `plan` again, steps as `{text, done}`, when a step completes.
 - When a decision belongs to a person (product behaviour, data loss, a choice between designs),
-  `action: "ask"` with `question`, `options`, `to` (username) and `task`. They answer in Acta, in
-  Telegram or in this chat. Go on with work that does not depend on the answer, or end the turn;
-  `action: "check"` shows the answers later. If they answer you here in chat, record it with
-  `action: "answer"`.
+  ask instead of guessing. The user in this chat: just ask here. Someone else, or the user while
+  you run unattended: `action: "ask"` with `question`, `options`, `to` (username) and `task`. Their
+  own AI client shows it the next time it opens Acta. Go on with work that does not depend on the
+  answer, or end the turn; `action: "check"` shows the answers later.
 
 ## 6. Do the work
 

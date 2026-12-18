@@ -53,8 +53,10 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   archived, links, labels and comments are restored. What it cannot undo
   is listed before you confirm.
 - **Agents ask, people decide.** An agent can put a question with
-  options to a person instead of guessing. It arrives in the inbox (and
-  Telegram) and on the task, and is answered with one click.
+  options to a colleague instead of guessing. The colleague's own AI
+  client shows it the next time it opens Acta (`acta_context` lists
+  `questions_for_you`) and records the answer; the asking agent reads it
+  back. No inbox or Telegram noise.
 - **Commits move tasks.** With the GitHub webhook set up, a commit that
   names a task links to it and moves it to In progress; `fixes KEY` moves
   it to Done when it reaches `dev`, `master` or `main`. Pull requests move
@@ -65,8 +67,7 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ### Upgrade notes
 
-- Migrations `agents.0001`, `github.0001`, `activity.0008` and
-  `notifications.0006`. Re-run `setup_scheduled_jobs` (`make deploy` does)
+- Migrations `agents.0001`, `github.0001` and `activity.0008`. Re-run `setup_scheduled_jobs` (`make deploy` does)
   for the *close idle agent sessions* schedule. To turn on commits on
   tasks, set `ACTA_GITHUB_WEBHOOK_SECRET` and add the webhook
   (`docs/operations.md`, "GitHub webhook").

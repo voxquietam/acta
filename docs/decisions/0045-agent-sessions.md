@@ -2,7 +2,7 @@
 
 **Status:** accepted
 **Date:** 2026-12-18
-**Builds on:** ADR 0044 (MCP 2.0), ADR 0011 (activity log), ADR 0021 (notification inbox)
+**Builds on:** ADR 0044 (MCP 2.0), ADR 0011 (activity log)
 
 ## Context
 
@@ -87,15 +87,22 @@ The revert is an ordinary write by the person who pressed the button,
 so it appears in the log with them as the actor (ADR 0011). Allowed for
 the session's owner and workspace admins; a session is reverted once.
 
-### 4. Questions for people go to the inbox
+### 4. Questions for people travel through their AI client
 
-`acta_session ask` creates an `AgentDecision` and a notification of the
-new kind `decision` for the person named (default: the agent's owner).
-It shows in the inbox with the options as buttons and a free-text box,
-on the task, and in Telegram. The answer is recorded on the decision and
-in the session log, the inbox item is marked read, and the agent reads
-it with `check`. The agent is told to go on with other work or end its
-turn rather than wait.
+People on these teams work in their AI client, not in Acta, so a
+question is not pushed to the inbox or Telegram, and Acta's pages have
+no answer buttons. An agent asks the person it is talking to in the
+chat. When someone else must decide (a colleague, or the owner while the
+agent runs unattended), `acta_session ask` records an `AgentDecision`
+for that person (`to`, default the agent's owner) and a question entry
+in the log. The next time the person's own assistant calls
+`acta_context` (the first call of every chat), the answer carries
+`questions_for_you`; the server instructions tell it to show them and
+to record the answer with `acta_session answer` (or `withdraw`). The
+answer goes on the decision and in the asking session's log, where the
+agent reads it with `check`. The session page and the task show the
+question and its answer read-only. The asking agent is told to go on
+with other work or end its turn rather than wait.
 
 ### 5. Commits and pull requests move tasks (`apps/github`)
 
@@ -146,13 +153,17 @@ sessions that ended without one, behind a setting.
 - **Undo by replaying stored snapshots of whole tasks.** Rejected: it
   would overwrite what people changed after the agent. Inverting the
   session's own events with a conflict check keeps their work.
+- **Questions in the inbox and Telegram, answered with buttons in
+  Acta.** Built first and dropped before release at the owner's call:
+  people work in their AI client, so a push to Telegram or a card in Acta
+  is noise in a place they do not look.
 - **A GitHub App.** Not needed for an internal tool: a repository
   webhook with a shared secret is enough and needs no OAuth.
 
 ## Consequences
 
-- Migrations `agents.0001`, `github.0001`, `activity.0008` (nullable
-  foreign key) and `notifications.0006` (new kind, choices only).
+- Migrations `agents.0001`, `github.0001` and `activity.0008` (nullable
+  foreign key).
 - `setup_scheduled_jobs` adds *close idle agent sessions*.
 - Operators set `ACTA_GITHUB_WEBHOOK_SECRET` and add the webhook in
   GitHub to turn on §5; without it the endpoint answers 404.
