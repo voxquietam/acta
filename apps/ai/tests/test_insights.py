@@ -163,6 +163,26 @@ class TestMyWork:
         assert "Part one" in body and "Two things." in body
         assert parent.slug not in body
 
+    def test_split_creates_subtasks(self, client, setup):
+        _, owner, _, edbo, _ = setup
+        big = TaskFactory(project=edbo, assignee=owner, status=Task.STATUS_READY)
+        response = client.post(f"/projects/EDBO/{big.number}/ai/split/", {"title": ["Part one", "Part two", " "]})
+        assert response.status_code == 200
+        kids = list(big.subtasks.order_by("number"))
+        assert [k.title for k in kids] == [
+            "Part one",
+            "Part two",
+        ]
+        assert all(k.assignee == owner and k.project == edbo for k in kids)
+        assert kids[0].slug in response.content.decode()
+
+    def test_split_refuses_a_subtask(self, client, setup):
+        _, owner, _, edbo, _ = setup
+        parent = TaskFactory(project=edbo)
+        child = TaskFactory(project=edbo, parent=parent)
+        response = client.post(f"/projects/EDBO/{child.number}/ai/split/", {"title": ["x"]})
+        assert response.status_code == 400
+
     def test_prep_without_similar_tasks(self, client, setup):
         _, owner, _, edbo, _ = setup
         task = TaskFactory(project=edbo, assignee=owner)

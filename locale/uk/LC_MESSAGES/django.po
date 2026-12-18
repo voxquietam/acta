@@ -9063,3 +9063,33 @@ msgstr "Читаю непрочитане на терміновість…"
 
 msgid "Reading your next tasks…"
 msgstr "Читаю ваші наступні задачі…"
+
+msgid "%(counter)s question"
+msgid_plural "%(counter)s questions"
+msgstr[0] "%(counter)s питання"
+msgstr[1] "%(counter)s питання"
+msgstr[2] "%(counter)s питань"
+msgstr[3] "%(counter)s питання"
+
+msgid "split in %(counter)s"
+msgid_plural "split in %(counter)s"
+msgstr[0] "розбити на %(counter)s"
+msgstr[1] "розбити на %(counter)s"
+msgstr[2] "розбити на %(counter)s"
+msgstr[3] "розбити на %(counter)s"
+
+msgid "Create %(counter)s subtask"
+msgid_plural "Create %(counter)s subtasks"
+msgstr[0] "Створити %(counter)s підзадачу"
+msgstr[1] "Створити %(counter)s підзадачі"
+msgstr[2] "Створити %(counter)s підзадач"
+msgstr[3] "Створити %(counter)s підзадачі"
+
+msgid "Created:"
+msgstr "Створено:"
+
+msgid "Nothing to create."
+msgstr "Нічого створювати."
+
+msgid "Could not create the subtasks."
+msgstr "Не вдалося створити підзадачі."

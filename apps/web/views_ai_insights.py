@@ -9,9 +9,10 @@ nothing worth showing). The pages render without them.
 from __future__ import annotations
 
 from django.contrib.auth.decorators import login_required
+from django.http import HttpResponseBadRequest
 from django.shortcuts import render
 from django.utils.translation import gettext as _
-from django.views.decorators.http import require_GET
+from django.views.decorators.http import require_GET, require_POST
 
 from apps.ai import insights, switch
 from apps.comments.models import Comment
@@ -332,3 +333,72 @@ def inbox_decisions(request):
         ready=ready,
         label=_("Reading recent discussions…"),
     )
+
+
+SPLIT_MAX = 5
+
+
+@require_POST
+@login_required
+def split_task(request, slug_prefix, number):
+    """Create the subtasks a "before you start" split proposed, in one click.
+
+    The titles come back from the card the reader saw; they are the
+    reader's to accept, so they go through the same serializer and
+    activity log as any subtask the reader would type in. Each lands in
+    the parent's project with the parent's assignee.
+
+    Args:
+        request: The current request (``title`` repeated, up to five).
+        slug_prefix: Project prefix of the task being split.
+        number: Its number.
+
+    Returns:
+        A short "created" line, or 400 when nothing valid was sent.
+    """
+    from django.db import transaction
+
+    from apps.activity.models import ActivityLog
+    from apps.activity.services import log_event
+    from apps.mcp.tools._shared import FakeRequest
+    from apps.notifications.services import notify_task_created
+    from apps.tasks.serializers import TaskSerializer
+
+    parent = _get_user_task_or_404(request.user, slug_prefix, number)
+    titles = [t.strip()[:200] for t in request.POST.getlist("title") if t.strip()][:SPLIT_MAX]
+    if not titles or parent.parent_id is not None or parent.kind != Task.KIND_TASK:
+        return HttpResponseBadRequest(_("Nothing to create."))
+    created = []
+    with transaction.atomic():
+        for title in titles:
+            data = {
+                "project": parent.project_id,
+                "title": title,
+                "parent": parent.pk,
+            }
+            if parent.assignee_id:
+                data["assignee"] = parent.assignee_id
+            serializer = TaskSerializer(data=data, context={"request": FakeRequest(request.user)})
+            if not serializer.is_valid():
+                transaction.set_rollback(True)
+                return HttpResponseBadRequest(_("Could not create the subtasks."))
+            task = serializer.save(reporter=request.user)
+            log_event(
+                workspace=parent.project.workspace,
+                project=parent.project,
+                actor=request.user,
+                event_type="task.created",
+                target_type=ActivityLog.TARGET_TASK,
+                target_id=task.id,
+                payload={
+                    "title": task.title,
+                    "project_id": task.project_id,
+                    "parent_id": parent.pk,
+                },
+            )
+            created.append(task)
+    for task in created:
+        notify_task_created(task=task, actor=request.user)
+    response = render(request, "web/ai/insights/_split_done.html", {"created": created})
+    response["HX-Trigger"] = "acta:task-changed"
+    return response

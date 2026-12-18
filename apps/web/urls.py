@@ -18,6 +18,7 @@ from .views_ai_insights import (
     inbox_questions,
     inbox_urgent,
     my_work_before_start,
+    split_task,
     task_prep_fragment,
 )
 from .views_attachments import (
@@ -642,6 +643,11 @@ urlpatterns = [
         "projects/<str:slug_prefix>/<int:number>/ai/prep/",
         task_prep_fragment,
         name="task_ai_prep",
+    ),
+    path(
+        "projects/<str:slug_prefix>/<int:number>/ai/split/",
+        split_task,
+        name="ai_split_task",
     ),
     path(
         "projects/<str:slug_prefix>/<int:number>/agent-work/",
