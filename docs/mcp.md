@@ -321,30 +321,32 @@ Cursor stores its MCP config in **Settings → Tools & MCP**.
 
 ## Tools
 
-Thirteen tools, grouped by object and outcome rather than one per web
-button (MCP 2.0, ADR 0044; `acta_session` from ADR 0045). The whole catalogue is about 3 thousand
-tokens; the first one was 43 tools and about 11 thousand, paid in every
-chat for every Acta server connected. Read tools carry
-`readOnlyHint: true`, so clients can run them without asking each time.
+Fourteen tools, grouped by object and outcome rather than one per web
+button (MCP 2.0, ADR 0044; `acta_session` from ADR 0045; `acta_proposal`
+from ADR 0046). The whole catalogue is about 4 thousand tokens; the
+first one was 43 tools and about 11 thousand, paid in every chat for
+every Acta server connected. Read tools carry `readOnlyHint: true`, so
+clients can run them without asking each time.
 
 | Tool | What it does |
 |------|--------------|
 | **read** | |
-| `acta_context` | Who am I, the server version, every workspace with its projects (prefix, name, first line of the description, lead). With `workspace`: also members (`is_you`), labels, label groups, open milestones. |
-| `acta_get` | One object in full by `ref`: a task key (`ACTA-128`), a project prefix (`ACTA`), `milestone:12`, or an Acta URL of any of them. A task brings description, subtasks, links, comments, epic progress and the last `activity_limit` events (default 20). |
+| `acta_context` | Who am I, the server version, every workspace with its projects (prefix, name, first line of the description, lead). With `workspace`: also members (`is_you`), labels, label groups, open milestones. Also what waits on you: `questions_for_you`, `proposals_for_you`, and `milestone_warnings` for milestones whose forecast passes their date. |
+| `acta_get` | One object in full by `ref`: a task key (`ACTA-128`), a project prefix (`ACTA`), `milestone:12`, or an Acta URL of any of them. A task brings description, subtasks, links, comments, epic progress, the last `activity_limit` events (default 20), its `spec` (plan, done criteria, the project's definition of done, readiness) and, for a subtask, `epic_context`. `view=brief` / `view=release_notes` on a milestone and `view=review` on an epic return the briefs below. |
 | `acta_search` | `entity` = `tasks` (default), `comments` or `milestones`, with filters (`project`, `workspace`, `status`, `assignee`, `epic`, `milestone`, `label`, `q`, `since`, ...). `similar_to=<text or key>` runs the duplicate check instead. |
-| `acta_activity` | The audit log with filters, including `via=mcp` for changes made by agents. `summary=true` returns a digest: counts by type, person and surface, plus the tasks created, completed, moved and discussed in the window (default the last 7 days). |
+| `acta_activity` | The audit log with filters, including `via=mcp` for changes made by agents. `summary=true` returns a digest: counts by type, person and surface, plus the tasks created, completed, moved and discussed in the window (default the last 7 days). `pulse=true` (`period` = `day` or `week`) returns the team pulse: what moved, what is stuck, milestones at risk, what agents did, what waits on people. |
 | `acta_focus` | Someone's open work ranked the way My Work ranks it, with the reasons, plus what is free to pick up next, milestones at risk and housekeeping counts. |
 | `acta_project_health` | Open work by status (overdue, unassigned, unsized), cycle and lead time, weekly throughput, time per status, WIP, reopen rate, the latest status post, and the Monte Carlo forecast of each open milestone. |
 | **write** | |
-| `acta_task_save` | Create a task (no `slug`) or change one (with `slug`; `null` clears). The same call can add and remove links (`link`, `unlink`), set the milestone, archive or restore, and post a `comment`, all in one transaction. `kind` converts between task and epic and is a dry run until `confirm=true`. |
+| `acta_task_save` | Create a task (no `slug`) or change one (with `slug`; `null` clears). `plan` and `done_criteria` take checklists (strings or `{text, done}`). The same call can add and remove links (`link`, `unlink`), set the milestone, archive or restore, and post a `comment`, all in one transaction. `kind` converts between task and epic and is a dry run until `confirm=true`. |
 | `acta_tasks_bulk` | `action` = `create` / `update` (items shaped like `acta_task_save`), `archive`, `delete`, `set_milestone` (by `slugs`). All or nothing. `delete` is a dry run until `confirm=true`. |
 | `acta_comment` | `action` = `create` / `update` / `delete`. |
 | `acta_milestone` | `action` = `create` / `update` / `close` / `reopen` / `delete`. |
-| `acta_project` | `action` = `create` / `update` / `post_update` (a status post with health). |
+| `acta_project` | `action` = `create` / `update` (including `definition_of_done`) / `post_update` (a status post with health). |
 | `acta_label` | `action` = `create` / `update` / `delete` / `create_group`. |
 | **agent work** | |
 | `acta_session` | The agent's work log: `start` (task, title, plan), `log` (steps, tests, commits, errors), `finish` (status, summary), `ask` a person a question they see in their own AI client, `check` for answers, `answer` / `withdraw` a question from `questions_for_you`. See "Agent sessions" below. |
+| `acta_proposal` | Suggest instead of act: `create` a batch of task changes (items shaped like `acta_task_save`, `$0` for a task an earlier item creates) for a person to review; `list`, `get` the diff, `apply` all or the picked `items` (as the reviewer), `reject`, `withdraw`. See "Proposals" below. |
 
 A multi-action tool refuses a field the chosen action does not read
 (`acta_comment action=delete body=...`) instead of ignoring it, for the
@@ -383,8 +385,12 @@ name tells them apart), in Claude Desktop they are in the prompt picker.
 | `standup` | `workspace`? | Done / next / blocked from your own activity and `acta_focus`. Changes nothing. |
 | `start-task` | `task` | Loads the task (embedded in the prompt), takes it into progress, finds the code, proposes a plan and posts it after you agree. |
 | `finish-task` | `task` | Summarises the session's work and moves the task to review or done after you agree. |
-| `plan-from-spec` | `project`, `spec`? | Breaks a spec into an epic and sized, owned tasks, checks duplicates, shows the plan, then creates it in one bulk call. |
-| `triage` | `project` | Lists work missing an owner, size or priority, proposes values, applies them after you confirm. |
+| `plan-from-spec` | `project`, `spec`? | Breaks a spec into an epic and sized tasks with plans and done criteria, checks duplicates, and files it all as one proposal you approve in a batch. |
+| `triage` | `project` | Finds work missing an owner, size or priority and files the missing values as one proposal. |
+| `pulse` | `scope`, `period`? | The team digest for a project or workspace (`day` or `week`): what moved, what is stuck, milestones at risk, what agents did, what waits on people. |
+| `milestone` | `milestone` | Briefing: what is left, blockers, the forecast from real throughput, the risk, and a scope trade-off (as a proposal) when it slips. |
+| `release-notes` | `milestone` | Drafts release notes from the milestone's finished tasks and their agents' summaries. |
+| `epic-review` | `epic` | Progress against the epic's goal and done criteria, and the gaps (tests, migrations, docs, deploy) no task covers yet. |
 | `weekly-update` | `project` | Drafts the project's status post from the week's digest and health numbers; posts it after you approve. |
 
 The prompts only hand instructions to the user's own model. Acta runs no
@@ -464,6 +470,55 @@ with `check`. The question and its answer stay on the session page and
 the task, read-only. The server instructions tell agents to ask instead
 of guessing, and the `start-task` / `finish-task` prompts open and close
 the log.
+
+### Tasks as specs
+
+A task can carry a `plan` and `done_criteria`, both checklists, and a
+project a `definition_of_done` that applies to all its tasks (ADR 0046).
+`acta_get` returns them as `spec` with progress and `readiness`: what is
+missing before an agent should start (description, done criteria, size,
+a size small enough to finish, an open blocker). A subtask of an epic
+also gets `epic_context`: the epic's goal and criteria, decisions people
+answered on its tasks, and the siblings already done with their agents'
+summaries. Agents tick the plan as they go and check every criterion
+before they move a task to review. The task page shows both lists in the
+*Agent work* panel.
+
+### Proposals
+
+For changes a person should see first (triage, re-planning, a spec
+broken into an epic), an agent calls `acta_proposal action=create`
+instead of writing. Nothing changes until someone applies it. The
+proposal records each field's value before and after; `get` shows the
+diff. `apply` runs the picked items in one transaction under the
+reviewer's name, rejects the rest, and refuses with the list of
+conflicts if a field changed since it was proposed (apply again with
+`force=true`, or leave those items out). A proposal addressed `to`
+someone else shows up in their `acta_context` as `proposals_for_you`.
+
+### Milestone warnings and briefs
+
+An open milestone whose Monte Carlo forecast passes its target date (or
+that is overdue, has no throughput yet, or has under a 50% chance) is a
+warning in `acta_context` and in the pulse. Nothing is pushed. `acta_get
+ref=milestone:12 view=brief` gives what is left, the blockers, the
+forecast and the open tasks by priority with their sizes; `view=release_notes`
+gives the finished tasks grouped by epic with their agents' summaries.
+`acta_get ref=<epic> view=review` gives progress against the epic's
+criteria and the gap finder. All of it is computed without a language
+model; the prompts above turn it into prose in your own client.
+
+### Cards in Claude Desktop (MCP Apps)
+
+`acta_get`, `acta_search`, `acta_focus` and `acta_proposal` link to an
+MCP Apps view (`_meta.ui.resourceUri`), served by `resources/read` as
+`text/html;profile=mcp-app`. A host that supports MCP Apps (Claude
+Desktop, claude.ai) draws a card next to the answer: the task with its
+plan, criteria, epic and a status picker; a results table; the focus
+list; the proposal diff with a checkbox per change and *Apply selected*.
+The card changes data only by calling Acta's tools through the host, so
+it is logged like any other agent write. Other clients ignore the link
+and read the JSON text as before.
 
 ### Commits on tasks
 

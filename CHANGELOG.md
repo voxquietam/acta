@@ -11,6 +11,27 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ### Added
 
+- **Tasks as specs.** A task can hold a plan and done criteria as
+  checklists, and a project a definition of done. The next agent gets
+  them with the task, ticks the plan as it goes and checks every
+  criterion before it finishes; a subtask also gets its epic's goal,
+  decisions and finished siblings. The task page shows both lists.
+- **Proposals.** Agents can suggest a batch of task changes instead of
+  making them (`acta_proposal`). You see the before/after in your AI
+  client and apply all of it or the parts you pick, under your own name;
+  changes made by someone else in the meantime are flagged first.
+  Triage and "plan from a spec" now end in a proposal.
+- **Pulse, milestone warnings and briefs.** A daily or weekly team digest
+  (what moved, what is stuck, milestones at risk, what agents did, what
+  waits on you), a warning in your AI client when a milestone's forecast
+  passes its date, a milestone briefing with scope trade-offs, release
+  notes from a milestone, and an epic review that finds missing tests,
+  migrations and docs. New prompts: `pulse`, `milestone`,
+  `release-notes`, `epic-review`. No server-side model needed.
+- **Cards in Claude Desktop.** Tasks, search results, focus and
+  proposals render as MCP Apps cards, with a status picker on the task
+  and *Apply selected* on a proposal. See ADR 0046.
+
 - **Embeddings through an OpenAI-compatible gateway.** Similar-task
   suggestions can now use a gateway such as `http://host:4000/v1` with a
   Bearer key (`ACTA_EMBEDDING_API_KEY`); a URL ending in `/v1` switches
@@ -73,15 +94,22 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   (`team/SER`, `team/SER-12`), Acta URLs keep their workspace, and the
   ambiguity error names both options instead of a dead end.
 
+### Removed
+
+- **The first MCP catalogue's tool names** (`acta_task_create`,
+  `acta_tasks_list`, `acta_ping`, ...) no longer answer. Skills and saved
+  prompts must use the current tools.
+
 ### Upgrade notes
 
+- Migrations `tasks.0019`, `projects.0009` and `agents.0002`. No new
+  settings. MCP clients pick up the new tool, prompts and cards on
+  reconnect.
 - Migrations `agents.0001` and `activity.0008`. Re-run
   `setup_scheduled_jobs` (`make deploy` does) for the *close idle agent
   sessions* schedule.
 - Migration `activity.0007` (two columns with defaults; fast).
-- MCP clients pick up the new tool list on reconnect. Skills or saved
-  prompts that name old tools (`acta_task_create`, `acta_tasks_list`, ...)
-  keep working, but should move to the new names.
+- MCP clients pick up the new tool list on reconnect.
 - Migration `meetings.0002`. `make deploy` runs `setup_scheduled_jobs`,
   which adds the `sync calendar feeds` schedule.
 
