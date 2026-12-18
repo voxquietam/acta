@@ -11,6 +11,17 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
 
 ### Added
 
+- **Project updates write themselves.** Every Friday afternoon Acta's AI
+  publishes an update for each project where something happened: what got
+  done, what is in progress, risks and what is next, only since the
+  previous update, from tasks, discussions and agents' work logs. The
+  status (on track / at risk / off track) comes from the milestone
+  forecasts, not from the model. Milestones that close, miss their date
+  or start slipping get an update of their own, and the Inbox pins a
+  five-line round-up of the week. Updates show *Acta AI* as the author
+  and ping only the project's lead and members. The MCP prompt `update`
+  (was `weekly-update`) does the same from Claude and publishes directly.
+
 - **Tasks as specs.** A task can hold a plan and done criteria as
   checklists, and a project a definition of done. The next agent gets
   them with the task, ticks the plan as it goes and checks every
@@ -101,6 +112,10 @@ Automating this with `git-cliff` is deferred until `v1.0.0`.
   prompts must use the current tools.
 
 ### Upgrade notes
+
+- Migration `projects.0010`. Re-run `setup_scheduled_jobs` (`make deploy`
+  does) for the *write ai project updates* schedule. Optional settings
+  `ACTA_AI_UPDATES_*` (see `.env.example`); needs `ACTA_AI_MODEL`.
 
 - Migrations `tasks.0019`, `projects.0009` and `agents.0002`. No new
   settings. MCP clients pick up the new tool, prompts and cards on
