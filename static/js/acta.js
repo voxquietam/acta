@@ -3607,6 +3607,36 @@
       }, 250);
     });
 
+    // Agent work (ADR 0045): the Agents page, a session's page and the
+    // task rail's "Agent work" panel refetch themselves when a session
+    // changes. No self-event check: the agent writes as the very person
+    // watching, from another process, so their own tab must catch up.
+    // A ``data-agent-live`` with a value follows that session only.
+    // Debounced: an agent logging several lines in a row costs one fetch.
+    let agentLiveTimer = null;
+    const agentLiveSessions = new Set();
+    source.addEventListener("agent.session", (event) => {
+      let data = {};
+      try {
+        data = JSON.parse(event.data);
+      } catch (_) {
+        return;
+      }
+      agentLiveSessions.add(String(data.session_id));
+      invalidatePageCache();
+      if (agentLiveTimer) clearTimeout(agentLiveTimer);
+      agentLiveTimer = setTimeout(() => {
+        agentLiveTimer = null;
+        const changed = new Set(agentLiveSessions);
+        agentLiveSessions.clear();
+        document.querySelectorAll("[data-agent-live]").forEach((el) => {
+          const only = el.getAttribute("data-agent-live");
+          if (only && !changed.has(only)) return;
+          el.dispatchEvent(new CustomEvent("refresh"));
+        });
+      }, 300);
+    });
+
     // The virtual table (ADR 0039) patches its model from every task event,
     // the viewer's own included: it refetches the task's JSON row, which is
     // idempotent, and nothing else would update a row the viewer edited in

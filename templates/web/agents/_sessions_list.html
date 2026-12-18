@@ -6,8 +6,12 @@ Agent sessions of the workspace, newest first, with the filter chips.
 Swapped whole (#agent-sessions, outerHTML) when a chip is clicked. A row
 says who the agent worked for, through which client, on what, how many
 changes it made, and whether the session is still running or was undone.
+Refetches itself, with the current filter, on the ``agent.session`` SSE
+event (acta.js), so new agent work shows up without a reload.
 {% endcomment %}
-<section id="agent-sessions" class="space-y-3">
+<section id="agent-sessions" class="space-y-3"
+         data-agent-live
+         hx-get="?filter={{ session_filter }}&part=sessions" hx-trigger="refresh" hx-target="this" hx-swap="outerHTML">
   <div class="flex items-center gap-3 flex-wrap">
     <span class="text-[10px] uppercase tracking-wider text-placeholder-foreground font-medium">{% trans "Agent sessions" %}</span>
     <span class="flex-1"></span>

@@ -72,7 +72,9 @@ def test_sessions_filter_swaps_the_list(client, setup):
     client.force_login(user)
     response = client.get(url("agents_overview"), {"filter": "running", "part": "sessions"}, HTTP_HX_REQUEST="true")
     assert response.status_code == 200
-    assert 'id="agent-sessions"' in response.content.decode()
+    body = response.content.decode()
+    assert 'id="agent-sessions"' in body
+    assert 'hx-get="?filter=running&part=sessions" hx-trigger="refresh"' in body
 
 
 def test_session_page_shows_log_changes_and_undo_preview(client, setup):
@@ -88,6 +90,7 @@ def test_session_page_shows_log_changes_and_undo_preview(client, setup):
     assert "All green" in body
     assert "Undo this session" in body
     assert task.slug in body
+    assert f'data-agent-live="{session.id}"' in body
 
 
 def test_undo_button_reverts_and_a_colleague_cannot(client, setup):

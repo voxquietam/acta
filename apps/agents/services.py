@@ -143,12 +143,59 @@ def current_session_id(create: bool = True) -> int | None:
     return scope.session_id
 
 
+def broadcast_session_changed(session_id: int | None) -> None:
+    """Tell open pages that an agent session changed, once the transaction commits.
+
+    The Agents page, a session's page and a task's "Agent work" panel
+    refresh themselves on the ``agent.session`` event, so people see an
+    agent's work as it happens instead of after a reload. The event goes
+    to the session's workspace channel; a session that has no workspace
+    yet (opened implicitly, before its first change) sends nothing.
+
+    Args:
+        session_id: The session that started, logged, finished, asked or was undone.
+    """
+    if session_id is None:
+        return
+
+    def send() -> None:
+        """Look the session up and push the event."""
+        from apps.activity.services import broadcast_event
+
+        row = (
+            AgentSession.objects.filter(pk=session_id)
+            .values(
+                "workspace_id",
+                "task_id",
+                "status",
+                "user_id",
+            )
+            .first()
+        )
+        if row is None or row["workspace_id"] is None:
+            return
+        broadcast_event(
+            row["workspace_id"],
+            "agent.session",
+            {
+                "session_id": session_id,
+                "task_id": row["task_id"],
+                "status": row["status"],
+            },
+            row["user_id"],
+        )
+
+    transaction.on_commit(send)
+
+
 def finalize_scope(scope: AgentScope | None) -> None:
-    """Fill in the workspace of a session opened by its first change.
+    """Fill in the workspace of a session opened by its first change, and announce the call.
 
     An implicit session is opened from a field default, which does not
     know the row's workspace; this copies it from the session's first
-    activity row once the call is over.
+    activity row once the call is over. Every call that wrote under a
+    session (a change, a log line, a question) ends with one
+    ``agent.session`` event, so open pages catch up.
 
     Args:
         scope: The scope of the call that just ended.
@@ -165,6 +212,7 @@ def finalize_scope(scope: AgentScope | None) -> None:
     )
     if first is not None:
         AgentSession.objects.filter(pk=scope.session_id, workspace__isnull=True).update(workspace_id=first)
+    broadcast_session_changed(scope.session_id)
 
 
 def close_idle_sessions(now=None) -> int:
@@ -186,10 +234,13 @@ def close_idle_sessions(now=None) -> int:
     )
     closed = 0
     for session in stale.only("id", "last_activity_at"):
-        closed += AgentSession.objects.filter(pk=session.pk, status=AgentSession.STATUS_RUNNING).update(
+        changed = AgentSession.objects.filter(pk=session.pk, status=AgentSession.STATUS_RUNNING).update(
             status=AgentSession.STATUS_DONE,
             finished_at=session.last_activity_at,
         )
+        if changed:
+            broadcast_session_changed(session.pk)
+        closed += changed
     return closed
 
 
@@ -579,6 +630,7 @@ def answer_decision(decision: AgentDecision, *, user, answer: str) -> AgentDecis
         decision.answered_by = user
         decision.answered_at = timezone.now()
         decision.save(update_fields=["status", "answer", "answered_by", "answered_at"])
+        broadcast_session_changed(decision.session_id)
         if decision.session_id:
             AgentSessionEntry.objects.create(
                 session_id=decision.session_id,
@@ -608,6 +660,7 @@ def withdraw_decision(decision: AgentDecision, *, user) -> AgentDecision:
         decision.answered_by = user
         decision.answered_at = timezone.now()
         decision.save(update_fields=["status", "answered_by", "answered_at"])
+        broadcast_session_changed(decision.session_id)
     return decision
 
 

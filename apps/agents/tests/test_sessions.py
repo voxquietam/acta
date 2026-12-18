@@ -5,6 +5,7 @@ See docs/decisions/0045-agent-sessions.md.
 
 import datetime
 import json
+from unittest.mock import patch
 
 from django.core.cache import cache
 from django.test import Client
@@ -332,3 +333,48 @@ def test_session_entries_order_oldest_first(setup):
     call(user, token, "acta_session", action="log", text="one")
     call(user, token, "acta_session", action="log", text="two")
     assert list(AgentSessionEntry.objects.values_list("text", flat=True)) == ["one", "two"]
+
+
+class TestLiveUpdates:
+    """Open pages learn about agent work from an ``agent.session`` SSE event."""
+
+    def _events(self, sent):
+        """Return the ``agent.session`` broadcasts as (workspace id, payload) pairs."""
+        return [(call.args[0], call.args[2]) for call in sent.call_args_list if call.args[1] == "agent.session"]
+
+    def test_each_call_that_writes_under_a_session_announces_it(self, setup, django_capture_on_commit_callbacks):
+        user, _colleague, ws, project, token, _secret = setup
+        task = TaskFactory(project=project)
+        with patch("apps.activity.services.broadcast_event") as sent:
+            with django_capture_on_commit_callbacks(execute=True):
+                call(user, token, "acta_task_save", slug=task.slug, status="in-progress")
+                call(user, token, "acta_session", action="log", kind="step", text="Read the code")
+                call(user, token, "acta_session", action="finish", summary="Done.")
+        session = AgentSession.objects.get()
+        events = self._events(sent)
+        assert len(events) == 3
+        assert {workspace_id for workspace_id, _ in events} == {
+            ws.id,
+        }
+        assert events[-1][1] == {"session_id": session.id, "task_id": None, "status": "done"}
+
+    def test_reads_announce_nothing(self, setup, django_capture_on_commit_callbacks):
+        user, _colleague, _ws, project, token, _secret = setup
+        task = TaskFactory(project=project)
+        with patch("apps.activity.services.broadcast_event") as sent:
+            with django_capture_on_commit_callbacks(execute=True):
+                call(user, token, "acta_get", ref=task.slug)
+        assert self._events(sent) == []
+
+    def test_undo_and_idle_close_announce_the_session(self, setup, django_capture_on_commit_callbacks):
+        user, _colleague, _ws, _project, token, _secret = setup
+        call(user, token, "acta_task_save", project="ACTA", title="x")
+        session = AgentSession.objects.get()
+        with patch("apps.activity.services.broadcast_event") as sent:
+            with django_capture_on_commit_callbacks(execute=True):
+                close_idle_sessions(now=timezone.now() + datetime.timedelta(days=1))
+                revert_session(session, user)
+        assert [payload["session_id"] for _, payload in self._events(sent)] == [
+            session.id,
+            session.id,
+        ]

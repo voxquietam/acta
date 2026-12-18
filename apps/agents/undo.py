@@ -36,6 +36,7 @@ from django.utils.translation import gettext_noop
 from apps.activity.models import ActivityLog
 
 from .models import AgentSession
+from .services import broadcast_session_changed
 
 #: Event type → (task attribute, payload "from" key, payload "to" key, kind).
 _FIELD_EVENTS = {
@@ -616,5 +617,6 @@ def revert_session(session: AgentSession, user) -> RevertPlan:
         locked.reverted_at = timezone.now()
         locked.reverted_by = user
         locked.save(update_fields=["status", "finished_at", "reverted_at", "reverted_by"])
+        broadcast_session_changed(locked.pk)
     session.refresh_from_db()
     return plan

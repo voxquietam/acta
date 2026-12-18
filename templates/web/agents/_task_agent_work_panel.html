@@ -2,10 +2,12 @@
 {% comment %}
 "Agent work" shell on the task rail (ADR 0045). Lazy like the Meetings
 panel: it fetches task_agent_work_fragment on load, which answers empty
-when no agent session and no commit touched the task — the outerHTML swap
-then removes the shell instead of leaving an empty card.
+when no agent session and no commit touched the task. The shell stays
+(empty, so nothing shows) and fetches again on the ``agent.session`` SSE
+event, so an agent's work appears while the person watches.
 {% endcomment %}
-<div hx-get="{% url 'web:task_agent_work_fragment' slug_prefix=task.project.slug_prefix number=task.number %}"
-     hx-trigger="load"
+<div data-agent-live
+     hx-get="{% url 'web:task_agent_work_fragment' slug_prefix=task.project.slug_prefix number=task.number %}"
+     hx-trigger="load, refresh"
      hx-target="this"
-     hx-swap="outerHTML"></div>
+     hx-swap="innerHTML"></div>

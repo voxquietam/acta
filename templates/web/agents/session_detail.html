@@ -7,6 +7,7 @@ One agent session (ADR 0045). Left: what the agent said — plan, work log,
 summary, its questions. Right: what it actually changed, from the
 activity log, grouped by task, and the Undo panel with the exact list of
 inverse changes (and of what will stay) before the person confirms.
+The page refetches itself on this session's ``agent.session`` SSE event.
 {% endcomment %}
 
 {% block topbar_left %}
@@ -17,7 +18,9 @@ inverse changes (and of what will stay) before the person confirms.
 {% endblock %}
 
 {% block app_main %}
-<div class="max-w-6xl space-y-4">
+<div id="agent-session-live" class="max-w-6xl mx-auto space-y-4"
+     data-agent-live="{{ session.id }}"
+     hx-get="{{ request.get_full_path }}" hx-trigger="refresh" hx-target="this" hx-select="#agent-session-live" hx-swap="outerHTML">
   <div class="flex items-center gap-2 flex-wrap text-xs text-subtle-foreground">
     {% lucide "bot" "w-3.5 h-3.5" %}
     <span>{{ session.user.display_name }}{% if session.client %} · {{ session.client }}{% endif %}</span>
