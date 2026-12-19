@@ -4589,6 +4589,17 @@
     const url = el.getAttribute("href") || el.dataset.taskUrl;
     if (!url) return;
     e.preventDefault();
+    // A phone has no room for an overlay over the list: the task opens as
+    // its own page (boosted, so Back returns to the list).
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      window.htmx.ajax("GET", url, {
+        target: "#app-content",
+        select: "#app-content",
+        swap: "outerHTML show:top",
+        headers: { "HX-Boosted": "true" },
+      });
+      return;
+    }
     window.htmx.ajax("GET", withModalParam(url), { target: "#modal-root", swap: "innerHTML" });
   });
 
@@ -4613,6 +4624,9 @@
       if (e.button !== 0) return;
       const cell = e.target.closest && e.target.closest("[data-filter-name][data-filter-value]");
       if (!cell || !cell.closest("[data-task-id]")) return;
+      // On a phone the cells are too small to aim at; a tap anywhere on
+      // the row opens the task.
+      if (window.matchMedia("(max-width: 767px)").matches) return;
       e.preventDefault();
       e.stopPropagation();
       if (window.acta && window.acta.toggleFilter) {

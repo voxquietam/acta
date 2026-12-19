@@ -13,8 +13,9 @@
         hx-get="{% url 'web:recurring_new' %}"
         hx-target="#modal-root"
         hx-swap="innerHTML"
-        class="acta-btn-primary inline-flex items-center gap-1.5 text-xs">
-  {% lucide "plus" "w-3.5 h-3.5" %}{% trans "New recurring task" %}
+        aria-label="{% trans 'New recurring task' %}"
+        class="acta-btn-primary inline-flex items-center gap-1.5 text-xs shrink-0 max-md:px-2">
+  {% lucide "plus" "w-3.5 h-3.5" %}<span class="hidden md:inline">{% trans "New recurring task" %}</span>
 </button>
 {% endblock %}
 

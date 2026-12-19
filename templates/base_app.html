@@ -15,7 +15,7 @@ Pages extend this and override the `app_main` block.
      data-create-task-label="{% trans 'Create task' %}"
      hx-indicator="#acta-progress-bar"
      hx-ext="morph"
-     class="h-screen flex overflow-hidden">
+     class="acta-shell flex overflow-hidden">
 
   {# ---------- Sidebar ---------- #}
   {% comment %}
@@ -52,7 +52,8 @@ Pages extend this and override the `app_main` block.
      between ``md:w-14`` (rail) and ``md:w-64`` (full) — original
      desktop behaviour preserved.
   {% endcomment %}
-  <aside :class="[
+  <aside id="app-sidebar"
+         :class="[
            $store.sidebar.open ? 'md:w-64' : 'md:w-14',
            ($store.mobileDrawer && $store.mobileDrawer.open) && '!translate-x-0',
          ]"
@@ -300,6 +301,8 @@ Pages extend this and override the `app_main` block.
        class="md:hidden fixed inset-0 z-30 bg-black/40"
        aria-hidden="true"></div>
 
+  {% include "web/_mobile_tabbar.html" %}
+
   {% comment %}
   Main column = topbar + main content. The whole column is the
   HTMX-boost swap target for sidebar / topbar navigation links — see
@@ -326,7 +329,7 @@ Pages extend this and override the `app_main` block.
       <button type="button"
               @click="$store.mobileDrawer.open = true"
               aria-label="{% trans 'Open navigation' %}"
-              class="md:hidden grid place-items-center p-1.5 rounded-md text-subtle-foreground hover:bg-muted hover:text-foreground transition shrink-0">
+              class="acta-tap -ml-2 md:hidden grid place-items-center p-1.5 rounded-md text-subtle-foreground hover:bg-muted hover:text-foreground transition shrink-0">
         {% lucide "menu" "w-4 h-4" %}
       </button>
       {% comment %}
@@ -396,7 +399,7 @@ Pages extend this and override the `app_main` block.
                 data-tooltip="{% trans 'Search' %} (⌘K)"
                 data-tooltip-pos="below"
                 aria-label="{% trans 'Search' %}"
-                class="shrink-0 grid place-items-center p-1.5 rounded-md text-placeholder-foreground hover:bg-muted hover:text-foreground">
+                class="acta-tap shrink-0 grid place-items-center p-1.5 rounded-md text-placeholder-foreground hover:bg-muted hover:text-foreground">
           {% lucide "search" "w-4 h-4" %}
         </button>
         {% comment %}
@@ -408,7 +411,7 @@ Pages extend this and override the `app_main` block.
                 data-tooltip="{% trans 'New task' %} (c)"
                 data-tooltip-pos="below"
                 aria-label="{% trans 'New task' %}"
-                class="shrink-0 grid place-items-center p-1.5 rounded-md text-placeholder-foreground hover:bg-muted hover:text-foreground">
+                class="shrink-0 hidden md:grid place-items-center p-1.5 rounded-md text-placeholder-foreground hover:bg-muted hover:text-foreground">
           {% lucide "plus" "w-4 h-4" %}
         </button>
 
@@ -572,7 +575,7 @@ Pages extend this and override the `app_main` block.
   after 6s, and has a manual ✕. The left accent encodes the level.
   {% endcomment %}
   {% if messages %}
-  <div class="fixed bottom-4 right-4 z-[90] flex flex-col gap-2 w-[min(92vw,360px)]" aria-live="polite">
+  <div class="acta-above-tabbar fixed bottom-4 right-4 z-[90] flex flex-col gap-2 w-[min(92vw,360px)]" aria-live="polite">
     {% for message in messages %}
     <div x-data="{ show: false }"
          x-init="$nextTick(() => show = true); setTimeout(() => show = false, 6000)"
@@ -650,7 +653,7 @@ Pages extend this and override the `app_main` block.
   <div x-data
        x-show="$store.toasts && $store.toasts.items.length > 0"
        style="display: none"
-       class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm pointer-events-none">
+       class="acta-above-tabbar fixed bottom-4 right-4 z-[60] flex flex-col gap-2 max-w-sm pointer-events-none">
     <template x-for="toast in $store.toasts.items" :key="toast.id">
       <div :class="{
              'border-rose-500/60 text-rose-700 dark:text-rose-300': toast.level === 'error',
@@ -710,7 +713,7 @@ Pages extend this and override the `app_main` block.
        x-show="$store.selection.size > 0"
        x-cloak
        @keydown.escape.window="$store.selection.size > 0 && (document.getElementById('modal-root').innerHTML.trim() === '') && $store.selection.clear()"
-       class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-stretch gap-0.5 p-1.5 rounded-xl bg-card/95 border border-border-strong backdrop-blur-md text-[12.5px]"
+       class="acta-above-tabbar fixed bottom-5 left-1/2 -translate-x-1/2 z-40 inline-flex items-stretch gap-0.5 p-1.5 rounded-xl bg-card/95 border border-border-strong backdrop-blur-md text-[12.5px]"
        style="box-shadow: 0 20px 40px -8px rgb(0 0 0 / 0.35), 0 6px 12px -4px rgb(0 0 0 / 0.2), inset 0 0 0 1px rgb(66 90 245 / 0.2), 0 0 0 4px rgb(66 90 245 / 0.06);">
     <div class="inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-brand-500/15 text-brand-600 dark:text-brand-300 font-mono text-[11px] font-medium">
       <span class="text-sm font-bold text-white bg-brand-600 rounded px-1.5 py-0.5 leading-tight tabular-nums"

@@ -3,7 +3,26 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  {# iOS zooms into any field under 16px on focus and never zooms back,     #}
+  {# which knocked every page sideways after the first tap into a search  #}
+  {# box or the comment editor. ``maximum-scale=1`` stops that auto-zoom;  #}
+  {# iOS still allows pinch zoom with it. Android has no auto-zoom and     #}
+  {# would lose pinch zoom, so the cap is added on iOS only. The same      #}
+  {# script keeps the ``acta_phone`` cookie that picks phone-sized views.  #}
+  <script>
+    (function () {
+      // Tells the server this is a phone, so list pages open in a view
+      // that fits (``_is_phone`` in views_list_context.py).
+      var phone = window.matchMedia("(max-width: 767px)").matches ? "1" : "0";
+      document.cookie = "acta_phone=" + phone + "; path=/; max-age=31536000; samesite=Lax";
+      var ua = navigator.userAgent;
+      var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+      if (!ios) return;
+      var m = document.querySelector('meta[name="viewport"]');
+      if (m) m.setAttribute("content", m.getAttribute("content") + ", maximum-scale=1");
+    })();
+  </script>
   <title>{% block title %}Acta{% endblock %}</title>
 
   {# Favicons — SVG for modern browsers, PNG fallbacks for legacy + iOS. #}
@@ -110,6 +129,7 @@
     body.bg-background { background-color: rgb(var(--background)); }
     body.text-foreground { color: rgb(var(--foreground)); }
     .h-screen { height: 100vh; }
+    .acta-shell { height: 100vh; height: 100dvh; padding-top: env(safe-area-inset-top, 0px); }
     .h-full { height: 100%; }
     .flex { display: flex; }
     .flex-col { flex-direction: column; }

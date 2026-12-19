@@ -4441,3 +4441,148 @@ html:not(.dark) .acta-dock-unlinked.is-active { color: rgb(46 68 214); }
 html.ash .acta-dock-chip { color: rgb(41 56 176); }
 html.paper .acta-dock-lead, html.paper .acta-dock-display.is-on, html.paper .acta-dock-unlinked.is-active,
 html.ash .acta-dock-lead, html.ash .acta-dock-display.is-on, html.ash .acta-dock-unlinked.is-active { color: rgb(41 56 176); }
+
+/* ---- Phone and installed PWA ------------------------------------------
+   Rules every page shares below ``md:`` and on touch screens. Read the
+   mobile section of docs/decisions/0048-mobile.md before adding to it. */
+
+/* The app shell fills the *visible* viewport. ``100vh`` on iOS Safari is
+   the height with the toolbar hidden, so the bottom of the shell (dock,
+   Create button, comment box) sat under the toolbar. */
+.acta-shell {
+  height: 100vh;
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* Pages that pin a full-height pane under the 56px topbar. */
+.acta-fill-below-topbar {
+  height: calc(100vh - 3.5rem - var(--acta-tabbar-h));
+  height: calc(100dvh - 3.5rem - env(safe-area-inset-top, 0px) - var(--acta-tabbar-h) - var(--acta-tabbar-safe));
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (max-width: 767px) {
+  /* The slide-in drawer and full-screen modals sit outside the shell, so
+     they keep clear of the notch and the home indicator themselves. */
+  #app-sidebar {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  .acta-modal-backdrop {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  /* The floating Filter/Display dock rides just above the tab bar. */
+  .acta-dock-wrap {
+    bottom: calc(var(--acta-tabbar-h) + 8px + env(safe-area-inset-bottom, 0px));
+  }
+  /* Room for the tab bar and the dock under the last row of a list. */
+  #app-content > main {
+    padding-bottom: calc(var(--acta-tabbar-h) + 5rem + env(safe-area-inset-bottom, 0px));
+  }
+  /* Toasts and the selection bar clear the tab bar too. */
+  .acta-above-tabbar {
+    bottom: calc(var(--acta-tabbar-h) + 12px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+}
+
+:root {
+  --acta-tabbar-h: 0px;
+  --acta-tabbar-safe: 0px;
+}
+@media (max-width: 767px) {
+  :root {
+    --acta-tabbar-h: 56px;
+    --acta-tabbar-safe: env(safe-area-inset-bottom, 0px);
+  }
+}
+
+/* Bottom tab bar (phone). */
+.acta-tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 35;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  height: calc(var(--acta-tabbar-h) + env(safe-area-inset-bottom, 0px));
+  padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  background: rgb(var(--background) / 0.92);
+  border-top: 1px solid rgb(var(--border));
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+.acta-tab {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  font-size: 10px;
+  line-height: 1.1;
+  color: rgb(var(--subtle-foreground));
+  -webkit-tap-highlight-color: transparent;
+}
+.acta-tab > span:last-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acta-tab.acta-rail-active {
+  background: none;
+  box-shadow: none;
+  color: rgb(66 90 245);
+}
+html.dark .acta-tab.acta-rail-active {
+  color: rgb(148 163 255);
+}
+.acta-tab-create > span {
+  box-shadow: 0 6px 16px -6px rgb(66 90 245 / 0.7);
+}
+.acta-tab-dot {
+  display: none;
+  position: absolute;
+  top: -2px;
+  right: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: rgb(66 90 245);
+  box-shadow: 0 0 0 2px rgb(var(--background));
+}
+body:has(#inbox-badge:not(.hidden)) .acta-tab-dot {
+  display: block;
+}
+
+/* Touch screens have no hover, so controls that only appear on hover
+   (clear ✕, row actions) are shown all the time. */
+@media (hover: none) {
+  .group .group-hover\:opacity-100 {
+    opacity: 1;
+  }
+  /* Tooltips are hover help; on touch they stick after a tap and cover
+     the control next to the one that was pressed. */
+  [data-tooltip]::after,
+  [data-tooltip]::before {
+    display: none !important;
+  }
+}
+
+/* Comfortable tap targets: the 28px icon buttons of the topbar and the
+   modal header grow to 40px on a coarse pointer. */
+@media (pointer: coarse) {
+  .acta-tap {
+    min-width: 40px;
+    min-height: 40px;
+  }
+}

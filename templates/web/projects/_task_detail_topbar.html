@@ -22,11 +22,11 @@ duplication.
   {% elif task.priority == 4 %}{% lucide "chevron-down" "w-3.5 h-3.5" %}
   {% endif %}
 </h1>
-<span class="text-border-strong shrink-0" aria-hidden="true">·</span>
-<a href="{% wurl 'project_list' %}" class="text-placeholder-foreground hover:text-foreground text-xs shrink-0">{{ task.project.workspace.name }}</a>
-<span class="text-border-strong shrink-0">/</span>
+<span class="hidden md:inline text-border-strong shrink-0" aria-hidden="true">·</span>
+<a href="{% wurl 'project_list' %}" class="hidden md:inline text-placeholder-foreground hover:text-foreground text-xs shrink-0">{{ task.project.workspace.name }}</a>
+<span class="hidden md:inline text-border-strong shrink-0">/</span>
 <a href="{% project_url task.project %}"
-   class="text-subtle-foreground hover:text-foreground text-xs shrink-0">{{ task.project.name }}</a>
+   class="hidden md:inline text-subtle-foreground hover:text-foreground text-xs shrink-0">{{ task.project.name }}</a>
 
 {% include "web/projects/_topbar_task_title.html" %}
 

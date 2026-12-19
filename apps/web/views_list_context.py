@@ -64,6 +64,14 @@ def _retired_statuses(workspace):
 
 
 _VIEW_MODES = {"overview", "kanban", "table", "list", "timeline", "plan", "graph", "backlog", "archive"}
+# Views that work on a phone. Kanban, table, plan and graph need a wide
+# screen; a phone that asks for one of them gets the list instead.
+PHONE_VIEW_MODES = {
+    "overview",
+    "list",
+    "backlog",
+    "archive",
+}
 
 
 def _timeline_context(table_tasks, today):
@@ -831,6 +839,8 @@ def _resolve_view_mode(
 
     Order: ``?view=`` querystring → ``acta_view_mode`` cookie → page
     default. Anything that doesn't validate falls back to ``default``.
+    On a phone (see ``_is_phone``) only ``PHONE_VIEW_MODES`` validate and
+    the fallback is the list.
     Used by AllTasksView (default ``table``) and ProjectDetailView
     (default ``kanban``) so both share the same persistence flow.
 
@@ -867,11 +877,30 @@ def _resolve_view_mode(
         allowed.add("graph")
     if allow_plan:
         allowed.add("plan")
+    if _is_phone(request):
+        allowed &= PHONE_VIEW_MODES
+        default = default if default in allowed else "list"
     view_mode = _fold_timeline(request.GET.get("view"), allowed)
     if view_mode in allowed:
         return view_mode
     cookie_pref = _fold_timeline(request.COOKIES.get("acta_view_mode"), allowed)
     return cookie_pref if cookie_pref in allowed else default
+
+
+def _is_phone(request):
+    """Tell whether the request comes from a phone-width screen.
+
+    The pre-paint script in ``base.html`` keeps an ``acta_phone`` cookie
+    in step with the ``(max-width: 767px)`` media query, so the server
+    can pick a view that fits before the first byte is rendered.
+
+    Args:
+        request: The active ``HttpRequest``.
+
+    Returns:
+        True when the last page load ran on a screen narrower than 768px.
+    """
+    return request.COOKIES.get("acta_phone") == "1"
 
 
 def _fold_timeline(view_mode, allowed):

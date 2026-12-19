@@ -12,16 +12,19 @@ same inline-edit cells + comment thread. **Update both** when changing
 shared chrome (status/priority/assignee/due cells, comment form, etc.).
 
 Two-column grid on xl+: description (1fr) and right rail (22rem).
+On a phone the two column wrappers turn into ``display: contents`` so
+the rail can be ordered between the description and the activity
+thread instead of after the last comment.
 ``max-w-2xl`` on the description block keeps it readable on wide
 screens while leaving enough room for the 22rem rail at the narrow
 end of the xl breakpoint (around 1280px).
 {% endcomment %}
-<div class="xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-8 xl:items-start"
+<div class="max-md:flex max-md:flex-col max-md:gap-6 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:gap-8 xl:items-start"
      data-sse-channels="workspace-{{ task.project.workspace.id }}"
      data-current-user-id="{{ request.user.id }}">
 
-  <div class="min-w-0">
-   <div class="max-w-4xl mx-auto w-full space-y-6">
+  <div class="min-w-0 max-md:contents">
+   <div class="max-w-4xl mx-auto w-full space-y-6 max-md:contents">
 
     {% comment %}
     Title + description wrappers carry their own ``hx-trigger="refresh"``
@@ -43,7 +46,7 @@ end of the xl breakpoint (around 1280px).
     {% include "web/ai/_prep_shell.html" %}
 
     <div id="description"
-         class="!mt-2"
+         class="md:!mt-2 max-md:-mt-4"
          data-description-for-task="{{ task.id }}"
          hx-get="{% url 'web:task_description_fragment' slug_prefix=task.project.slug_prefix number=task.number %}"
          hx-trigger="refresh"
@@ -51,7 +54,7 @@ end of the xl breakpoint (around 1280px).
       {% include "web/projects/_description_cell.html" %}
     </div>
 
-    <div class="!mt-3">
+    <div class="md:!mt-3 max-md:-mt-3">
       {% include "web/_reaction_bar.html" with target_type="task" target_id=task.id reactions=task.reaction_summary can_react=True %}
     </div>
 
@@ -81,7 +84,7 @@ end of the xl breakpoint (around 1280px).
     {% endif %}
 
     {# Unified comments + activity timeline #}
-    <div id="task-timeline">
+    <div id="task-timeline" class="max-md:order-2">
       <div class="text-xs uppercase tracking-wider text-placeholder-foreground mb-2">{% trans "Activity" %}</div>
       {% include "web/ai/_discussion_shell.html" %}
       <div id="task-timeline-wrap"
@@ -112,7 +115,7 @@ end of the xl breakpoint (around 1280px).
   horizontal scrollbar whenever any child was a hair too wide. Dropdowns
   / pickers teleport to <body>, so clipping the rail's x-overflow is safe.
   {% endcomment %}
-  <aside class="mt-8 xl:mt-0 space-y-4 text-sm min-w-0 xl:sticky xl:top-0 xl:max-h-[calc(100vh-4rem)] xl:overflow-y-auto xl:overflow-x-hidden xl:pb-4">
+  <aside class="mt-8 max-md:mt-0 max-md:order-1 xl:mt-0 space-y-4 text-sm min-w-0 xl:sticky xl:top-0 xl:max-h-[calc(100vh-4rem)] xl:overflow-y-auto xl:overflow-x-hidden xl:pb-4">
 
     {# Jump links — visible only on lg+ where the rail is sticky #}
     <div class="hidden lg:flex flex-wrap gap-3 text-[11px] text-placeholder-foreground">

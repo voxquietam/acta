@@ -36,8 +36,9 @@ month headers and their counts describing a list that is not there.
         hx-get="{% wurl 'milestone_new' %}"
         hx-target="#modal-root"
         hx-swap="innerHTML"
-        class="acta-btn-primary inline-flex items-center gap-1.5 shrink-0">
-  {% lucide "plus" "w-3.5 h-3.5" %}{% trans "New milestone" %}
+        aria-label="{% trans 'New milestone' %}"
+        class="acta-btn-primary inline-flex items-center gap-1.5 shrink-0 max-md:px-2">
+  {% lucide "plus" "w-3.5 h-3.5" %}<span class="hidden md:inline">{% trans "New milestone" %}</span>
 </button>
 {% endif %}
 {% endblock %}

@@ -33,8 +33,9 @@ out of ``Task.epic_members`` — it is not work any more. Expects
         hx-get="{% url 'web:create_task' %}?kind=epic"
         hx-target="#modal-root"
         hx-swap="innerHTML"
-        class="acta-btn-primary inline-flex items-center gap-1.5 shrink-0">
-  {% lucide "plus" "w-3.5 h-3.5" %}{% trans "New epic" %}
+        aria-label="{% trans 'New epic' %}"
+        class="acta-btn-primary inline-flex items-center gap-1.5 shrink-0 max-md:px-2">
+  {% lucide "plus" "w-3.5 h-3.5" %}<span class="hidden md:inline">{% trans "New epic" %}</span>
 </button>
 {% endif %}
 {% endblock %}

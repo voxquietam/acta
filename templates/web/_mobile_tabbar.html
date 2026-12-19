@@ -1,0 +1,48 @@
+{% load i18n %}
+{% load lucide %}
+{% load web_extras %}
+{% comment %}
+Phone-only bottom tab bar (below ``md:``): the four places people open
+on a phone plus a centre "new task" button, the way Linear Mobile does
+it. Everything else stays in the slide-in drawer. It sits outside
+``#app-content`` so it is not re-rendered on every navigation; the
+active tab is painted by ``refreshSidebarActive`` in acta.js
+(``.acta-rail-link`` + ``acta-rail-active``), the same as the sidebar.
+The inbox dot follows the sidebar's ``#inbox-badge`` through CSS
+``:has()``, so there is no second badge to keep in sync.
+{% endcomment %}
+<nav class="acta-tabbar md:hidden"
+     aria-label="{% trans 'Main' %}"
+     hx-boost="true"
+     hx-target="#app-content"
+     hx-select="#app-content"
+     hx-swap="outerHTML show:top"
+     hx-push-url="true">
+  <a href="{% wurl 'inbox' %}" class="acta-rail-link acta-tab">
+    <span class="relative">
+      {% lucide "inbox" "w-5 h-5" %}
+      <span class="acta-tab-dot" aria-hidden="true"></span>
+    </span>
+    <span>{% trans "Inbox" %}</span>
+  </a>
+  <a href="{% wurl 'my_work' %}" class="acta-rail-link acta-tab">
+    {% lucide "briefcase" "w-5 h-5" %}
+    <span>{% trans "My Work" %}</span>
+  </a>
+  <button type="button"
+          data-create-task-trigger
+          aria-label="{% trans 'New task' %}"
+          class="acta-tab acta-tab-create">
+    <span class="grid place-items-center w-11 h-11 rounded-full bg-brand-600 text-white">
+      {% lucide "plus" "w-5 h-5" %}
+    </span>
+  </button>
+  <a href="{% wurl 'all_tasks' %}" class="acta-rail-link acta-tab">
+    {% lucide "list-checks" "w-5 h-5" %}
+    <span>{% trans "Tasks" %}</span>
+  </a>
+  <a href="{% wurl 'project_list' %}" data-nav-prefix class="acta-rail-link acta-tab">
+    {% lucide "folder" "w-5 h-5" %}
+    <span>{% trans "Projects" %}</span>
+  </a>
+</nav>
