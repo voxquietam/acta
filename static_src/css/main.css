@@ -4586,3 +4586,79 @@ body:has(#inbox-badge:not(.hidden)) .acta-tab-dot {
     min-height: 40px;
   }
 }
+
+/* Dock popovers (Filter fields, Display, field values) open as a sheet
+   the width of the dock on a phone, with finger-sized rows, instead of a
+   260px popover pinned under the button that pressed it. */
+@media (max-width: 767px) {
+  .acta-dock-pop,
+  .acta-dock-pop.is-fields {
+    left: 0 !important;
+    right: 0;
+    width: 100%;
+    max-height: min(70dvh, 520px);
+    font-size: 14px;
+    border-radius: 12px;
+  }
+  .acta-dock-pop-row {
+    min-height: 44px;
+  }
+  .acta-dock-pop-h {
+    height: 44px;
+  }
+}
+
+/* Inline pickers (status, priority, size, assignee, labels, epic,
+   milestone, cycle, project, reactions) teleport a ``x-ref="panel"`` to
+   <body> and pin it under the trigger with inline ``position: fixed``.
+   On a phone that lands half off-screen or under the tab bar, so every
+   such panel becomes a sheet above the bottom edge instead. */
+@media (max-width: 767px) {
+  body > [x-ref="panel"] {
+    top: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: min(70dvh, 520px) !important;
+    overflow-y: auto !important;
+    z-index: 80 !important;
+    border-radius: 12px !important;
+    box-shadow: 0 -12px 40px -8px rgb(0 0 0 / 0.6) !important;
+  }
+  body > [x-ref="panel"] form > button,
+  body > [x-ref="panel"] > button,
+  body > [x-ref="panel"] li > button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  /* Create-task popovers: the layer is a bare positioning wrapper. */
+  body > .acta-ctm-pop-layer {
+    top: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  body > .acta-ctm-pop-layer .acta-ctm-pop {
+    width: 100% !important;
+    max-height: min(70dvh, 520px);
+    font-size: 14px;
+    border-radius: 12px;
+  }
+  body > .acta-ctm-pop-layer .acta-ctm-pop-row {
+    height: 44px;
+  }
+  /* The drawer and its scrim sit above the dock and the tab bar. */
+  #app-sidebar {
+    z-index: 60;
+  }
+  #app-drawer-backdrop {
+    z-index: 55;
+  }
+  /* Shortcut hints mean nothing without a keyboard. */
+  .acta-kbd-hint,
+  .acta-ctm-key {
+    display: none !important;
+  }
+}

@@ -149,7 +149,7 @@ someone twice.
             @click.stop="open === 'fields' ? close() : openFields($event.currentTarget)">
       {% lucide "plus" "w-3.5 h-3.5" %}
       <span x-text="chips.length ? '{% trans "Add" %}' : '{% trans "Filter" %}'"></span>
-      <span class="acta-dock-key">F</span>
+      <span class="acta-dock-key acta-kbd-hint">F</span>
     </button>
 
     <button type="button" class="acta-dock-display" :class="{ 'is-open': open === 'display', 'is-on': scopeOn }"
@@ -198,7 +198,7 @@ just written — the same trap the links panel documents.
         <span class="acta-dock-chip-ic" x-html="icon(f.icon)"></span>
         <span x-text="f.name"></span>
         <span class="acta-dock-gap"></span>
-        <span class="acta-dock-key" x-text="f.hotkey"></span>
+        <span class="acta-dock-key acta-kbd-hint" x-text="f.hotkey"></span>
       </button>
     </template>
     <p class="acta-dock-pop-empty" x-show="!matchingFields.length">{% trans "Nothing matches." %}</p>
@@ -295,7 +295,7 @@ just written — the same trap the links panel documents.
           <p class="acta-dock-pop-empty" x-show="!matchingOptions.length">{% trans "Nothing matches." %}</p>
         </div>
 
-        <div class="acta-dock-pop-foot" x-show="openedField.exclude">
+        <div class="acta-dock-pop-foot acta-kbd-hint" x-show="openedField.exclude">
           <span>{% trans "shift-click to exclude" %}</span>
           <span class="acta-dock-gap"></span>
           <span>{% trans "esc to close" %}</span>
