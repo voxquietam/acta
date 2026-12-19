@@ -28,10 +28,10 @@ by default. Expects ``epic_columns`` / ``epic_projects`` / ``epic_done``
 {% block topbar_left %}
 <div class="flex items-center gap-2 min-w-0 flex-1">
   {% lucide "square-kanban" "w-4 h-4 shrink-0 text-placeholder-foreground" %}
-  <a href="{% wurl 'epics_overview' %}" class="text-xs text-placeholder-foreground hover:text-foreground shrink-0">{% trans "Epics" %}</a>
-  <span class="text-placeholder-foreground shrink-0">/</span>
+  <a href="{% wurl 'epics_overview' %}" class="hidden md:inline text-xs text-placeholder-foreground hover:text-foreground shrink-0">{% trans "Epics" %}</a>
+  <span class="hidden md:inline text-placeholder-foreground shrink-0">/</span>
   <h1 class="text-base font-medium truncate min-w-0 flex-1">{{ task.title }}</h1>
-  <span class="font-mono text-[11px] text-placeholder-foreground shrink-0">{{ task.slug }}</span>
+  <span class="hidden md:inline font-mono text-[11px] text-placeholder-foreground shrink-0">{{ task.slug }}</span>
 </div>
 {% endblock %}
 
@@ -39,8 +39,9 @@ by default. Expects ``epic_columns`` / ``epic_projects`` / ``epic_done``
 <button type="button"
         @click="$store.epicPanel.open = !$store.epicPanel.open"
         :class="$store.epicPanel.open && 'bg-muted text-foreground'"
+        aria-label="{% trans 'Details' %}"
         class="acta-btn-ghost inline-flex items-center gap-1.5 shrink-0">
-  {% lucide "panel-right-close" "w-3.5 h-3.5" %}{% trans "Details" %}
+  {% lucide "panel-right-close" "w-3.5 h-3.5" %}<span class="hidden md:inline">{% trans "Details" %}</span>
 </button>
 {% endblock %}
 

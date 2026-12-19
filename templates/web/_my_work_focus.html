@@ -75,8 +75,10 @@ Expects ``focus`` — ``rows`` / ``ranked`` / ``summary`` / ``tidy``.
     </div>
 
     {% comment %}
-    Six positional tracks, the same six at every width. Below ``md`` the
-    three the row cannot fit collapse to zero rather than being dropped:
+    Six positional tracks, the same six at every width. Below ``xl`` the
+    two the row cannot fit collapse to zero, and on a phone so do the
+    counter, the slug and the action (a tap opens the task) — rather than
+    being dropped:
     a cell removed with ``display:none`` is not placed at all, and every
     cell after it slides one track to the left into a width meant for
     something else.
@@ -84,9 +86,9 @@ Expects ``focus`` — ``rows`` / ``ranked`` / ``summary`` / ``tidy``.
     {% for row in focus.rows %}
     <a href="{% task_url row.task %}"
        {% open_task_modal_attrs row.task %}
-       class="grid items-center gap-x-2 xl:gap-x-3 px-4 min-h-[44px] py-1.5 border-b border-border last:border-b-0 hover:bg-muted/60 transition text-xs
-              grid-cols-[16px_64px_minmax(0,1fr)_0_0_90px] xl:grid-cols-[16px_70px_minmax(0,1fr)_230px_90px_96px]">
-      <span class="font-mono text-[11px] text-placeholder-foreground">{{ forloop.counter }}</span>
+       class="grid items-center gap-x-0 md:gap-x-2 xl:gap-x-3 px-4 min-h-[44px] py-1.5 border-b border-border last:border-b-0 hover:bg-muted/60 transition text-xs
+              grid-cols-[0_0_minmax(0,1fr)_0_0_0] md:grid-cols-[16px_64px_minmax(0,1fr)_0_0_90px] xl:grid-cols-[16px_70px_minmax(0,1fr)_230px_90px_96px]">
+      <span class="font-mono text-[11px] text-placeholder-foreground overflow-hidden">{{ forloop.counter }}</span>
 
       <span class="flex items-center gap-1.5 min-w-0 overflow-hidden">
         {% include "web/projects/_status_dot.html" with status=row.task.status %}
@@ -113,7 +115,7 @@ Expects ``focus`` — ``rows`` / ``ranked`` / ``summary`` / ``tidy``.
 
       <span class="font-mono text-[11px] whitespace-nowrap text-right overflow-hidden {{ row.due_tone }}">{{ row.due_label }}</span>
 
-      <span class="acta-btn-ghost border border-border-strong justify-center whitespace-nowrap w-full">{{ row.action }}</span>
+      <span class="acta-btn-ghost border border-border-strong justify-center whitespace-nowrap w-full max-md:invisible max-md:overflow-hidden max-md:p-0 max-md:border-0">{{ row.action }}</span>
     </a>
     {% endfor %}
   </div>

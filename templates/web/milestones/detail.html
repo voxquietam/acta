@@ -49,9 +49,9 @@ quietly swap nothing at all.
 
     {# ---------- Header ---------- #}
     <div class="flex items-start gap-3 flex-wrap">
-      <div class="flex items-center gap-2 min-w-0 flex-1">
+      <div class="flex items-center gap-2 min-w-0 flex-1 max-md:basis-full">
         {% lucide "diamond" "w-5 h-5 shrink-0" %}
-        <h2 class="text-2xl font-semibold leading-tight truncate">{{ milestone.name }}</h2>
+        <h2 class="text-2xl font-semibold leading-tight md:truncate">{{ milestone.name }}</h2>
         {% include "web/milestones/_state_badge.html" with state=state state_label=state_label %}
       </div>
       <div class="flex items-center gap-1.5 shrink-0">

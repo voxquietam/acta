@@ -9432,3 +9432,7 @@ msgstr[3] "%(counter)s без виконавця"
 
 msgid "Overloaded:"
 msgstr "Перевантажені:"
+
+#: templates/web/_mobile_tabbar.html
+msgid "Main"
+msgstr "Головне"
